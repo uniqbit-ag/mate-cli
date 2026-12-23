@@ -21,6 +21,7 @@ import {
   DEFAULT_PATH,
   loadWorkflows,
   nextStage,
+  stageTexts,
   deliversNothing,
   pathEntries,
   submitType,
@@ -31,11 +32,14 @@ import {
   WORKFLOW_FILE,
   workflowOf,
   type NextStage,
+  type StageTexts,
   type Workflow,
   type WorkflowPaths,
   type WorkflowProblem,
+  type WorkflowReviewStage,
   type WorkflowSkillStage,
   type WorkflowSource,
+  type WorkflowStage,
   type WorkflowStep,
 } from "../../../lib/workflow/declaration";
 import {
@@ -55,6 +59,8 @@ import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
+import { configuredWorksetBranches } from "../../../lib/workset/groups";
+import { knownWorksetIds } from "../../../lib/workset/record";
 import { isAgentShell } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
@@ -93,7 +99,7 @@ export interface WorkflowCommandDeps {
 }
 
 /** What `mate workflow steps <stage> --json` prints for a resolved stage. */
-export interface StageSteps {
+export interface StageSteps extends StageTexts {
   ok: true;
   stage: string;
   /** The path the stage was resolved on. */
@@ -229,7 +235,8 @@ function renderSteps(result: StageSteps): string[] {
  *   the default path without it. An unknown name exits 1, listing the paths.
  * - `--json` — emit a {@link StageSteps}: `ok`, `stage`, `workflow`, `source` (`declared` or
  *   `default`), `file`, `steps` (each `skill`, with `own: true` for the stage's Mate stage skill), `entry`,
- *   `artifact` (for `submit`), `next` and `warnings`.
+ *   `artifact` (for `submit`), `next` and `warnings`, and the stage's {@link StageTexts} it has:
+ *   `description`, `when` and `outputs`.
  * @remarks Exits 1 on an invalid declaration, an unknown stage or a review stage, with every
  * problem on stderr and, with `--json`, `ok: false` and `problems` on stdout. Never falls back
  * to the default steps. A declared skill missing from the companion's skills is a warning.
@@ -255,6 +262,7 @@ async function runSteps(options: Options, run: Run, deps: WorkflowCommandDeps): 
     file: workflow.file,
     steps: stage.steps,
     entry: stage.entry,
+    ...stageTexts(stage),
     ...(stage.milestone === "submitted" ? { artifact: workflow.submitArtifact } : {}),
     next: nextStage(workflow, stage.id),
     warnings: workflow.warnings,
@@ -513,6 +521,13 @@ async function runNext(options: Options, run: Run, deps: WorkflowCommandDeps): P
   }
 }
 
+/** One stage of a path as `mate workflow list --json` prints it. */
+export type StageSummary = StageTexts &
+  (
+    | Pick<WorkflowSkillStage, "id" | "label" | "kind" | "optional" | "steps" | "entry">
+    | Pick<WorkflowReviewStage, "id" | "label" | "kind" | "optional" | "review">
+  );
+
 /** One path as `mate workflow list --json` prints it. */
 export interface PathSummary {
   name: string;
@@ -524,7 +539,8 @@ export interface PathSummary {
   source: WorkflowSource;
   /** Companion-relative path of its declaration; null when the companion declares nothing. */
   file: string | null;
-  stages: string[];
+  /** In path order. */
+  stages: StageSummary[];
   /** The type its submit stage names. */
   artifact: string;
   delivery: "none" | "branch";
@@ -534,6 +550,21 @@ export interface PathSummary {
 export interface PathList {
   ok: true;
   paths: PathSummary[];
+  /**
+   * Regular expression sources; a branch that matches one is a Workset's when the first group
+   * holds one of {@link worksetIds}, else it may be a hand-named one under the team's prefix.
+   */
+  worksetBranches: string[];
+  /** The ids of the Workset records and active changes, which the first group of a match may hold. */
+  worksetIds: string[];
+}
+
+function stageSummary(stage: WorkflowStage): StageSummary {
+  const { id, label, optional } = stage;
+  const texts = stageTexts(stage);
+  return stage.kind === "review"
+    ? { id, label, kind: stage.kind, optional, ...texts, review: stage.review }
+    : { id, label, kind: stage.kind, optional, ...texts, steps: stage.steps, entry: stage.entry };
 }
 
 export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
@@ -545,7 +576,7 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
       default: name === DEFAULT_PATH,
       source: workflow.stages.every((stage) => stage.source === "default") ? "default" : "declared",
       file: workflow.file,
-      stages: workflow.stages.map((stage) => stage.id),
+      stages: workflow.stages.map(stageSummary),
       artifact: workflow.submitArtifact,
       delivery: deliversNothing(submitType(workflow)) ? "none" : "branch",
     };
@@ -558,16 +589,28 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
- *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`).
+ *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
+ *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets,
+ *   and `worksetIds`, the known ids their first group may hold.
+ *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
+ *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
  */
 async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
-  if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
+  if (run.json) {
+    const [worksetBranches, worksetIds] = await Promise.all([
+      configuredWorksetBranches(resolved.companionPath),
+      knownWorksetIds(resolved.companionPath),
+    ]);
+    return run.emitOut(
+      JSON.stringify({ ok: true, paths, worksetBranches, worksetIds } satisfies PathList),
+    );
+  }
   for (const entry of paths) {
-    run.emitOut(`${pathTitle(entry)}: ${entry.stages.join(", ")}`);
+    run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);
   }
 }
@@ -637,9 +680,11 @@ async function branchRepository(
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
  *   `workset`, `ticket` and `changes` (each `name`, `state`, `url` and `steps`, each step `stage`,
  *   `skill` and `models`, an empty list for a step without a Step Model).
- * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
- * are null without exactly one Workset record for the changes; the records are local to this
- * machine. The forge of a remote is inferred without a network call: `github.com` and
+ * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` is null
+ * without exactly one Workset record for the changes; the records are local to this machine.
+ * `ticket` is that record's; without one, while tickets are on, it is the key the changes name in
+ * their frontmatter, or null when they disagree, one names several or an invalid one, or the
+ * branch name holds only other keys. The forge of a remote is inferred without a network call: `github.com` and
  * `gitlab.com`, then a label `github` or `gitlab` of the host name, then the checkout's files
  * (`.gitlab-ci.yml` or `.gitlab/` for GitLab, `.github/` for GitHub; both kinds or neither leave
  * it unknown). An SSH host alias, such as `github.com-work` or a host without a dot, leaves it

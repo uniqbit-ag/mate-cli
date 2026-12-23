@@ -2,8 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import semver from "semver";
 import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
 
+import { branchSettingProblem } from "../branch-template";
 import { engineFloor } from "../engine-floor";
 import { raisedEngineRange } from "../engine-range";
 import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
@@ -22,10 +24,12 @@ import {
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
   usesArtifactPathSyntax,
+  usesStageTexts,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
   WORKFLOWS_DIR,
   type DeclaredArtifactType,
+  type StageTexts,
   type Workflow,
   type WorkflowHook,
   type WorkflowPathsVerdict,
@@ -33,6 +37,7 @@ import {
   type WorkflowSource,
   type WorkflowReview,
   type WorkflowStage,
+  type WorkflowBranch,
   type WorkflowVerdict,
 } from "./workflow";
 import { errorMessage } from "../error-message";
@@ -44,6 +49,12 @@ import { isRecord } from "../is-record";
  * without `stages`: the `engines.mate` floor they need.
  */
 export const ARTIFACT_PATHS_VERSION = engineFloor("1.0.2-canary.11");
+
+/** First Mate release that reads `description`, `when` and `outputs` on a stage. */
+export const STAGE_TEXTS_VERSION = engineFloor("1.1.0-canary.6");
+
+/** First Mate release that reads a workflow's `branch` section; older ones refuse the file. */
+export const WORKFLOW_BRANCH_VERSION = engineFloor("1.1.0-canary.6");
 
 export * from "./workflow";
 
@@ -491,7 +502,48 @@ function parseReview(value: unknown, at: string, problems: Problems): "schema" |
   return ids;
 }
 
-const STAGE_KEYS = ["id", "label", "optional", "steps", "review", "artifact"] as const;
+const STAGE_KEYS = [
+  "id",
+  "label",
+  "description",
+  "optional",
+  "when",
+  "steps",
+  "outputs",
+  "review",
+  "artifact",
+] as const;
+
+/** The stages that end every path and are never optional. */
+const REQUIRED_STAGES = ["submit", "publish"] as const;
+
+function parseStageTexts(
+  entry: Record<string, unknown>,
+  at: string,
+  problems: Problems,
+): StageTexts {
+  const texts: StageTexts = {};
+  const required = REQUIRED_STAGES.find((id) => id === entry.id);
+  for (const key of ["description", "when", "outputs"] as const) {
+    if (key === "when" && required) continue;
+    const text = optionalText(entry, key, problems, at);
+    if (text !== undefined) texts[key] = text;
+  }
+  if (required) {
+    if (entry.when !== undefined) {
+      problems.add(keyAt(at, "when"), `\`${required}\` always runs and takes no \`when\``);
+    }
+  } else if (
+    entry.when !== undefined &&
+    (entry.optional === undefined || entry.optional === false)
+  ) {
+    problems.add(keyAt(at, "when"), "`when` needs `optional: true`");
+  }
+  if (entry.outputs !== undefined && entry.steps === undefined && entry.review !== undefined) {
+    problems.add(keyAt(at, "outputs"), "`outputs` needs `steps`");
+  }
+  return texts;
+}
 
 interface ParsedStages {
   stages: WorkflowStage[];
@@ -505,7 +557,10 @@ function parseStages(
   openspec: boolean,
   source: WorkflowSource,
 ): ParsedStages {
-  const result: ParsedStages = { stages: [], submitArtifact: BUILTIN_ARTIFACT_TYPE };
+  const result: ParsedStages = {
+    stages: [],
+    submitArtifact: BUILTIN_ARTIFACT_TYPE,
+  };
   if (value === undefined) {
     problems.add("stages", "a custom workflow declares its `stages`");
     return result;
@@ -546,6 +601,7 @@ function parseStages(
       problems.add(keyAt(at, "optional"), "`optional` is `true` or `false`");
     }
     const optional = entry.optional === true;
+    const texts = parseStageTexts(entry, at, problems);
     const label =
       typeof entry.label === "string" && entry.label.trim() !== ""
         ? entry.label
@@ -587,7 +643,7 @@ function parseStages(
       }
       for (const artifact of review === "schema" ? ["schema"] : review) reviewed.add(artifact);
       if (id !== undefined) {
-        result.stages.push({ id, label, kind: "review", optional, source, review });
+        result.stages.push({ id, label, kind: "review", optional, source, review, ...texts });
       }
       return;
     }
@@ -599,7 +655,9 @@ function parseStages(
       stageBySkill,
       openspec,
     );
-    if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
+    if (id !== undefined) {
+      result.stages.push({ ...skillStageOf(id, label, optional, skills, source), ...texts });
+    }
   });
 
   const publishAt = ids.indexOf("publish");
@@ -609,7 +667,7 @@ function parseStages(
       publishAt >= 0 && publishAt < ids.length - 1 ? `stages[${publishAt + 1}]` : "stages";
     problems.add(after, "`submit` and `publish` end the path, in that order");
   }
-  for (const id of ["submit", "publish"] as const) {
+  for (const id of REQUIRED_STAGES) {
     const index = ids.indexOf(id);
     if (index < 0) continue;
     const entry = value[index] as Record<string, unknown>;
@@ -630,6 +688,43 @@ function parseStages(
   return result;
 }
 
+const isPatternList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.every((pattern) => typeof pattern === "string" && pattern.trim() !== "");
+
+function parseBranch(value: unknown, problems: Problems): WorkflowBranch | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    problems.add(
+      "branch",
+      "`branch` is a mapping with `template`, `kinds`, `ticket` and `protected`",
+    );
+    return undefined;
+  }
+  problems.unknownKeys(value, ["template", "kinds", "ticket", "protected"], "branch");
+  const branch: WorkflowBranch = { kinds: [] };
+  if (value.ticket !== undefined) {
+    if (value.ticket === "none" || value.ticket === "jira") branch.ticket = value.ticket;
+    else problems.add("branch.ticket", "`ticket` is `none` or `jira`");
+  }
+  if (value.protected !== undefined) {
+    if (isPatternList(value.protected)) branch.protected = [...value.protected];
+    else problems.add("branch.protected", "`protected` is a list of branch patterns");
+  }
+  if (value.template === undefined) {
+    if (value.kinds !== undefined) problems.add("branch.kinds", "kinds needs {kind} in a template");
+    return branch;
+  }
+  const problem = branchSettingProblem(value.template, value.kinds);
+  if (problem) {
+    problems.add(keyAt("branch", problem.key), problem.rule);
+    return branch;
+  }
+  branch.template = value.template as string;
+  branch.kinds = [...((value.kinds as string[]) ?? [])];
+  return branch;
+}
+
 export interface ParseOptions {
   /** Whether the companion has the openspec capability; its parts are refused without it. */
   openspec?: boolean;
@@ -642,11 +737,12 @@ function optionalText(
   value: Record<string, unknown>,
   key: string,
   problems: Problems,
+  at = "",
 ): string | undefined {
   const text = value[key];
   if (text === undefined) return undefined;
   if (typeof text === "string" && text.trim() !== "") return text;
-  problems.add(key, `\`${key}\` must be text`);
+  problems.add(keyAt(at, key), `\`${key}\` must be text`);
   return undefined;
 }
 
@@ -690,23 +786,35 @@ export function parseWorkflow(
   problems.unknownKeys(
     value,
     named
-      ? ["version", "stages", "artifacts", "label", "description"]
-      : ["version", "stages", "artifacts"],
+      ? ["version", "branch", "stages", "artifacts", "label", "description"]
+      : ["version", "branch", "stages", "artifacts"],
     "",
   );
   if (named && value.artifacts !== undefined) {
     problems.add("artifacts", `artifact types are declared in \`${WORKFLOW_FILE}\``);
   }
+  if (named && value.branch !== undefined) {
+    problems.add("branch", `branch naming is declared in \`${WORKFLOW_FILE}\``);
+  }
   const label = named ? optionalText(value, "label", problems) : undefined;
   const description = named ? optionalText(value, "description", problems) : undefined;
 
+  const branch = named ? undefined : parseBranch(value.branch, problems);
   const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
   const keepsBuiltinStages =
-    !named && openspec && value.stages === undefined && value.artifacts !== undefined;
+    !named &&
+    openspec &&
+    value.stages === undefined &&
+    (value.artifacts !== undefined || value.branch !== undefined);
   const parsed: ParsedStages = keepsBuiltinStages
     ? builtinStages()
     : parseStages(value.stages, artifacts, problems, openspec, stageSource);
-  if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
+  if (problems.list.length > 0) {
+    const branchValid = !named && !problems.list.some(({ path: at }) => at === "branch");
+    const verdict: WorkflowVerdict = { ok: false, file, problems: problems.list };
+    if (branchValid) verdict.branch = branch ?? null;
+    return verdict;
+  }
   return {
     ok: true,
     workflow: {
@@ -716,6 +824,7 @@ export function parseWorkflow(
       warnings: [],
       ...(label === undefined ? {} : { label }),
       ...(description === undefined ? {} : { description }),
+      ...(branch === undefined ? {} : { branch }),
     },
   };
 }
@@ -830,35 +939,85 @@ function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowP
   }));
 }
 
+const FLOORED_SYNTAX = [
+  {
+    version: ARTIFACT_PATHS_VERSION,
+    syntax: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` or a workflow without \`stages\``,
+    uses: usesArtifactPathSyntax,
+    defaultOnly: true,
+  },
+  {
+    version: STAGE_TEXTS_VERSION,
+    syntax: "`description`, `when` or `outputs` on a stage",
+    uses: usesStageTexts,
+    defaultOnly: false,
+  },
+  {
+    version: WORKFLOW_BRANCH_VERSION,
+    syntax: "a `branch` section",
+    uses: (workflow: Workflow) => workflow.branch !== undefined,
+    defaultOnly: true,
+  },
+];
+
+/** The one `engines.mate` floor that covers all syntax in `workflows`, or null when it is met. */
+function missingFloor(
+  readEngines: () => unknown,
+  workflows: readonly Workflow[],
+): { file: string; problem: WorkflowProblem } | null {
+  const floored = FLOORED_SYNTAX.flatMap(({ version, syntax, uses, defaultOnly }) => {
+    const files = workflows
+      .filter((workflow) => (!defaultOnly || workflow.file === WORKFLOW_FILE) && uses(workflow))
+      .map((workflow) => workflow.file ?? WORKFLOW_FILE);
+    return files.length > 0 ? [{ version, syntax, files }] : [];
+  });
+  if (floored.length === 0) return null;
+  const engines = readEngines();
+  const unmet = floored.filter(({ version }) => raisedEngineRange(engines, version) !== null);
+  const highest = unmet
+    .map(({ version }) => version)
+    .toSorted(semver.compare)
+    .at(-1);
+  if (highest === undefined) return null;
+  const found = unmet.map(
+    ({ syntax, files }) =>
+      `${files.map((file) => `\`${shortName(file)}\``).join(", ")} (${syntax})`,
+  );
+  return {
+    file: unmet[0]!.files[0]!,
+    problem: {
+      path: "framework.yaml: engines.mate",
+      message: `set \`engines.mate: "${raisedEngineRange(engines, highest)}"\`, needed by ${found.join(" and ")}; an older mate reads these workflows as invalid`,
+    },
+  };
+}
+
+interface WorkflowFailure {
+  file: string;
+  problems: readonly WorkflowProblem[];
+}
+
 function readPaths(companionPath: string): WorkflowPathsVerdict {
   const openspec = companionHasOpenSpec(companionPath);
-  let invalid: string | undefined;
-  const problems: WorkflowProblem[] = [];
-  const fail = (file: string, found: readonly WorkflowProblem[]): void => {
-    invalid ??= file;
-    problems.push(...found);
+  const leadingFailures: WorkflowFailure[] = [];
+  const namedFailures: WorkflowFailure[] = [];
+  const failNamed = (file: string, message: string): void => {
+    namedFailures.push({ file, problems: [{ path: shortName(file), message }] });
   };
-  const failNamed = (file: string, message: string): void =>
-    fail(file, [{ path: shortName(file), message }]);
 
   let defaultPath: Workflow | null = null;
+  let branch: WorkflowBranch | null | undefined = null;
   const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
   if (source === null) {
     defaultPath = openspec ? builtinWorkflow() : null;
   } else {
     const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
-    if (verdict.ok) defaultPath = verdict.workflow;
-    else fail(WORKFLOW_FILE, verdict.problems);
-  }
-  if (defaultPath && usesArtifactPathSyntax(defaultPath)) {
-    const range = raisedEngineRange(declaredEngines(companionPath), ARTIFACT_PATHS_VERSION);
-    if (range !== null) {
-      fail(WORKFLOW_FILE, [
-        {
-          path: "framework.yaml: engines.mate",
-          message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
-        },
-      ]);
+    if (verdict.ok) {
+      defaultPath = verdict.workflow;
+      branch = defaultPath?.branch ?? null;
+    } else {
+      leadingFailures.push({ file: WORKFLOW_FILE, problems: verdict.problems });
+      branch = verdict.branch;
     }
   }
 
@@ -886,9 +1045,15 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       openspec,
       named: { artifacts: defaultPath?.artifacts ?? [] },
     });
-    if (!verdict.ok) fail(file, prefixed(file, verdict.problems));
+    if (!verdict.ok) namedFailures.push({ file, problems: prefixed(file, verdict.problems) });
     else if (verdict.workflow) named.set(name, verdict.workflow);
   }
+
+  const floor = missingFloor(
+    () => declaredEngines(companionPath),
+    [...(defaultPath ? [defaultPath] : []), ...named.values()],
+  );
+  if (floor) leadingFailures.push({ file: floor.file, problems: [floor.problem] });
 
   if (names.length > 0 && source === null && defaultPath === null) {
     failNamed(
@@ -897,7 +1062,16 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     );
   }
 
-  if (invalid !== undefined) return { ok: false, file: invalid, problems };
+  const failures = [...leadingFailures, ...namedFailures];
+  if (failures.length > 0) {
+    const verdict: WorkflowPathsVerdict = {
+      ok: false,
+      file: failures[0]!.file,
+      problems: failures.flatMap(({ problems }) => problems),
+    };
+    if (branch !== undefined) verdict.branch = branch;
+    return verdict;
+  }
   return { ok: true, paths: defaultPath === null ? null : { default: defaultPath, named } };
 }
 

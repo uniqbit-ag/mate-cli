@@ -5,8 +5,13 @@ import path from "node:path";
 
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
+import { writeWorkflowBranch } from "../../../../test/workflow-branch";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
-import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
+import {
+  STAGE_TEXTS_VERSION,
+  WORKFLOW_BRANCH_VERSION,
+  WORKFLOW_FILE,
+} from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
@@ -141,6 +146,7 @@ describe("mate workflow steps", () => {
       file: null,
       steps: [{ skill: "mate-explore-change", own: true }],
       entry: "mate-explore-change",
+      description: "Investigates the code and possible approaches.",
       next: { id: "propose", kind: "skill", entry: "mate-propose-change", optional: [] },
       warnings: [],
     });
@@ -1096,6 +1102,161 @@ describe("mate workflow branch", () => {
     expect(out).toContain("    apply: acme-verify");
   });
 
+  describe("the Ticket the changes name", () => {
+    const names = (dir: string, file: string, ticket: string) =>
+      fs.writeFile(path.join(dir, file), `---\nticket: ${ticket}\n---\n`);
+    const tickets = (ticket: string) =>
+      fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        `capabilities:\n  - name: openspec\n    ticket: ${ticket}\n`,
+      );
+
+    beforeEach(() => fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true }));
+
+    test("stands in for a missing Workset record, unless the changes disagree or tickets are off", async () => {
+      await tickets("jira");
+      await delivered("acme-login", "acme/web");
+      await delivered("acme-logout", "acme/web");
+      const folder = (name: string) => path.join(companion, "openspec", "changes", name);
+      await names(folder("acme-login"), "proposal.md", "abc-123");
+      expect(await branch(BRANCH)).toMatchObject({ workset: null, ticket: "ABC-123" });
+
+      await tickets("none");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+
+      await tickets("jira");
+      await names(folder("acme-logout"), "tasks.md", "ABC-9");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+    });
+
+    test("is null when one change names several or an invalid one", async () => {
+      await tickets("jira");
+      const login = await delivered("acme-login", "acme/web");
+      await names(await delivered("acme-logout", "acme/web"), "proposal.md", "ABC-3");
+      await names(login, "proposal.md", "ABC-1");
+      await names(login, "tasks.md", "ABC-2");
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+
+      await fs.rm(path.join(login, "tasks.md"));
+      await names(login, "proposal.md", "onboarding");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+    });
+
+    test("yields to a branch name that holds only other keys", async () => {
+      await tickets("jira");
+      const on = async (name: string) => {
+        const dir = await change(
+          "acme-login",
+          "",
+          `version: 1\nchange: acme-login\ndeliveries:\n  - repository: acme/web\n    branch: ${name}\n`,
+        );
+        await names(dir, "proposal.md", "ABC-123");
+        out = [];
+        return branch(name);
+      };
+      expect(await on("workset/ABC-999-acme-login")).toMatchObject({ ticket: null });
+      expect(await on("workset/ABC-1-ABC-2-acme-login")).toMatchObject({ ticket: null });
+      expect(await on("workset/abc-123-acme-login")).toMatchObject({ ticket: "ABC-123" });
+    });
+
+    test("reads no other key from the change name in the branch", async () => {
+      await tickets("jira");
+      const on = async (name: string, delivery: string) => {
+        const dir = await change(
+          name,
+          "",
+          `version: 1\nchange: ${name}\ndeliveries:\n  - repository: acme/web\n    branch: ${delivery}\n`,
+        );
+        await names(dir, "proposal.md", "ABC-123");
+        out = [];
+        return branch(delivery);
+      };
+      expect(await on("oauth-2-login", "workset/oauth-2-login")).toMatchObject({
+        ticket: "ABC-123",
+      });
+      expect(await on("phase-2", "workset/phase-2")).toMatchObject({ ticket: "ABC-123" });
+      expect(await on("utf-8-names", "workset/ABC-999-utf-8-names")).toMatchObject({
+        ticket: null,
+      });
+      expect(await on("fix", "feature/fix-12-fix")).toMatchObject({ ticket: null });
+    });
+
+    test("reads no other key from a Workset id without a record or the template's fixed text", async () => {
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: openspec\n    ticket: jira\n    branchTemplate: release-2/{ticket}-{workset}\n",
+      );
+      const on = async (name: string) => {
+        const dir = await change(
+          "acme-encoding",
+          "",
+          `version: 1\nchange: acme-encoding\ndeliveries:\n  - repository: acme/web\n    branch: ${name}\n`,
+        );
+        await names(dir, "proposal.md", "ABC-123");
+        out = [];
+        return branch(name);
+      };
+      for (const name of ["workset/utf-8-fix", "release-2/acme", "release-2/ABC-123-utf-8-fix"]) {
+        expect(await on(name)).toMatchObject({ workset: null, ticket: "ABC-123" });
+      }
+      expect(await on("release-2/ABC-999-acme")).toMatchObject({ ticket: null });
+      expect(await on("release-2/abc-999-acme-encoding")).toMatchObject({ ticket: null });
+    });
+
+    test("a missing framework.yaml is not created and an unreadable one turns tickets off", async () => {
+      await names(await delivered("acme-login", "acme/web"), "proposal.md", "ABC-123");
+      const framework = path.join(companion, ".mate", "config", "framework.yaml");
+      await fs.rm(framework, { force: true });
+      expect(await branch(BRANCH)).toMatchObject({ ok: true, ticket: null });
+      await expect(fs.access(framework)).rejects.toThrow();
+
+      await fs.writeFile(framework, "capabilities: [\n");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ok: true, ticket: null });
+    });
+
+    test("is read from a declared type's own artifact", async () => {
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "workflow.yaml"),
+        `version: 1
+branch: { ticket: jira }
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    archive: notes-history/{id}/
+    publish: { apply: { run: "true" } }
+stages:
+  - id: draft
+    steps: [{ skill: acme-draft }]
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+      );
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        `engines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities:\n  - name: rtk\n`,
+      );
+      const folder = path.join(companion, "notes", "acme-glossary");
+      await fs.mkdir(folder, { recursive: true });
+      await names(folder, "brief.md", "ABC-7");
+      await fs.writeFile(
+        path.join(folder, "delivery.yaml"),
+        `version: 1\nchange: acme-glossary\ndeliveries:\n  - repository: acme/web\n    branch: ${BRANCH}\n`,
+      );
+      expect(await branch(BRANCH)).toMatchObject({
+        ticket: "ABC-7",
+        changes: [{ name: "acme-glossary" }],
+      });
+    });
+  });
+
   function fetchedInbox(url: string): string {
     git(companion, "init", "-q");
     git(companion, "remote", "add", "origin", url);
@@ -1353,6 +1514,35 @@ ${TAIL}`;
     expect(login.optional.map((action) => action.skill)).toContain("mate-show-me");
   });
 
+  test("list --json gives the patterns of the Worksets' branch names", async () => {
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: openspec\n    branchTemplate: team/{ticket}-{workset}\n",
+    );
+    writeWorkflowBranch(companion, {
+      template: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    });
+
+    await change("acme-login", "xx");
+    await fs.mkdir(path.join(companion, ".mate", "scratchpad"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "scratchpad", "acme-idea.yaml"),
+      "id: acme-idea\nrepositories: [acme/web]\nchanges: []\n",
+    );
+
+    const { worksetBranches, worksetIds } = await json<PathList>("list");
+
+    expect(worksetIds).toEqual(["acme-idea", "acme-login"]);
+
+    const named = (branch: string) =>
+      worksetBranches.some((pattern) => new RegExp(pattern).test(branch));
+    expect(
+      ["feature/acme", "bugfix/ABC-123-acme", "team/acme", "workset/acme"].filter(named),
+    ).toHaveLength(4);
+    expect(["main", "spike", "hotfix/acme", "feature/acme/x"].filter(named)).toEqual([]);
+  });
+
   test("list --json describes the default path first, then the named ones", async () => {
     const { paths } = await json<PathList>("list");
 
@@ -1372,10 +1562,219 @@ ${TAIL}`;
         default: false,
         source: "declared",
         file: ".mate/config/workflows/bugfix.yaml",
-        stages: ["explore", "propose", "apply", "submit", "publish"],
+        stages: [
+          {
+            id: "explore",
+            label: "Explore change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-explore-change", own: true }],
+            entry: "mate-explore-change",
+          },
+          {
+            id: "propose",
+            label: "Propose change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-propose-change", own: true }],
+            entry: "mate-propose-change",
+          },
+          {
+            id: "apply",
+            label: "Apply change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-apply-change", own: true }, { skill: "acme-regression-test" }],
+            entry: "mate-apply-change",
+          },
+          {
+            id: "submit",
+            label: "Submit change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-submit-change", own: true }],
+            entry: "mate-submit-change",
+          },
+          {
+            id: "publish",
+            label: "Publish companion artifacts",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-publish-artifact", own: true }],
+            entry: "mate-publish-artifact",
+          },
+        ],
         artifact: "openspec",
         delivery: "branch",
       },
+    ]);
+  });
+
+  test("list --json details each stage of the built-in path", async () => {
+    const { paths } = await json<PathList>("list");
+    const { stages } = paths[0]!;
+    const detail = (id: string) => stages.find((stage) => stage.id === id);
+
+    expect(stages.map((stage) => stage.id)).toEqual([
+      "clarify-intent",
+      "explore",
+      "propose",
+      "review",
+      "apply",
+      "inspect-outcome",
+      "refine-code",
+      "submit",
+      "publish",
+    ]);
+    expect(stages.filter((stage) => !stage.description)).toEqual([]);
+    expect(stages[0]).toEqual({
+      id: "clarify-intent",
+      label: "Clarify intent",
+      kind: "skill",
+      optional: true,
+      description: "Settles open questions before planning starts.",
+      when: "The goal or the scope of the request is unclear.",
+      steps: [{ skill: "mate-clarify-intent", own: true }],
+      entry: "mate-clarify-intent",
+    });
+    expect(detail("review")).toEqual({
+      id: "review",
+      label: "Human review",
+      kind: "review",
+      optional: false,
+      description: "A person checks the scope, the specs and the tasks.",
+      review: "schema",
+    });
+    expect(detail("submit")).toEqual({
+      id: "submit",
+      label: "Submit change",
+      kind: "skill",
+      optional: false,
+      description: "Hands in the finished change for publication and writes the pull request.",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+      entry: "mate-submit-change",
+    });
+  });
+
+  test("list --json details a declared review, the optional stage after it and labels", async () => {
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"),
+      `version: 1
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: review
+    review: [specs, tasks]
+  - id: security-audit
+    optional: true
+    steps: [{ skill: acme-security-audit }]
+  - id: apply
+    label: Build
+    steps: [{ skill: acme-prepare }, { skill: mate-apply-change }]
+${TAIL}`,
+    );
+
+    const { paths } = await json<PathList>("list");
+
+    expect(paths[1]!.stages.map((stage) => stage.id)).toEqual([
+      "propose",
+      "review",
+      "security-audit",
+      "apply",
+      "submit",
+      "publish",
+    ]);
+    expect(paths[1]!.stages.slice(1, 4)).toEqual([
+      {
+        id: "review",
+        label: "Review",
+        kind: "review",
+        optional: false,
+        review: ["specs", "tasks"],
+      },
+      {
+        id: "security-audit",
+        label: "Security audit",
+        kind: "skill",
+        optional: true,
+        steps: [{ skill: "acme-security-audit" }],
+        entry: "acme-security-audit",
+      },
+      {
+        id: "apply",
+        label: "Build",
+        kind: "skill",
+        optional: false,
+        steps: [{ skill: "acme-prepare" }, { skill: "mate-apply-change", own: true }],
+        entry: "acme-prepare",
+      },
+    ]);
+  });
+
+  test("list and steps --json print a stage's texts; next stays the same", async () => {
+    const file = path.join(companion, ".mate", "config", "workflows", "bugfix.yaml");
+    const bugfix = (texts: string) => `version: 1
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+  - id: security-audit
+    optional: true
+${texts}    steps: [{ skill: acme-security-audit }]
+${TAIL}`;
+    const texts = {
+      description: "Looks for vulnerabilities.",
+      when: "The change touches logins.",
+      outputs: "Findings with their location.",
+    };
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    await change("acme-fix", "xx", "version: 1\nworkflow: bugfix\ndeliveries: []\n");
+    await fs.writeFile(file, bugfix(""));
+    const before = await json<ChangeNext>("next", "acme-fix");
+
+    await fs.writeFile(
+      file,
+      bugfix(
+        Object.entries(texts)
+          .map(([key, text]) => `    ${key}: ${text}\n`)
+          .join(""),
+      ),
+    );
+
+    const { paths } = await json<PathList>("list");
+    expect(paths[1]!.stages[2]).toEqual({
+      id: "security-audit",
+      label: "Security audit",
+      kind: "skill",
+      optional: true,
+      ...texts,
+      steps: [{ skill: "acme-security-audit" }],
+      entry: "acme-security-audit",
+    });
+    expect(await json<StageSteps>("steps", "security-audit", "--workflow", "bugfix")).toMatchObject(
+      texts,
+    );
+    const propose = await json<StageSteps>("steps", "propose", "--workflow", "bugfix");
+    for (const key of Object.keys(texts)) expect(propose).not.toHaveProperty(key);
+    expect(await json<ChangeNext>("next", "acme-fix")).toEqual(before);
+  });
+
+  test("list without --json prints only titles, stage ids and descriptions", async () => {
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"),
+      BUGFIX.replace("label: Bugfix\n", "label: Bugfix\ndescription: Fix a defect.\n"),
+    );
+
+    await runWorkflowCommand("list", [], deps());
+
+    expect(out).toEqual([
+      "default: clarify-intent, explore, propose, review, apply, inspect-outcome, refine-code, submit, publish",
+      "bugfix (Bugfix): explore, propose, apply, submit, publish",
+      "  Fix a defect.",
     ]);
   });
 

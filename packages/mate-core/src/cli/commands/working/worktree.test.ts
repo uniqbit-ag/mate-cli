@@ -131,6 +131,32 @@ describe("mate working worktree", () => {
     expect(called).toBe(false);
   });
 
+  test("an invalid workflow declaration creates nothing", async () => {
+    const config = path.join(companionAt("acme-companion"), ".mate", "config");
+    fs.writeFileSync(path.join(config, "workflow.yaml"), "version: 2\n");
+    let called = false;
+    await runWorkingWorktreeCommand(
+      ["acme-login"],
+      deps({ create: async () => ((called = true), created) }),
+    );
+    expect(process.exitCode).toBe(1);
+    expect(err.join("\n")).toContain("workflow.yaml is invalid");
+    expect(called).toBe(false);
+  });
+
+  test("--json reports an invalid workflow declaration as a failed result", async () => {
+    const config = path.join(companionAt("acme-companion"), ".mate", "config");
+    fs.writeFileSync(path.join(config, "workflow.yaml"), "version: 2\n");
+    await runWorkingWorktreeCommand(["--change", "acme-form", "--enter", "--json"], deps());
+    expect(process.exitCode).toBe(1);
+    expect(JSON.parse(out.join(""))).toMatchObject({
+      workset: "acme-form",
+      ok: false,
+      repositories: [],
+      diagnostics: [expect.stringContaining("workflow.yaml is invalid")],
+    });
+  });
+
   test("--take-branch reaches the change's worktree creation, and only when given", async () => {
     const seen: (boolean | undefined)[] = [];
     const createForChange = async (
@@ -904,7 +930,7 @@ describe("mate working worktree", () => {
         }),
       );
       expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("ticket: jira");
+      expect(err.join("\n")).toContain("branch.ticket: jira");
       expect(called).toBe(false);
     });
 
@@ -924,6 +950,93 @@ describe("mate working worktree", () => {
 
     test("is refused with prune", async () => {
       await runWorkingWorktreeCommand(["prune", "--ticket", "ABC-123"], deps());
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain("Usage: mate working worktree");
+    });
+  });
+
+  describe("--kind", () => {
+    test("passes a listed kind to the worktree, lower-cased", async () => {
+      const seen: Array<string | undefined> = [];
+      await runWorkingWorktreeCommand(
+        ["--change", "acme-fix", "--kind", "BugFix", "--json"],
+        deps({
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], fallbackDiagnostic: null }),
+          createForChange: async (_companion, _change, options) => {
+            seen.push(options.kind);
+            return created;
+          },
+        }),
+      );
+      expect(process.exitCode).toBe(0);
+      expect(seen).toEqual(["bugfix"]);
+    });
+
+    test("an unlisted kind names the kinds and creates nothing", async () => {
+      let called = false;
+      await runWorkingWorktreeCommand(
+        ["acme-login", "--kind", "chore"],
+        deps({
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], fallbackDiagnostic: null }),
+          create: async () => ((called = true), created),
+        }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain(
+        "unknown kind chore; the branch template's kinds are feature, bugfix.",
+      );
+      expect(called).toBe(false);
+    });
+
+    test.each([
+      [["--kind", "chore"], "unknown kind chore"],
+      [["--ticket", "abc123"], "--ticket expects a Jira key"],
+      [["--ticket", "ABC-123"], "branch.ticket: jira"],
+    ])("--json reports refused %j as a failed result", async (flags, message) => {
+      await runWorkingWorktreeCommand(
+        ["--change", "acme-fix", ...flags, "--json"],
+        deps({
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], fallbackDiagnostic: null }),
+          ticketFormat: async () => "none",
+        }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(JSON.parse(out.join(""))).toMatchObject({
+        workset: "acme-fix",
+        ok: false,
+        repositories: [],
+        diagnostics: [expect.stringContaining(message)],
+      });
+    });
+
+    test("is refused without {kind} in the template", async () => {
+      let called = false;
+      await runWorkingWorktreeCommand(
+        ["acme-login", "--kind", "bugfix"],
+        deps({
+          branchKinds: async () => ({ kinds: [], fallbackDiagnostic: null }),
+          create: async () => ((called = true), created),
+        }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain("the branch template has no {kind}");
+      expect(called).toBe(false);
+    });
+
+    test("names an invalid template's diagnostic when it leaves no kinds", async () => {
+      const diagnostic =
+        ".mate/config/workflow.yaml is invalid, so its branch naming is not used; workset/{ticket}-{workset} applies.";
+      await runWorkingWorktreeCommand(
+        ["acme-login", "--kind", "bugfix"],
+        deps({ branchKinds: async () => ({ kinds: [], fallbackDiagnostic: diagnostic }) }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain(`--kind bugfix names no branch: ${diagnostic}`);
+      expect(err.join("\n")).not.toContain("set branch.template");
+    });
+
+    test("is refused with prune", async () => {
+      await runWorkingWorktreeCommand(["prune", "--kind", "bugfix"], deps());
       expect(process.exitCode).toBe(1);
       expect(err.join("\n")).toContain("Usage: mate working worktree");
     });

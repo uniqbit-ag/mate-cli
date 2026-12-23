@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import semver from "semver";
+
 import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
@@ -9,7 +11,7 @@ import {
   type StartupProgressController,
 } from "../../../lib/components/startup-progress";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
-import { writeEngineFloor } from "../../../lib/orchestrator/engine-floor";
+import { readEngineRange, writeEngineFloor } from "../../../lib/orchestrator/engine-floor";
 import {
   refreshWorkingClaudeLinks,
   type LinkRefreshResult,
@@ -96,6 +98,7 @@ export interface CompanionUpdateDeps {
   resolveProjectedCompanionPath: (cwd: string) => string | undefined;
   getCurrentVersion: () => string;
   fetchLatestVersion: () => Promise<string>;
+  readEngineRange: (companionPath: string) => Promise<string | undefined>;
   loadConfig: (companionPath: string) => Promise<FrameworkConfig>;
   syncCompanionFiles: (
     companionPath: string,
@@ -126,6 +129,7 @@ export const companionUpdateDeps: CompanionUpdateDeps = {
     resolveCompanionRuntime(process.env, cwd).context.companionPath || undefined,
   getCurrentVersion,
   fetchLatestVersion,
+  readEngineRange,
   loadConfig: (companionPath) => new ConfigStore(frameworkConfigPath(companionPath)).load(),
   async syncCompanionFiles(companionPath, config, options) {
     const { managedOutput } = await syncCompanionFiles(companionPath, config, undefined, options);
@@ -262,6 +266,41 @@ async function checkVersion(progress: StartupProgressController): Promise<string
   return current;
 }
 
+/** Whether `range` excludes `version` and admits a newer one. */
+function requiresNewer(range: string, version: string): boolean {
+  return (
+    semver.validRange(range) !== null &&
+    !semver.satisfies(version, range) &&
+    !semver.gtr(version, range)
+  );
+}
+
+/** `part` without the versions below `version`, which it admits. */
+function raisedPart(part: string, version: string): string {
+  const comparators = new semver.Range(part).set.find((set) =>
+    set.every((comparator) => comparator.test(version)),
+  )!;
+  const pinned = comparators.some(({ operator, value }) => operator === "" && value !== "");
+  if (pinned) return version;
+  const upper = comparators.filter(({ operator }) => operator.startsWith("<"));
+  return [`>=${version}`, ...upper.map(({ value }) => value)].join(" ");
+}
+
+/** The range that replaces `range`: `>=version`, except that a gap before a later `||` part stays excluded. */
+function updatedEngineRange(range: string | undefined, version: string): string {
+  const floor = `>=${version}`;
+  if (range === undefined || semver.validRange(range) === null) return floor;
+  const parts = range
+    .split("||")
+    .map((part) => part.trim())
+    .filter((part) => !semver.gtr(version, part));
+  if (parts.every((part) => semver.satisfies(version, part))) return floor;
+  const raised = parts.map((part) =>
+    semver.satisfies(version, part) ? raisedPart(part, version) : part,
+  );
+  return raised.includes(floor) ? floor : raised.join(" || ");
+}
+
 async function commitAndPush(
   git: GitOps,
   written: string[],
@@ -310,6 +349,7 @@ async function commitAndPush(
  * @description Regenerates the companion's Mate-managed files and skills with
  * the newest stable Mate, raises `engines.mate` to match, and offers to commit
  * and push exactly the files the update wrote.
+ * @remarks Exits 1 and writes nothing when `engines.mate` excludes the running version and admits a newer one.
  */
 export async function runCompanionUpdateCommand(argv: string[]): Promise<void> {
   const yes = readOptions("companion update", argv).has("--yes");
@@ -352,21 +392,41 @@ async function updateCompanion(
   }
 
   let config: FrameworkConfig;
+  try {
+    const loaded = await progress.step("config", "Reading companion config", async () => {
+      const range = await companionUpdateDeps.readEngineRange(companionPath);
+      if (range !== undefined && requiresNewer(range, version)) return { required: range };
+      return { config: await companionUpdateDeps.loadConfig(companionPath) };
+    });
+    if (loaded.config === undefined) {
+      progress.stop();
+      print.error(
+        [
+          `this companion requires ${FRAMEWORK_NAME} ${loaded.required}, but the newest stable version is ${version}.`,
+          `  Update the companion once a stable ${FRAMEWORK_NAME} meets or passes that range; nothing was changed.`,
+        ].join("\n"),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    config = loaded.config;
+  } catch (error) {
+    progress.stop();
+    print.error(`could not read the companion config: ${errorMessage(error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
   let report: ManagedOutputReport;
   let untracked: string[];
   try {
-    ({ config, report, untracked } = await progress.step(
-      "sync",
-      "Syncing companion files",
-      async () => {
-        const loaded = await companionUpdateDeps.loadConfig(companionPath);
-        const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, loaded, {
-          regenerateOpenSpec: true,
-        });
-        const removed = await companionUpdateDeps.untrackSkillCopies(synced);
-        return { config: loaded, report: synced.report, untracked: removed };
-      },
-    ));
+    ({ report, untracked } = await progress.step("sync", "Syncing companion files", async () => {
+      const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, config, {
+        regenerateOpenSpec: true,
+      });
+      const removed = await companionUpdateDeps.untrackSkillCopies(synced);
+      return { report: synced.report, untracked: removed };
+    }));
   } catch (error) {
     progress.stop();
     print.error(`companion file synchronization failed: ${errorMessage(error)}`);
@@ -386,7 +446,8 @@ async function updateCompanion(
   reportLinkRefresh(await companionUpdateDeps.refreshWorkingClaudeLinks(companionPath, config));
 
   try {
-    await companionUpdateDeps.writeEngineFloor(companionPath, `>=${version}`);
+    const range = await companionUpdateDeps.readEngineRange(companionPath);
+    await companionUpdateDeps.writeEngineFloor(companionPath, updatedEngineRange(range, version));
   } catch (error) {
     print.error(`could not set engines.${FRAMEWORK_NAME}: ${errorMessage(error)}`);
     process.exitCode = 1;
