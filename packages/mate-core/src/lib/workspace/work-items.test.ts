@@ -57,7 +57,7 @@ describe("work items of a workspace workflow", () => {
   test("a folder a released application wrote opens with its steps and takes another", async () => {
     const dir = await companion({}, { openspec: false });
     await write(dir, "cases/active/acme-claim/intake.md", "# Claim\n");
-    await write(dir, "cases/active/acme-claim/.mate-workflow", "case-review\n");
+    await write(dir, "cases/active/acme-claim/.acme-owner", "case-review\n");
     await write(
       dir,
       "cases/active/acme-claim/delivery.yaml",
@@ -83,7 +83,7 @@ describe("work items of a workspace workflow", () => {
     );
     expect(parse(record)).toMatchObject({ change: "acme-claim", stages: steps });
     expect((await fs.readdir(path.join(dir, "cases/active/acme-claim"))).toSorted()).toEqual([
-      ".mate-workflow",
+      ".acme-owner",
       "delivery.yaml",
       "intake.md",
     ]);
