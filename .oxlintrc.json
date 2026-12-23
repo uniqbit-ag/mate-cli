@@ -92,6 +92,13 @@
     },
     {
       "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/runtime/slash-path.ts"],
+      "rules": {
+        "mate/no-inline-slash-path": "error"
+      }
+    },
+    {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
       "rules": {
         "typescript/no-restricted-types": [
           "error",

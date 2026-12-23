@@ -7,6 +7,7 @@ import type {
   ManagedOutputRecorder,
   ManagedOutputReport,
 } from "./plugin";
+import { slashPath } from "../../runtime/slash-path";
 
 export interface ManagedOutputCollector {
   recorder: ManagedOutputRecorder;
@@ -24,7 +25,7 @@ export function createManagedOutputCollector(companionPath: string): ManagedOutp
       for (const entry of entries) {
         const relative = path.relative(companionPath, entry.path);
         if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) continue;
-        const posix = relative.split(path.sep).join("/");
+        const posix = slashPath(relative);
         const key = `${entry.change}\0${entry.owner}\0${posix}`;
         if (seen.has(key)) continue;
         seen.add(key);

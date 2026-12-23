@@ -26,6 +26,7 @@ import {
 } from "./package-paths";
 import { errorMessage } from "../runtime/error-message";
 import { errnoCode } from "../runtime/errno";
+import { slashPath } from "../runtime/slash-path";
 
 export interface RuntimeDirectoryTargets {
   pluginRoot: string;
@@ -204,7 +205,7 @@ export async function refreshRuntimeDirectory(
     changed.push("wrappers");
   }
   if (await writeLauncher(launcherPath, targets)) {
-    changed.push(path.relative(root, launcherPath).split(path.sep).join("/"));
+    changed.push(slashPath(path.relative(root, launcherPath)));
   }
   return { changed };
 }

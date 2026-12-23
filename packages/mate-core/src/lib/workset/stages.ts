@@ -46,6 +46,7 @@ import {
   type WorksetRecord,
 } from "./record";
 import { type ChangeFacts, type DerivedWorksetStage, deriveWorksetStage } from "./stage";
+import { slashPath } from "../../runtime/slash-path";
 
 /** What an active change's OpenSpec status says, as far as its stage needs. */
 export interface ActiveChangeState {
@@ -426,7 +427,7 @@ export async function declaredChanges(
     if (!("dir" in found)) return trailerPublished(name, type);
     if (found.archived) {
       const anchor = path.basename(found.dir);
-      const folder = path.relative(companionPath, found.dir).split(path.sep).join("/");
+      const folder = slashPath(path.relative(companionPath, found.dir));
       const [published, settled] = await Promise.all([
         committed(companionPath, folder).catch(() => false),
         type.deliveryNone === true
