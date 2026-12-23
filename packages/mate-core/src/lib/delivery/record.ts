@@ -145,10 +145,15 @@ export function normalizeJiraKey(value: string): string {
   return value.toUpperCase();
 }
 
+/** The distinct Jira keys in a branch name, upper-cased. */
+export function branchTicketKeys(branch: string): string[] {
+  return [...new Set((branch.match(JIRA_KEYS) ?? []).map(normalizeJiraKey))];
+}
+
 /** The single distinct Jira key in a branch name, upper-cased; null for none or several. */
 export function ticketCandidateOf(branch: string): string | null {
-  const keys = new Set((branch.match(JIRA_KEYS) ?? []).map(normalizeJiraKey));
-  return keys.size === 1 ? [...keys][0]! : null;
+  const keys = branchTicketKeys(branch);
+  return keys.length === 1 ? keys[0]! : null;
 }
 
 export type DeliveryPatch = Partial<Omit<Delivery, "repository">>;

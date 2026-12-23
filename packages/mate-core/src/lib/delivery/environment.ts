@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import {
-  configuredProtectedPatterns,
+  configuredProtection,
   configuredBranchTemplate,
   configuredTicketFormat,
   workingRepoGit,
@@ -36,6 +36,7 @@ export interface DeliveryEnvironment {
   companionPath: string;
   workingRepo: WorkingRepoInfo | null;
   protectedPatterns: string[];
+  protectionDiagnostic?: string | null;
   /** The companion's ticket setting; absent means `none`. */
   ticket?: TicketSetting;
   /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
@@ -163,10 +164,12 @@ export async function linkedDeliveryEnvironment(
 
   const workflow = readWorkflow(context.companionPath);
   const branchTemplate = configuredBranchTemplate(capabilities, workflow);
+  const protection = configuredProtection(capabilities, workflow);
   return {
     companionPath: context.companionPath,
     workingRepo,
-    protectedPatterns: configuredProtectedPatterns(capabilities),
+    protectedPatterns: protection.patterns,
+    protectionDiagnostic: protection.diagnostic,
     ticket: configuredTicketFormat(capabilities, workflow),
     branchKinds: branchTemplate,
     checkoutOf,

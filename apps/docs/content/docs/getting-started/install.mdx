@@ -136,8 +136,7 @@ mate companion setup \
   --allowed-agent opencode \
   --capability openspec \
   --capability react-doctor \
-  --git-mode default \
-  --ticket none
+  --git-mode default
 ```
 
 OpenSpec is not preselected: pass `--capability openspec`, or select it in the
@@ -146,11 +145,8 @@ it keeps it on rerun, also when `--capability` flags leave it out. Deselecting
 it in the picker removes OpenSpec's skills and schemas and leaves
 `openspec/specs/` and `openspec/changes/` in place.
 
-`--ticket <none|jira>` is the openspec capability's ticket setting, asked as the
-wizard's Tickets step when openspec is selected. `none`, the default, keeps every
-skill free of ticket questions; `jira` lets apply ask for an optional Jira key
-that names a new delivery branch. It needs openspec saved or selected. A
-workflow's `branch.ticket` overrides it; see [Your First Change](/docs/scenarios/first-change).
+Jira tickets, branch names and protected branches are set in the `branch` section
+of `.mate/config/workflow.yaml`; see [Your First Change](/docs/scenarios/first-change).
 
 Changing setup selections invalidates the companion install state. Run
 `mate install` from that companion or a linked working repository afterward.

@@ -1377,6 +1377,31 @@ describe("named Delivery Paths", () => {
     expect(readWorkflow(named)).toMatchObject({ branch: { template: "feature/{workset}" } });
   });
 
+  test("a file with only a branch section keeps the built-in stages with openspec", async () => {
+    const files = { "workflow.yaml": "version: 1\nbranch:\n  protected: [release/*]\n" };
+    const floor = `engines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities:\n`;
+    const verdict = await loadWorkflow(await companion(files, `${floor}  - name: openspec\n`));
+    if (!verdict.ok || !verdict.workflow) throw new Error(JSON.stringify(verdict));
+    expect(verdict.workflow.stages).toEqual(builtinWorkflow().stages);
+    expect(verdict.workflow.branch).toEqual({ kinds: [], protected: ["release/*"] });
+
+    const without = await companion(files, `${floor}  - name: rtk\n`);
+    expect((await problemsIn(without)).map((problem) => problem.path)).toContain("stages");
+
+    const below = await problemsIn(await companion(files));
+    expect(below.map((problem) => problem.message)).toEqual([
+      expect.stringContaining(`>=${WORKFLOW_BRANCH_VERSION}`),
+    ]);
+  });
+
+  test.each(["release/*", "[3]", '[""]'])("branch.protected refuses %s", async (value) => {
+    const dir = await companion(
+      { "workflow.yaml": `version: 1\nbranch:\n  protected: ${value}\n` },
+      `engines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    expect((await problemsIn(dir)).map((problem) => problem.path)).toEqual(["branch.protected"]);
+  });
+
   test("a companion without named paths has none", async () => {
     const plain = await companion({}, "capabilities:\n  - name: openspec\n");
     expect(await loadWorkflows(plain)).toEqual({

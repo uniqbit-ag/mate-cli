@@ -4,13 +4,19 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import type { Workflow, WorkflowBranch, WorkflowVerdict } from "../workflow/declaration";
+import {
+  WORKFLOW_BRANCH_VERSION,
+  type Workflow,
+  type WorkflowBranch,
+  type WorkflowVerdict,
+} from "../workflow/declaration";
 import {
   classifyBranch,
   configuredBranchTemplate,
-  configuredProtectedPatterns,
+  configuredProtection,
   configuredStepModels,
   configuredTicketFormat,
+  TICKETS_OFF,
   unusableKind,
   workingRepoGit,
 } from "./branches";
@@ -64,18 +70,59 @@ describe("classifyBranch", () => {
   });
 });
 
-describe("configuredProtectedPatterns", () => {
+describe("configuredProtection", () => {
   test("reads the openspec capability's patterns and ignores other capabilities", () => {
     expect(
-      configuredProtectedPatterns([
-        { name: "rtk" },
-        {
-          name: "openspec",
-          protectedBranches: ["release/*", 3 as unknown as string],
-        },
-      ]),
-    ).toEqual(["release/*"]);
-    expect(configuredProtectedPatterns([])).toEqual([]);
+      configuredProtection(
+        [
+          { name: "rtk" },
+          {
+            name: "openspec",
+            protectedBranches: ["release/*", 3 as unknown as string],
+          },
+        ],
+        declared(),
+      ),
+    ).toEqual({ patterns: ["release/*"], diagnostic: null });
+    expect(configuredProtection([], declared())).toEqual({ patterns: [], diagnostic: null });
+  });
+
+  test("the workflow's patterns replace the capability's, also with an empty list", () => {
+    const legacy = [{ name: "openspec", protectedBranches: ["release/*"] }];
+    for (const patterns of [["stable/*"], []]) {
+      const branch = { kinds: [], protected: patterns };
+      const setting = configuredProtection(legacy, declared(branch));
+      expect(setting.patterns).toEqual(patterns);
+      expect(setting.diagnostic).toContain(
+        "protectedBranches on the openspec capability is ignored",
+      );
+      expect(configuredProtection([], declared(branch)).diagnostic).toBeNull();
+    }
+    expect(configuredProtection(legacy, declared({ kinds: [], ticket: "jira" }))).toEqual({
+      patterns: ["release/*"],
+      diagnostic: null,
+    });
+  });
+
+  test("a dropped branch.protected names the patterns that apply and leaves the template alone", () => {
+    const legacy = [{ name: "openspec", protectedBranches: ["release/*"] }];
+    const workflow = droppedKey("branch.protected", { kinds: [] });
+    const setting = configuredProtection(legacy, workflow);
+    expect(setting.patterns).toEqual(["release/*"]);
+    expect(setting.diagnostic).toContain(
+      "has an invalid branch.protected, so it is not used; protectedBranches release/* applies",
+    );
+    expect(configuredProtection([], workflow).diagnostic).toContain("no pattern applies");
+    expect(configuredBranchTemplate(legacy, workflow)).toMatchObject({
+      diagnostic: null,
+      fallbackDiagnostic: null,
+    });
+  });
+
+  test("an unusable branch section is reported", () => {
+    expect(configuredProtection([], invalidWorkflow).diagnostic).toContain(
+      "is invalid, so its branch.protected is not used; no pattern applies",
+    );
   });
 });
 
@@ -166,6 +213,12 @@ describe("configuredBranchTemplate", () => {
       declared({ template: "feature/{workset}", kinds: [] }),
     );
     expect(unusableKind("bugfix", setting)).toContain("the branch template has no {kind}");
+  });
+
+  test("a remedy that adds a branch section names the engines.mate it needs", () => {
+    const floor = `engines.mate ">=${WORKFLOW_BRANCH_VERSION}"`;
+    expect(TICKETS_OFF).toContain(floor);
+    expect(unusableKind("bugfix", { kinds: [], fallbackDiagnostic: null })).toContain(floor);
   });
 
   test("a declaration invalid elsewhere keeps its branch naming, with a diagnostic", () => {

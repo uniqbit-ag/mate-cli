@@ -12,7 +12,7 @@ import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { readWrapState, WRAP_RUNTIMES } from "../../runtime/wrap-state";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { changeNameOf, type ChangeLocation } from "../change-layout";
-import { classifyBranch, configuredProtectedPatterns } from "../delivery/branches";
+import { classifyBranch, configuredProtection } from "../delivery/branches";
 import { deliveryCheckout } from "../delivery/checkout";
 import { type DeliveryRecord, readDeliveryRecord } from "../delivery/record";
 import { locateTypedChange } from "../delivery/record-delivery";
@@ -25,6 +25,7 @@ import {
 import { repositoryPath } from "../delivery/remote";
 import { loadSubmitPaths, type SubmitType } from "../delivery/staging/registry";
 import { scopedRepositories } from "../openspec-scopes";
+import { readWorkflow } from "../workflow/declaration";
 import { attendedLockOptions } from "../orchestrator/companion-git-sync";
 import { readCompanionConfig } from "../orchestrator/config-store";
 import {
@@ -514,13 +515,15 @@ async function planWorktrees(
 ): Promise<{ plans: Plan[]; mirror?: Mirror; diagnostics: string[]; warnings: string[] }> {
   const warnings: string[] = [];
   const index = await linkedIndex(companionPath, git, cwd);
-  const planOptions: PlanOptions = options.takeBranch
-    ? {
-        ...options,
-        protectedPatterns: configuredProtectedPatterns(
-          (await readCompanionConfig(companionPath)).capabilities ?? [],
-        ),
-      }
+  const protection = options.takeBranch
+    ? configuredProtection(
+        (await readCompanionConfig(companionPath)).capabilities ?? [],
+        readWorkflow(companionPath),
+      )
+    : null;
+  if (protection?.diagnostic) warnings.push(protection.diagnostic);
+  const planOptions: PlanOptions = protection
+    ? { ...options, protectedPatterns: protection.patterns }
     : options;
   const checked = await Promise.all(
     target.repositories.map((repository) =>

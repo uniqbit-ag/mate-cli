@@ -247,6 +247,29 @@ describe("mate artifact link", () => {
     });
   });
 
+  describe("changeTicket", () => {
+    const proposal = () => path.join(companion, "openspec", "changes", "x", "proposal.md");
+
+    beforeEach(() => fs.writeFile(proposal(), "---\nticket: ABC-123\n---\n\n## Why\n"));
+
+    test("is the change's own key and names no branch", async () => {
+      const [result] = await run(["x"], {
+        loadCapabilities: async () => [{ name: "openspec", ticket: "jira" }],
+        workingRepoGit: () => repoGit({ currentBranch: async () => "main" }),
+      });
+      expect(result).toMatchObject({
+        changeTicket: "ABC-123",
+        ticketCandidate: null,
+        defaultBranch: "workset/x",
+      });
+    });
+
+    test("is null while tickets are off", async () => {
+      const [result] = await run(["x"]);
+      expect(result.changeTicket).toBeNull();
+    });
+  });
+
   describe("--kind", () => {
     const kinded = { loadCapabilities: async () => [{ name: "openspec" }] };
 
@@ -339,6 +362,17 @@ describe("mate artifact link", () => {
     }
     const [result] = await run(["x", "--branch", "main", "--direct"]);
     expect(result.record.deliveries[0]).toEqual({ repository: REPO, branch: "main", direct: true });
+  });
+
+  test("the workflow's protected patterns apply in place of the capability's", async () => {
+    writeWorkflowBranch(companion, { protected: ["stable/*"] });
+    await run(["x", "--branch", "stable/2"]);
+    expect(process.exitCode).toBe(1);
+    expect(err[0]).toContain("protectedBranches on the openspec capability is ignored");
+    expect(err[1]).toContain("--direct");
+    process.exitCode = 0;
+    const [result] = await run(["x", "--branch", "release/2"]);
+    expect(result.record.deliveries).toEqual([{ repository: REPO, branch: "release/2" }]);
   });
 
   test("--direct records a direct delivery on an unprotected branch", async () => {

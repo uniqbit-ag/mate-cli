@@ -6,7 +6,11 @@ import path from "node:path";
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
-import { STAGE_TEXTS_VERSION, WORKFLOW_FILE } from "../../../lib/workflow/declaration";
+import {
+  STAGE_TEXTS_VERSION,
+  WORKFLOW_BRANCH_VERSION,
+  WORKFLOW_FILE,
+} from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
@@ -1095,6 +1099,139 @@ describe("mate workflow branch", () => {
     await runWorkflowCommand("branch", [], { ...deps(), resolveRepository: async () => checkout });
     expect(out).toContain("    apply: mate-apply-change (acme-model-a, acme-model-b)");
     expect(out).toContain("    apply: acme-verify");
+  });
+
+  describe("the Ticket the changes name", () => {
+    const names = (dir: string, file: string, ticket: string) =>
+      fs.writeFile(path.join(dir, file), `---\nticket: ${ticket}\n---\n`);
+    const tickets = (ticket: string) =>
+      fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        `capabilities:\n  - name: openspec\n    ticket: ${ticket}\n`,
+      );
+
+    beforeEach(() => fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true }));
+
+    test("stands in for a missing Workset record, unless the changes disagree or tickets are off", async () => {
+      await tickets("jira");
+      await delivered("acme-login", "acme/web");
+      await delivered("acme-logout", "acme/web");
+      const folder = (name: string) => path.join(companion, "openspec", "changes", name);
+      await names(folder("acme-login"), "proposal.md", "abc-123");
+      expect(await branch(BRANCH)).toMatchObject({ workset: null, ticket: "ABC-123" });
+
+      await tickets("none");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+
+      await tickets("jira");
+      await names(folder("acme-logout"), "tasks.md", "ABC-9");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+    });
+
+    test("is null when one change names several or an invalid one", async () => {
+      await tickets("jira");
+      const login = await delivered("acme-login", "acme/web");
+      await names(await delivered("acme-logout", "acme/web"), "proposal.md", "ABC-3");
+      await names(login, "proposal.md", "ABC-1");
+      await names(login, "tasks.md", "ABC-2");
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+
+      await fs.rm(path.join(login, "tasks.md"));
+      await names(login, "proposal.md", "onboarding");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ticket: null });
+    });
+
+    test("yields to a branch name that holds only other keys", async () => {
+      await tickets("jira");
+      const on = async (name: string) => {
+        const dir = await change(
+          "acme-login",
+          "",
+          `version: 1\nchange: acme-login\ndeliveries:\n  - repository: acme/web\n    branch: ${name}\n`,
+        );
+        await names(dir, "proposal.md", "ABC-123");
+        out = [];
+        return branch(name);
+      };
+      expect(await on("workset/ABC-999-acme-login")).toMatchObject({ ticket: null });
+      expect(await on("workset/ABC-1-ABC-2-acme-login")).toMatchObject({ ticket: null });
+      expect(await on("workset/abc-123-acme-login")).toMatchObject({ ticket: "ABC-123" });
+    });
+
+    test("reads no other key from the change name in the branch", async () => {
+      await tickets("jira");
+      const on = async (name: string, delivery: string) => {
+        const dir = await change(
+          name,
+          "",
+          `version: 1\nchange: ${name}\ndeliveries:\n  - repository: acme/web\n    branch: ${delivery}\n`,
+        );
+        await names(dir, "proposal.md", "ABC-123");
+        out = [];
+        return branch(delivery);
+      };
+      expect(await on("oauth-2-login", "workset/oauth-2-login")).toMatchObject({
+        ticket: "ABC-123",
+      });
+      expect(await on("phase-2", "workset/phase-2")).toMatchObject({ ticket: "ABC-123" });
+      expect(await on("utf-8-names", "workset/ABC-999-utf-8-names")).toMatchObject({
+        ticket: null,
+      });
+      expect(await on("fix", "feature/fix-12-fix")).toMatchObject({ ticket: null });
+    });
+
+    test("a missing framework.yaml is not created and an unreadable one turns tickets off", async () => {
+      await names(await delivered("acme-login", "acme/web"), "proposal.md", "ABC-123");
+      const framework = path.join(companion, ".mate", "config", "framework.yaml");
+      await fs.rm(framework, { force: true });
+      expect(await branch(BRANCH)).toMatchObject({ ok: true, ticket: null });
+      await expect(fs.access(framework)).rejects.toThrow();
+
+      await fs.writeFile(framework, "capabilities: [\n");
+      out = [];
+      expect(await branch(BRANCH)).toMatchObject({ ok: true, ticket: null });
+    });
+
+    test("is read from a declared type's own artifact", async () => {
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "workflow.yaml"),
+        `version: 1
+branch: { ticket: jira }
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    archive: notes-history/{id}/
+    publish: { apply: { run: "true" } }
+stages:
+  - id: draft
+    steps: [{ skill: acme-draft }]
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+      );
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        `engines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities:\n  - name: rtk\n`,
+      );
+      const folder = path.join(companion, "notes", "acme-glossary");
+      await fs.mkdir(folder, { recursive: true });
+      await names(folder, "brief.md", "ABC-7");
+      await fs.writeFile(
+        path.join(folder, "delivery.yaml"),
+        `version: 1\nchange: acme-glossary\ndeliveries:\n  - repository: acme/web\n    branch: ${BRANCH}\n`,
+      );
+      expect(await branch(BRANCH)).toMatchObject({
+        ticket: "ABC-7",
+        changes: [{ name: "acme-glossary" }],
+      });
+    });
   });
 
   function fetchedInbox(url: string): string {

@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { readCompanionConfig } from "../orchestrator/config-store";
+import { frameworkConfigPath } from "../../runtime/framework";
+import { ConfigStore, readCompanionConfig } from "../orchestrator/config-store";
 import type { CapabilityConfig, TicketFormat } from "../orchestrator/types";
 import {
   readWorkflow,
+  WORKFLOW_BRANCH_VERSION,
   WORKFLOW_FILE,
   type WorkflowBranch,
   type WorkflowVerdict,
@@ -54,13 +56,42 @@ export function classifyBranch(branch: string, options: ProtectionOptions): Bran
   return { protected: false, reason: null };
 }
 
-/** Protected-branch patterns from the companion's openspec capability config. */
-export function configuredProtectedPatterns(capabilities: readonly CapabilityConfig[]): string[] {
+export interface ProtectionSetting {
+  patterns: string[];
+  diagnostic: string | null;
+}
+
+/**
+ * The workflow's `branch.protected` when it sets one, else the openspec capability's legacy
+ * `protectedBranches`. Read from a declaration invalid elsewhere too, with a diagnostic.
+ */
+export function configuredProtection(
+  capabilities: readonly CapabilityConfig[],
+  workflow: WorkflowVerdict,
+): ProtectionSetting {
   const openspec = capabilities.find((capability) => capability.name === "openspec");
-  const patterns = openspec?.protectedBranches;
-  return Array.isArray(patterns)
-    ? patterns.filter((pattern): pattern is string => typeof pattern === "string")
+  const value = openspec?.protectedBranches;
+  const branch = declaredBranch(workflow);
+  if (branch !== "unusable" && branch?.protected) {
+    const ignored =
+      value === undefined
+        ? null
+        : `protectedBranches on the openspec capability is ignored: ${WORKFLOW_FILE} sets branch.protected.`;
+    return {
+      patterns: branch.protected,
+      diagnostic: joinNotes(invalidElsewhere(workflow, "branch.protected"), ignored),
+    };
+  }
+  const patterns = Array.isArray(value)
+    ? value.filter((pattern): pattern is string => typeof pattern === "string")
     : [];
+  const fallback = patterns.length > 0 ? `protectedBranches ${patterns.join(", ")}` : "no pattern";
+  const unusable =
+    branch === "unusable" && !workflow.ok
+      ? `${workflow.file} is invalid, so its branch.protected is not used; ${fallback} applies.`
+      : null;
+  const dropped = droppedKey(workflow, (path) => path === "branch.protected", fallback);
+  return { patterns, diagnostic: unusable ?? dropped };
 }
 
 const joinNotes = (...notes: Array<string | null>): string | null =>
@@ -78,13 +109,13 @@ function declaredBranch(workflow: WorkflowVerdict): WorkflowBranch | undefined |
 }
 
 /** The `branch.ticket` the workflow declares, which overrides the openspec capability's `ticket`. */
-export function workflowTicketFormat(workflow: WorkflowVerdict): TicketFormat | undefined {
+function workflowTicketFormat(workflow: WorkflowVerdict): TicketFormat | undefined {
   const branch = declaredBranch(workflow);
   return branch === "unusable" ? undefined : branch?.ticket;
 }
 
 const breaksTemplate = (path: string): boolean =>
-  path.startsWith("branch.") && path !== "branch.ticket";
+  path.startsWith("branch.") && path !== "branch.ticket" && path !== "branch.protected";
 
 function droppedKey(
   workflow: WorkflowVerdict,
@@ -146,14 +177,16 @@ function legacyTicket(value: unknown): TicketSetting {
   };
 }
 
-export const TICKETS_OFF = `tickets are off for this companion; set branch.ticket: jira in ${WORKFLOW_FILE}, or, when it sets no branch.ticket, run mate companion setup --ticket jira.`;
+const BRANCH_FLOOR = `which needs engines.mate ">=${WORKFLOW_BRANCH_VERSION}" or later in .mate/config/framework.yaml`;
+
+export const TICKETS_OFF = `tickets are off for this companion; set branch.ticket: jira in ${WORKFLOW_FILE}, ${BRANCH_FLOOR}.`;
 
 export type KindSetting = Pick<ConfiguredBranchTemplate, "kinds" | "fallbackDiagnostic">;
 
 export function unusableKind(kind: string, { kinds, fallbackDiagnostic }: KindSetting): string {
   if (kinds.length === 0) {
     if (fallbackDiagnostic) return `--kind ${kind} names no branch: ${fallbackDiagnostic}`;
-    return `--kind ${kind} names no branch: the branch template has no {kind}; set branch.template with {kind} and branch.kinds in ${WORKFLOW_FILE} to use one. Without that file, copy the built-in workflow, src/templates/workflows/openspec.yaml in @uniqbit/mate-core, there first.`;
+    return `--kind ${kind} names no branch: the branch template has no {kind}; set branch.template with {kind} and branch.kinds in ${WORKFLOW_FILE}, ${BRANCH_FLOOR}.`;
   }
   return `unknown kind ${kind}; the branch template's kinds are ${kinds.join(", ")}.`;
 }
@@ -161,6 +194,16 @@ export function unusableKind(kind: string, { kinds, fallbackDiagnostic }: KindSe
 export async function companionTicketFormat(companionPath: string): Promise<TicketFormat> {
   const config = await readCompanionConfig(companionPath);
   return configuredTicketFormat(config.capabilities ?? [], readWorkflow(companionPath)).format;
+}
+
+/**
+ * {@link companionTicketFormat} for a command that writes nothing: a missing `framework.yaml` is
+ * not created, and one that cannot be read leaves the workflow's `branch.ticket` alone to decide.
+ */
+export async function readOnlyTicketFormat(companionPath: string): Promise<TicketFormat> {
+  const store = new ConfigStore(frameworkConfigPath(companionPath));
+  const config = await store.loadForSetup().catch(() => null);
+  return configuredTicketFormat(config?.capabilities ?? [], readWorkflow(companionPath)).format;
 }
 
 export interface StepModelSetting {

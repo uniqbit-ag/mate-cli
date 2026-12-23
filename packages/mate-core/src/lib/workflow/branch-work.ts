@@ -3,7 +3,9 @@ import path from "node:path";
 import { companionGit } from "../../runtime/companion-git";
 import { changeNameOf } from "../change-layout";
 import { fileExists } from "../fs-utils";
-import { sameRepository, type DeliveryRecord } from "../delivery/record";
+import { readOnlyTicketFormat } from "../delivery/branches";
+import type { DeclaredTicket } from "../delivery/overlap";
+import { branchTicketKeys, sameRepository, type DeliveryRecord } from "../delivery/record";
 import {
   folderUrl,
   forgeOf,
@@ -41,6 +43,10 @@ export interface BranchWork {
   createUrl: string | null;
   /** The id of the Workset record that names the changes; null without exactly one. */
   workset: string | null;
+  /**
+   * The Workset record's, else with tickets on the one the changes name. Null without one, when
+   * the changes disagree or one is unclear, and when `branch` holds only other keys.
+   */
   ticket: string | null;
   changes: BranchChange[];
 }
@@ -55,6 +61,28 @@ function stepsInPathOrder(workflow: Workflow, record: DeliveryRecord): BranchSte
       models: record.models?.[stage]?.[skill] ?? [],
     })),
   );
+}
+
+function withoutIdentity(branch: string, id: string): string {
+  const literal = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return branch.replace(new RegExp(`(?<![A-Za-z0-9])${literal}(?![A-Za-z0-9]|-\\d)`), "");
+}
+
+function changesTicket(
+  tickets: readonly DeclaredTicket[],
+  branch: string,
+  identities: readonly string[],
+): string | null {
+  if (tickets.some((ticket) => ticket.unclear)) return null;
+  const keys = new Set(tickets.flatMap(({ key }) => key ?? []));
+  if (keys.size !== 1) return null;
+  const key = [...keys][0]!;
+  const inBranch = branchTicketKeys(
+    identities
+      .toSorted((a, b) => b.length - a.length)
+      .reduce((rest, id) => withoutIdentity(rest, id), branch),
+  );
+  return inBranch.length === 0 || inBranch.includes(key) ? key : null;
 }
 
 export interface BranchCheckout {
@@ -112,9 +140,9 @@ export async function readBranchWork(
     const held = links ? await item.heldAt(links.ref) : null;
     return held ? links!.url(held.commit, held.folder) : null;
   };
-  const [read, { worksets }] = await Promise.all([
+  const [read, { worksets }, ticketFormat] = await Promise.all([
     Promise.all(
-      (await work.names()).map(async (name): Promise<BranchChange | null> => {
+      (await work.names()).map(async (name) => {
         const found = await work.find(name);
         if ("problem" in found) {
           if (found.absent) return null;
@@ -125,17 +153,21 @@ export async function readBranchWork(
           (entry) => entry.branch === branch && sameRepository(entry.repository, repository),
         );
         if (!record || !delivered || record.state === "dropped") return null;
-        return {
+        const change: BranchChange = {
           name,
           state: record.state ?? "active",
           url: record.state === "submitted" ? await submittedUrl(found) : null,
           steps: stepsInPathOrder(found.workflow, record),
         };
+        return { change, ticket: await found.ticket() };
       }),
     ),
     readWorksets(companionPath),
+    readOnlyTicketFormat(companionPath),
   ]);
-  const changes = read.filter((change) => change !== null);
+  const entries = read.filter((entry) => entry !== null);
+  const changes = entries.map((entry) => entry.change);
+  const tickets = ticketFormat === "jira" ? entries.map((entry) => entry.ticket) : [];
   const names = new Set(changes.map((change) => change.name));
   const holders = worksets.filter((record) =>
     record.changes.some((entry) => names.has(changeNameOf(entry))),
@@ -144,7 +176,8 @@ export async function readBranchWork(
   return {
     createUrl: pullRequestCreateUrl(checkout.remote, branch, forge),
     workset: record?.id ?? null,
-    ticket: record?.ticket ?? null,
+    ticket:
+      record?.ticket ?? changesTicket(tickets, branch, [...names, ...holders.map(({ id }) => id)]),
     changes,
   };
 }

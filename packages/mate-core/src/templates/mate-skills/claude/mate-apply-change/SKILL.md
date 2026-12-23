@@ -86,19 +86,20 @@ branch and `defaultBranch` are that child's.
   record it per child:
   `mate artifact link "<change-name>" --repository "<org/repo>" --branch "<branch>" --json`.
 - **Otherwise** → name each child's branch and its unpushed commits, then offer one menu
-  for all of them, with the same protected-branch and ticket rules as Step 2:
+  for all of them, with the protected-branch, ticket and kind rules of Step 2:
   1. **Create a worktree** (recommended): run
-     `mate working worktree --change "<change-name>" --enter --json`. It records every
-     child's branch and returns `enter.action` `handoff` with the mirrored worktree in
-     `enter.path`. Report `enter.reason`, write no code, and stop; `## Next steps`: open a
-     new session in `enter.path` and run `/mate-apply-change <change-name>` there.
+     `mate working worktree --change "<change-name>" --enter --json`, with
+     `--ticket` and `--kind` when given. It records every child's branch and
+     returns `enter.action` `handoff` with the mirrored worktree in `enter.path`.
+     Report `enter.reason`, write no code, and stop; `## Next steps`: run
+     `/mate-apply-change <change-name>` in a session there.
   2. **Switch each child to `defaultBranch`** with `git -C <child>`, as Step 2's option 1
      does, recording each with `--repository "<org/repo>"`.
 
 ## Step 2: Settle the delivery branch
 
 Read `defaultBranch`, `inheritedFrom`, `diagnostics`, `ticketFormat`,
-`ticketCandidate`, and `kinds` from the link result. `defaultBranch` is the change's resolved
+`ticketCandidate`, `changeTicket`, and `kinds` from the link result. `defaultBranch` is the change's resolved
 delivery branch, never the repository's default branch. Report every diagnostic;
 never derive a default from a change or Workset name. `defaultBranch: null` means ask
 for a branch name, not infer one. When `inheritedFrom` is not empty, `defaultBranch` is
@@ -109,7 +110,7 @@ a mismatch is informational, and relinking requires explicit user confirmation.
 A branch is **protected** when it is the repository's default branch or matches a configured
 protected pattern; `mate artifact link` refuses a
 protected branch unless it is recorded as a direct delivery. Mate never asks the Git host,
-so a branch only the host protects looks unprotected; hence the menu below.
+so a branch only the host protects looks unprotected.
 
 **Isolated session.** When the link result's `session.isolated` is `true` (a Claude
 Code background session outside a linked worktree), Claude Code refuses writes here, so
@@ -126,7 +127,7 @@ or offer a direct delivery. An Umbrella Repository keeps its Step 1 handoff.
   (`git log --oneline HEAD --not --remotes`), say uncommitted edits stay in this
   checkout, and offer only these worktree options; option 1 is recommended, except
   option 2 when the current branch is not protected and `ticketCandidate` is set:
-  1. **Create a worktree on `defaultBranch`**: option 2 below, with its ticket rule. When
+  1. **Create a worktree on `defaultBranch`**: option 2 below, with its ticket and kind rules. When
      `defaultBranch` is null and nothing is recorded, ask for a branch name and use
      option 3 with it.
   2. **Use the current branch in a worktree** (only when it is not protected): record it
@@ -190,18 +191,20 @@ or offer a direct delivery. An Umbrella Repository keeps its Step 1 handoff.
      `git switch -c "<name>"` from the current `HEAD`, so a refused name leaves no branch.
      Uncommitted edits carry over. With `jira`, the menu hints to put the key in the name
      (`feature/ABC-123-acme-retry`); a named branch carries its ticket only in its name,
-     so never pass `--ticket` for it. When the name holds no Jira key, say in one line
-     that no ticket is tracked, and continue.
+     so never pass `--ticket` for it. When neither the name nor
+     `changeTicket` holds a key, say in one line that no ticket is tracked, and continue.
   5. **Work directly here** (protected branch only) — only when the user explicitly chooses it.
      Record it as a direct delivery:
      `mate artifact link "<change-name>" --branch "<branch>" --direct --json`.
 
 **Tickets** exist only when `ticketFormat` is `jira`; otherwise never ask for, offer, or
-mention one. A ticket only names a new branch; it is stored nowhere else. With `jira`,
+mention one. A ticket only names a new branch. With `jira`,
 when nothing is recorded or inherited and `defaultBranch` exists neither locally nor on
 `origin`, options 1 and 2 accept an optional Jira key in the same answer: say so in the
 menu (`1 ABC-123` names the new branch after the ticket; `1` alone creates it without
-one). Option 4 takes no key in the answer; its name carries it. Never ask a separate
+one). When `changeTicket` is set and `defaultBranch` holds no Jira key, show it in both
+options: `1` alone then uses it, another key wins, and `1 none` creates the branch without
+one. It never selects an option or skips the menu. Option 4 takes no key in the answer; its name carries it. Never ask a separate
 ticket question. An agent without a person to ask passes no
 ticket. On a refused key, name the expected format and ask once more.
 

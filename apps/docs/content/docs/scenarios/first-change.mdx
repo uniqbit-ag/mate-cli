@@ -203,15 +203,15 @@ and relinking requires your confirmation. Ambiguous membership, identity collisi
 or invalid Workset records suppress unsafe defaults and ask you for a branch name.
 
 On a **protected branch** it does not implement by default. A branch is
-protected when it is the repository's default branch or matches a pattern configured on the
-companion's openspec capability. mate does not ask GitHub, so add a branch only
+protected when it is the repository's default branch or matches a pattern in the
+workflow's `branch.protected`. mate does not ask GitHub, so add a branch only
 GitHub protects to the pattern list:
 
 ```yaml
-# .mate/config/framework.yaml
-capabilities:
-  - name: openspec
-    protectedBranches: ["release/*", "develop"]
+# .mate/config/workflow.yaml
+version: 1
+branch:
+  protected: ["release/*", "develop"]
 ```
 
 Creating or switching to the default branch carries uncommitted edits over.
@@ -225,24 +225,29 @@ Tickets are off by default. Turn them on in the workflow's `branch` section:
 version: 1
 branch:
   ticket: jira
-stages:
-  # ...
 ```
 
 A `branch` section needs the engines floor named under
-[branch templates](#branch-templates). Without a workflow file, `mate companion setup --ticket jira` or the wizard's
-Tickets step turns them on instead, as `ticket: jira` on the openspec capability in
-`framework.yaml`. `branch.ticket` wins over it when both are set.
+[branch templates](#branch-templates).
 
 With Jira on, a ticket only names a new branch: when the default branch does
 not exist yet, you can add an optional key to your menu answer (`1 ABC-123`), and
 the new branch or worktree is named after it; `1` alone creates it without one.
-There is no separate ticket question. mate stores the ticket
-nowhere else; the branch name carries it. Started on a fresh, unprotected branch
+There is no separate ticket question. Started on a fresh, unprotected branch
 whose name holds one key, such as `feature/ABC-123-retry`, `feature/abc-123-retry`
 or `feature/ACME_X-123-retry` (a key with `_` counts only in upper case),
 with no commits beyond `origin/HEAD`, apply records that branch without asking and
 says so. Propose and submit never ask for a ticket.
+
+You can name the ticket at the very start instead: `/mate-explore-change ABC-123`.
+Explore reads it when your session has a tool for your tracker, such as an MCP
+server, and says so in one line when it has none. Propose then keeps the key in
+the change, as `ticket: ABC-123` in the frontmatter of `proposal.md` (`tasks.md`
+for a `mate-minimal` change), and apply offers it in its menu: `1` takes it,
+`1 none` creates the branch without it. The pull request body names it too. The
+key only says where the change comes from: it never renames a branch, and submit
+and publish ignore it. mate copies no ticket text and writes nothing to the
+tracker.
 
 #### Branch templates
 
@@ -254,8 +259,6 @@ A team with its own branch convention sets a **branch template** once, in the
 version: 1
 branch:
   template: feature/{ticket}-{workset}
-stages:
-  # ...
 ```
 
 `{workset}` is the Workset id and must appear once; `{ticket}` is optional.
@@ -265,15 +268,13 @@ dropped, so the example names `feature/ABC-123-acme-retry` with a ticket and
 `/`, such as `feature/`. An invalid `branch` section makes the declaration
 invalid: `mate workflow list` names the problem, and `mate artifact link` and
 `mate working worktree` refuse until it is fixed. Recorded branches are never
-renamed, and unrecorded branches made under the openspec capability's
-`branchTemplate` or the default template `workset/{ticket}-{workset}` are still
-found after the switch. That `branchTemplate` still applies while the workflow
-sets no `branch.template`.
+renamed, and unrecorded branches made under the default template
+`workset/{ticket}-{workset}` are still found after the switch.
 
-The workflow file needs its stages. Without a file yet, copy the built-in one,
-`src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`, to
-`.mate/config/workflow.yaml` and add `branch` to it. A `branch` section needs
-mate `1.1.0-canary.6` or later: set `engines.mate` in
+With the openspec capability, the file may hold `branch` alone and keeps the
+built-in stages. Without it, the file declares its stages too. The section
+applies to every Delivery Path; a file in `.mate/config/workflows/` may not hold
+one. A `branch` section needs mate `1.1.0-canary.6` or later: set `engines.mate` in
 `.mate/config/framework.yaml` to at least `>=1.1.0-canary.6`, or validation
 names the missing floor. An older mate reads such a workflow as invalid.
 

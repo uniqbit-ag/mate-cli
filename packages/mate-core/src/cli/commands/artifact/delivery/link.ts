@@ -202,6 +202,7 @@ export async function runArtifactLinkCommand(
   }
   if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
   if (environment.ticket?.diagnostic) warn(environment.ticket.diagnostic);
+  if (environment.protectionDiagnostic) warn(environment.protectionDiagnostic);
   const repository = canonicalRepository(environment, requested.repository);
   const { confirm } = confirmation;
   const delivery = deliveryEditFrom(branchFlags);

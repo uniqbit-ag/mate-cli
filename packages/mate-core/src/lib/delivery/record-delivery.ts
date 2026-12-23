@@ -37,6 +37,7 @@ import {
   type RefreshCache,
 } from "./refresh";
 import { probeMerge, type DeliveryCheckout } from "./checkout";
+import { declaredTicket } from "./overlap";
 import { resolveDeliveryBranch } from "./resolve-branch";
 import { defaultRef, stagingRemote } from "./staging/refs";
 import {
@@ -149,6 +150,8 @@ export interface DeliveryResult {
    * repository, else in the Working Repository's current branch, upper-cased.
    */
   ticketCandidate: string | null;
+  /** With `ticketFormat` `jira`: the Ticket the change's artifacts name; it names no branch. */
+  changeTicket: string | null;
   /** Kinds `--kind` accepts, default first; empty when the branch template has no `{kind}`. */
   kinds: string[];
   change: string;
@@ -497,6 +500,7 @@ export async function recordDelivery(
       ticketFormat,
       ticketCandidate:
         ticketFormat === "jira" && candidateSource ? ticketCandidateOf(candidateSource) : null,
+      changeTicket: ticketFormat === "jira" ? (await declaredTicket(dir)).key : null,
       kinds,
       dir,
       change: record.change,

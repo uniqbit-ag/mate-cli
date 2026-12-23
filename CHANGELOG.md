@@ -4,12 +4,18 @@
 
 ### Branch naming in the workflow
 
-- `.mate/config/workflow.yaml` takes a `branch` section: `template`, `kinds` and `ticket`. It wins over `branchTemplate` and `ticket` on the openspec capability, which still apply for each key `branch` leaves out.
+- `.mate/config/workflow.yaml` takes a `branch` section: `template`, `kinds`, `ticket` and `protected`. It wins over `branchTemplate`, `ticket` and `protectedBranches` on the openspec capability, which still apply for each key `branch` leaves out. `mate artifact link` warns about a capability setting that `branch` overrides. With the openspec capability, the file may hold `branch` alone and keeps the built-in stages.
 - A template may hold `{kind}`, such as `{kind}/{ticket}-{workset}`. `mate artifact link` and `mate working worktree` take `--kind <kind>`, and apply offers a kind with a new branch. Link results carry `kinds`.
 - Existing branches under the capability's replaced `branchTemplate` or the default template are still found.
 - **Raise the floor.** A `branch` section needs `engines.mate: ">=1.1.0-canary.6"`; an older mate reads such a workflow as invalid.
 - `mate working worktree` now refuses an invalid workflow declaration, as the `mate artifact` commands do.
-- `mate companion setup --ticket` is refused when it conflicts with the workflow's `branch.ticket`.
+- **`mate companion setup --ticket` is gone**, and so is the wizard's Tickets step. Scripts that pass `--ticket` now fail with a hint: drop it, and set `branch.ticket` in `.mate/config/workflow.yaml` for Jira. Setup keeps a `ticket` already saved on the openspec capability, and it still applies while the workflow sets no `branch.ticket`.
+
+### A change keeps its Ticket
+
+- A change may name the Ticket it comes from as `ticket: ABC-123` in the frontmatter of a Markdown file at the root of its folder, for every artifact type. It decides no branch, and submit and publish ignore it.
+- `mate-explore-change` reads a Ticket you name when the session has a tool for your tracker, `mate-propose-change` writes the key into the change, and `mate-apply-change` offers it for a new branch. None of them asks for one.
+- `mate artifact link --json` reports the key as `changeTicket`. `mate workflow branch` names it when no Workset record holds a Ticket, so the pull request body gets its Ticket line. It names none when the changes disagree or the branch name holds only other keys.
 
 ### Stage details in `mate workflow list --json`
 

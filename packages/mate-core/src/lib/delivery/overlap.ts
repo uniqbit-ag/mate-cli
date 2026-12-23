@@ -11,7 +11,7 @@ import {
 } from "../change-layout";
 import { readFrontmatter } from "../frontmatter";
 import { pendingSubmittedChanges } from "../../runtime/pending-records";
-import { readDeliveryRecord } from "./record";
+import { isJiraKey, normalizeJiraKey, readDeliveryRecord } from "./record";
 import { isMateSchema } from "./stages";
 
 export interface RequirementEdit {
@@ -96,15 +96,15 @@ export async function deltaRequirementEdits(changeDir: string): Promise<Requirem
   return edits;
 }
 
-/** Change names listed under `dependsOn` in any of the change's artifact frontmatter. */
-export async function declaredDependencies(changeDir: string): Promise<string[]> {
+/** The frontmatter of each Markdown file at the root of the change folder that has one. */
+async function rootFrontmatter(changeDir: string): Promise<Record<string, unknown>[]> {
   let files: string[];
   try {
     files = (await fs.readdir(changeDir)).filter((file) => file.endsWith(".md"));
   } catch {
     return [];
   }
-  const names = new Set<string>();
+  const found: Record<string, unknown>[] = [];
   for (const file of files) {
     let source: string;
     try {
@@ -112,7 +112,37 @@ export async function declaredDependencies(changeDir: string): Promise<string[]>
     } catch {
       continue;
     }
-    const dependsOn = readFrontmatter(source)?.dependsOn;
+    const fields = readFrontmatter(source);
+    if (fields) found.push(fields);
+  }
+  return found;
+}
+
+export interface DeclaredTicket {
+  /** Upper-cased; null without a single valid key. */
+  key: string | null;
+  /** The artifacts name a value that is no key, or several keys. */
+  unclear: boolean;
+}
+
+/** The Ticket the change comes from, as its artifacts' frontmatter names it in `ticket`. */
+export async function declaredTicket(changeDir: string): Promise<DeclaredTicket> {
+  const values = (await rootFrontmatter(changeDir)).flatMap(({ ticket }) =>
+    ticket === undefined || ticket === null ? [] : [ticket],
+  );
+  const keys = new Set(
+    values.map((value) =>
+      typeof value === "string" && isJiraKey(value.trim()) ? normalizeJiraKey(value.trim()) : null,
+    ),
+  );
+  const key = keys.size === 1 ? [...keys][0]! : null;
+  return { key, unclear: keys.size > 0 && key === null };
+}
+
+/** Change names listed under `dependsOn` in any of the change's artifact frontmatter. */
+export async function declaredDependencies(changeDir: string): Promise<string[]> {
+  const names = new Set<string>();
+  for (const { dependsOn } of await rootFrontmatter(changeDir)) {
     for (const name of Array.isArray(dependsOn) ? dependsOn : [dependsOn]) {
       if (typeof name === "string" && isChangeName(name.trim())) names.add(name.trim());
     }

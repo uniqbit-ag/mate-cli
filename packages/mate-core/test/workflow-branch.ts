@@ -12,6 +12,7 @@ export interface BranchSection {
   template?: string;
   kinds?: readonly string[];
   ticket?: "none" | "jira";
+  protected?: readonly string[];
 }
 
 /**

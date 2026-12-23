@@ -689,6 +689,100 @@ describe("a branch template with {kind}", () => {
   });
 });
 
+describe("an id that reads as a ticket key", () => {
+  const OTHER = "refs/heads/bugfix/oauth-2-login";
+  const login = async (refs: string[], options: { ticket?: string; kind?: string } = {}) => {
+    await branchTemplate("{kind}/{ticket}-{workset}", ["feature", "bugfix"]);
+    return resolveDeliveryBranch(
+      holding(refs),
+      { companionPath: companion, repository: WEB, worksetId: "login" },
+      options,
+    );
+  };
+  const known = {
+    Workset: () => workset("oauth-2-login", []),
+    change: () => fs.mkdir(changeDir("oauth-2-login"), { recursive: true }),
+    "archived change": () =>
+      fs.mkdir(changeDir("archive/2026-11-05-oauth-2-login"), { recursive: true }),
+  };
+
+  for (const [what, create] of Object.entries(known)) {
+    test(`another ${what}'s branch is not this Workset's`, async () => {
+      await create();
+      expect(await login([OTHER])).toMatchObject({ branch: "feature/login", source: "new" });
+      expect(await login([OTHER], { kind: "feature" })).toMatchObject({
+        branch: "feature/login",
+        diagnostics: [],
+      });
+      expect(await login([OTHER], { ticket: "ABC-1" })).toMatchObject({
+        branch: "feature/ABC-1-login",
+        diagnostics: [],
+      });
+      expect(await login([OTHER, "refs/heads/feature/login"])).toMatchObject({
+        branch: "feature/login",
+        source: "local",
+        diagnostics: [],
+      });
+    });
+  }
+
+  test("of an unknown id neither rivals nor refuses, but is named", async () => {
+    expect(await login([OTHER, "refs/heads/feature/login"])).toMatchObject({
+      branch: "feature/login",
+      diagnostics: [],
+    });
+    expect((await login([OTHER, "refs/heads/feature/ABC-1-login"])).branch).toBe(
+      "feature/ABC-1-login",
+    );
+    for (const options of [{ kind: "feature" }, { ticket: "ABC-1" }]) {
+      const resolution = await login([OTHER], options);
+      expect(resolution).toMatchObject({ source: "new" });
+      expect(resolution.branch).toStartWith("feature/");
+      expect(resolution.diagnostics.join()).toContain("Existing bugfix/oauth-2-login is not used");
+      expect(resolution.diagnostics.join()).not.toContain("git branch -m");
+    }
+  });
+
+  test("a lower-case branch with the given ticket still rivals", async () => {
+    const resolution = await login(["refs/heads/bugfix/abc-1-login"], {
+      kind: "feature",
+      ticket: "ABC-1",
+    });
+    expect(resolution.branch).toBeNull();
+    expect(resolution.diagnostics.join()).toContain("already has bugfix/abc-1-login");
+  });
+});
+
+describe("a given ticket over other existing branches", () => {
+  test("names the Workset's branch with another ticket", async () => {
+    await branchTemplate("feature/{ticket}-{workset}");
+    for (const old of ["feature/OLD-1-acme-fix", "workset/OLD-1-acme-fix"]) {
+      const resolution = await resolve("acme-fix", existing(old), "ABC-123");
+      expect(resolution).toMatchObject({ branch: "feature/ABC-123-acme-fix", source: "new" });
+      expect(resolution.diagnostics).toEqual([
+        `Existing ${old} is not used: ticket ABC-123 names feature/ABC-123-acme-fix; to keep it, run \`mate artifact link acme-fix --branch ${old}\`.`,
+      ]);
+    }
+  });
+
+  test("a replaced template without {ticket} does not carry it", async () => {
+    await branchTemplate("team/{workset}");
+    writeWorkflowBranch(companion, { template: "feature/{ticket}-{workset}" });
+    const resolution = await resolve("acme-fix", existing("team/acme-fix"), "ABC-123");
+    expect(resolution).toMatchObject({ branch: "feature/ABC-123-acme-fix", source: "new" });
+    expect(resolution.diagnostics.join()).toContain("Existing team/acme-fix is not used");
+    expect((await resolve("acme-fix", existing("team/acme-fix"))).branch).toBe("team/acme-fix");
+
+    await workset("acme-login", [], "ABC-1");
+    const recorded = await resolve("acme-login", existing("team/acme-login"));
+    expect(recorded.branch).toBe("team/acme-login");
+    expect(recorded.diagnostics.join()).toContain("Ticket ABC-1 does not name the branch");
+    expect(
+      (await resolve("acme-login", existing("team/acme-login", "feature/acme-login"))).branch,
+    ).toBe("feature/acme-login");
+  });
+});
+
 describe("probeMerge", () => {
   const HEAD = "a".repeat(40);
   const gitWith = (state: {

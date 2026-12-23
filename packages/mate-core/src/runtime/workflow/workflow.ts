@@ -195,7 +195,7 @@ export const usesStageTexts = (workflow: Workflow): boolean =>
 
 export type WorkflowTicket = "none" | "jira";
 
-/** How the workflow names Delivery Branches; each absent key falls back on its own. */
+/** How the workflow names and protects branches; each absent key falls back on its own. */
 export interface WorkflowBranch {
   /** Delivery Branch template; absent means the legacy or default one. */
   template?: string;
@@ -203,6 +203,8 @@ export interface WorkflowBranch {
   kinds: string[];
   /** Ticket format; absent means the legacy setting or `none`. */
   ticket?: WorkflowTicket;
+  /** Protected branch patterns; absent means the legacy ones. */
+  protected?: string[];
 }
 
 export interface Workflow {

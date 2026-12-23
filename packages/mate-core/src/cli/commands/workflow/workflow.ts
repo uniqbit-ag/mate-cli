@@ -661,9 +661,11 @@ async function branchRepository(
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
  *   `workset`, `ticket` and `changes` (each `name`, `state`, `url` and `steps`, each step `stage`,
  *   `skill` and `models`, an empty list for a step without a Step Model).
- * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
- * are null without exactly one Workset record for the changes; the records are local to this
- * machine. The forge of a remote is inferred without a network call: `github.com` and
+ * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` is null
+ * without exactly one Workset record for the changes; the records are local to this machine.
+ * `ticket` is that record's; without one, while tickets are on, it is the key the changes name in
+ * their frontmatter, or null when they disagree, one names several or an invalid one, or the
+ * branch name holds only other keys. The forge of a remote is inferred without a network call: `github.com` and
  * `gitlab.com`, then a label `github` or `gitlab` of the host name, then the checkout's files
  * (`.gitlab-ci.yml` or `.gitlab/` for GitLab, `.github/` for GitHub; both kinds or neither leave
  * it unknown). An SSH host alias, such as `github.com-work` or a host without a dot, leaves it

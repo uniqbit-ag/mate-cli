@@ -688,17 +688,28 @@ function parseStages(
   return result;
 }
 
+const isPatternList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.every((pattern) => typeof pattern === "string" && pattern.trim() !== "");
+
 function parseBranch(value: unknown, problems: Problems): WorkflowBranch | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) {
-    problems.add("branch", "`branch` is a mapping with `template`, `kinds` and `ticket`");
+    problems.add(
+      "branch",
+      "`branch` is a mapping with `template`, `kinds`, `ticket` and `protected`",
+    );
     return undefined;
   }
-  problems.unknownKeys(value, ["template", "kinds", "ticket"], "branch");
+  problems.unknownKeys(value, ["template", "kinds", "ticket", "protected"], "branch");
   const branch: WorkflowBranch = { kinds: [] };
   if (value.ticket !== undefined) {
     if (value.ticket === "none" || value.ticket === "jira") branch.ticket = value.ticket;
     else problems.add("branch.ticket", "`ticket` is `none` or `jira`");
+  }
+  if (value.protected !== undefined) {
+    if (isPatternList(value.protected)) branch.protected = [...value.protected];
+    else problems.add("branch.protected", "`protected` is a list of branch patterns");
   }
   if (value.template === undefined) {
     if (value.kinds !== undefined) problems.add("branch.kinds", "kinds needs {kind} in a template");
@@ -791,7 +802,10 @@ export function parseWorkflow(
   const branch = named ? undefined : parseBranch(value.branch, problems);
   const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
   const keepsBuiltinStages =
-    !named && openspec && value.stages === undefined && value.artifacts !== undefined;
+    !named &&
+    openspec &&
+    value.stages === undefined &&
+    (value.artifacts !== undefined || value.branch !== undefined);
   const parsed: ParsedStages = keepsBuiltinStages
     ? builtinStages()
     : parseStages(value.stages, artifacts, problems, openspec, stageSource);
