@@ -81,9 +81,12 @@ export function labelOf(id: string): string {
 
 export class Problems {
   readonly list: WorkflowProblem[] = [];
+  /** When false, no problem repeats a hook or a line of the file. */
+  readonly quotesFile: boolean;
 
-  /** Without `quotesFile` no problem repeats a hook or a line of the file. */
-  constructor(readonly quotesFile = true) {}
+  constructor(quotesFile = true) {
+    this.quotesFile = quotesFile;
+  }
 
   add(at: string, message: string): void {
     this.list.push({ path: at, message });
