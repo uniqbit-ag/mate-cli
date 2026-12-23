@@ -275,6 +275,32 @@ function requiresNewer(range: string, version: string): boolean {
   );
 }
 
+/** `part` without the versions below `version`, which it admits. */
+function raisedPart(part: string, version: string): string {
+  const comparators = new semver.Range(part).set.find((set) =>
+    set.every((comparator) => comparator.test(version)),
+  )!;
+  const pinned = comparators.some(({ operator, value }) => operator === "" && value !== "");
+  if (pinned) return version;
+  const upper = comparators.filter(({ operator }) => operator.startsWith("<"));
+  return [`>=${version}`, ...upper.map(({ value }) => value)].join(" ");
+}
+
+/** The range that replaces `range`: `>=version`, except that a gap before a later `||` part stays excluded. */
+function updatedEngineRange(range: string | undefined, version: string): string {
+  const floor = `>=${version}`;
+  if (range === undefined || semver.validRange(range) === null) return floor;
+  const parts = range
+    .split("||")
+    .map((part) => part.trim())
+    .filter((part) => !semver.gtr(version, part));
+  if (parts.every((part) => semver.satisfies(version, part))) return floor;
+  const raised = parts.map((part) =>
+    semver.satisfies(version, part) ? raisedPart(part, version) : part,
+  );
+  return raised.includes(floor) ? floor : raised.join(" || ");
+}
+
 async function commitAndPush(
   git: GitOps,
   written: string[],
@@ -377,7 +403,7 @@ async function updateCompanion(
       print.error(
         [
           `this companion requires ${FRAMEWORK_NAME} ${loaded.required}, but the newest stable version is ${version}.`,
-          `  Update the companion once a stable ${FRAMEWORK_NAME} meets that range; nothing was changed.`,
+          `  Update the companion once a stable ${FRAMEWORK_NAME} meets or passes that range; nothing was changed.`,
         ].join("\n"),
       );
       process.exitCode = 1;
@@ -420,7 +446,8 @@ async function updateCompanion(
   reportLinkRefresh(await companionUpdateDeps.refreshWorkingClaudeLinks(companionPath, config));
 
   try {
-    await companionUpdateDeps.writeEngineFloor(companionPath, `>=${version}`);
+    const range = await companionUpdateDeps.readEngineRange(companionPath);
+    await companionUpdateDeps.writeEngineFloor(companionPath, updatedEngineRange(range, version));
   } catch (error) {
     print.error(`could not set engines.${FRAMEWORK_NAME}: ${errorMessage(error)}`);
     process.exitCode = 1;

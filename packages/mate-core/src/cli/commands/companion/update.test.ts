@@ -238,6 +238,7 @@ describe("mate companion update — engines.mate floor", () => {
       const { err } = await run(["--yes"]);
 
       expect(err).toContain(`this companion requires mate ${range}`);
+      expect(err).toContain("once a stable mate meets or passes that range");
       expect(process.exitCode).toBe(1);
       expect(sync).not.toHaveBeenCalled();
       expect(floor).not.toHaveBeenCalled();
@@ -268,6 +269,20 @@ describe("mate companion update — engines.mate floor", () => {
       expect(floor).toHaveBeenCalledWith(COMPANION, ">=0.17.0");
     },
   );
+
+  test.each([
+    ["0.17.0 || >=0.19.0-canary.1", "0.17.0 || >=0.19.0-canary.1"],
+    ["0.16.0 || 0.17.0 || >=0.19.0", "0.17.0 || >=0.19.0"],
+    [">=0.15.0 <0.18.0 || >=0.19.0", ">=0.17.0 <0.18.0 || >=0.19.0"],
+    [">=0.15.0 || >=0.19.0-canary.1", ">=0.17.0"],
+    ["* || >=0.19.0", ">=0.17.0"],
+  ])("raises %s to %s", async (range, raised) => {
+    const { floor } = setup();
+    withFloor(range);
+    await run(["--yes"]);
+
+    expect(floor).toHaveBeenCalledWith(COMPANION, raised);
+  });
 });
 
 describe("mate companion update — companion resolution", () => {

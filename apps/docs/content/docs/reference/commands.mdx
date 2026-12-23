@@ -109,7 +109,8 @@ release; otherwise it stops and asks you to run `mate update` first. It also
 stops, and changes nothing, when the companion's `engines.mate` requires a newer
 mate than that release, such as a canary. It
 regenerates the companion's mate-managed files, skills, and OpenSpec output,
-raises `engines.mate` to the running version, and then offers to commit and push
+raises `engines.mate` to the running version (later parts of a range such as
+`1.0.1 || >=1.2.0` stay), and then offers to commit and push
 exactly the files it wrote. If the companion has a `skills-lock.json`, the
 update refreshes those skills using the `skills` CLI version mate pins. `--yes`
 commits and pushes without asking. Outside

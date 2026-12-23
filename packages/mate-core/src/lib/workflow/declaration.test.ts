@@ -513,6 +513,25 @@ describe("stage validation", () => {
     expect(problemAt(source, "stages[0].optional")).toContain("never optional");
   });
 
+  test.each([
+    ["", ["stages[0].when"]],
+    ["    optional: true\n", ["stages[0].when", "stages[0].optional"]],
+  ])("submit and publish take no `when`", (optional, paths) => {
+    const when = `    when: Always.\n${optional}`;
+    for (const [id, source] of [
+      ["submit", stagesOf(`${SUBMIT}${when}${PUBLISH}`)],
+      ["publish", stagesOf(`${SUBMIT}${PUBLISH}${when}`)],
+    ] as const) {
+      const verdict = parseWorkflow(source);
+      if (verdict.ok) throw new Error("expected problems");
+      const at = id === "submit" ? "stages[0]" : "stages[1]";
+      expect(verdict.problems.map(({ path }) => path)).toEqual(
+        paths.map((path) => path.replace("stages[0]", at)),
+      );
+      expect(verdict.problems[0]!.message).toBe(`\`${id}\` always runs and takes no \`when\``);
+    }
+  });
+
   test("a review is schema or a list of artifact ids", () => {
     const source = stagesOf(`  - id: review\n    review: everything\n${TAIL}`);
     expect(problemAt(source, "stages[0].review")).toContain("`schema` or a list");
@@ -1145,6 +1164,23 @@ describe("named Delivery Paths", () => {
     const [problem] = await problemsIn(partly);
     expect(problem!.message).toContain("needed by `workflows/bugfix.yaml`");
     expect(problem!.message).not.toContain("delivery: none");
+  });
+
+  test("a missing floor comes before the problems of named files", async () => {
+    const dir = await companion(
+      {
+        "workflow.yaml": `version: 1\n${NOTES}`,
+        "workflows/bugfix.yaml": `${BUGFIX}acme: true\n`,
+      },
+      "capabilities:\n  - name: openspec\n",
+    );
+    const verdict = await loadWorkflows(dir);
+    if (verdict.ok) throw new Error("expected problems");
+    expect(verdict.file).toBe(WORKFLOW_FILE);
+    expect(verdict.problems.map(({ path }) => path)).toEqual([
+      "framework.yaml: engines.mate",
+      "workflows/bugfix.yaml: acme",
+    ]);
   });
 
   test("named paths need a default path", async () => {
