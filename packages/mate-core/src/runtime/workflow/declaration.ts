@@ -611,15 +611,17 @@ function parseStages(
       const artifactAt = keyAt(at, "artifact");
       if (id !== "submit") {
         problems.add(artifactAt, "only `submit` sets `artifact`");
+      } else if (typeof entry.artifact !== "string") {
+        problems.add(artifactAt, "`artifact` must be text");
       } else if (entry.artifact === BUILTIN_ARTIFACT_TYPE && !openspec) {
         problems.add(artifactAt, "the `openspec` type needs the openspec capability");
       } else if (
         entry.artifact !== BUILTIN_ARTIFACT_TYPE &&
         !types.some((type) => type.name === entry.artifact)
       ) {
-        problems.add(artifactAt, `unknown artifact type \`${String(entry.artifact)}\``);
+        problems.add(artifactAt, `unknown artifact type \`${entry.artifact}\``);
       } else {
-        result.submitArtifact = entry.artifact as string;
+        result.submitArtifact = entry.artifact;
       }
     }
 
@@ -758,13 +760,19 @@ const parseYaml = (source: string) =>
 const DELIVERY_MODE = "delivery";
 
 function declaredMode(source: string): { mode: unknown } | null {
-  const document = parseYaml(source);
+  let document: ReturnType<typeof parseYaml>;
+  try {
+    document = parseYaml(source);
+  } catch {
+    return null;
+  }
   if (document.errors.length > 0) return null;
   try {
     const value: unknown = document.toJS({ maxAliasCount: -1 });
     return isRecord(value) && Object.hasOwn(value, "mode") ? { mode: value.mode } : null;
-  } catch {
-    return null;
+  } catch (error) {
+    const undefinedAlias = error instanceof ReferenceError;
+    return !undefinedAlias && document.has("mode") ? { mode: document.get("mode") } : null;
   }
 }
 
@@ -1039,10 +1047,14 @@ function parseNamed(
     return refused(`\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
   }
   if (!NAME.test(name)) return refused("a path name uses lower-case letters, digits and hyphens");
-  const verdict = parseWorkflow(text, file, { openspec, named: { artifacts } });
-  return verdict.ok
-    ? { workflow: verdict.workflow }
-    : { problems: prefixed(file, verdict.problems) };
+  try {
+    const verdict = parseWorkflow(text, file, { openspec, named: { artifacts } });
+    return verdict.ok
+      ? { workflow: verdict.workflow }
+      : { problems: prefixed(file, verdict.problems) };
+  } catch (error) {
+    return refused(`mate cannot read this file: ${errorMessage(error)}`);
+  }
 }
 
 const NEEDS_DEFAULT_PATH = `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`;
@@ -1064,7 +1076,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
     if (verdict.ok) {
       defaultPath = verdict.workflow;
-      branch = defaultPath?.branch ?? null;
+      branch = verdict.workflow.branch ?? null;
     } else {
       leadingFailures.push({ file: WORKFLOW_FILE, problems: verdict.problems });
       branch = verdict.branch;
