@@ -25,6 +25,7 @@ import {
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { channels } from "../../print";
+import { runSetupFlowAtPath } from "../setup";
 
 function plainProgress() {
   const lines: string[] = [];
@@ -82,6 +83,7 @@ async function runLinkWithShadowScan(
       detectCompanionFolders: async () => [],
       listCompanions: async () => [],
       stat: async () => ({ isDirectory: () => true }),
+      localRootKind: async () => "companion",
       inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
       installCompanion: async () => {},
       registerRepository: async (repository) => repository,
@@ -398,6 +400,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         detectCompanionFolders: async () => [],
         listCompanions: async () => [localCompanionPath],
         stat: async () => ({ isDirectory: () => true }),
+        localRootKind: async () => "companion",
         cloneCompanion: clone,
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: runSetup,
@@ -449,6 +452,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         detectCompanionFolders: async () => [],
         listCompanions: async () => [companionPath],
         stat: async () => ({ isDirectory: () => true }),
+        localRootKind: async () => "companion",
         cloneCompanion: mockClone({ status: 0 }),
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: async () => {},
@@ -494,6 +498,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         detectCompanionFolders: async () => [],
         listCompanions: async () => [firstCompanionPath, secondCompanionPath],
         stat: async () => ({ isDirectory: () => true }),
+        localRootKind: async () => "companion",
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         registerRepository,
         registerCompanion,
@@ -536,8 +541,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
         stat: async () => ({ isDirectory: () => true }),
-        inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
-        runSetupFlowAtPath: mock(async () => {}),
+        localRootKind: async () => "companion",
         installCompanion: async () => {},
         registerRepository,
         registerCompanion: async () => {},
@@ -567,8 +571,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
         stat: async () => ({ isDirectory: () => true }),
-        inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
-        runSetupFlowAtPath: mock(async () => {}),
+        localRootKind: async () => "companion",
         installCompanion: async () => {},
         registerRepository,
         registerCompanion: async () => {},
@@ -610,6 +613,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         stat: async () => ({ isDirectory: () => true }),
+        localRootKind: async () => "companion",
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -891,6 +895,7 @@ describe("companion link choice", () => {
 
     await runLinkIn(null, {
       ...quietLinkDeps,
+      localRootKind: async () => "companion",
       detectCompanionFolders: async () => ["/work/acme-companion"],
       stat: directoryStat(["/work/acme-companion"]),
       readOrigin: () => "git@example.com:acme/acme-companion.git",
@@ -1036,6 +1041,7 @@ describe("companion link choice", () => {
 
     const { logs, errors } = await runLinkIn(null, {
       ...quietLinkDeps,
+      localRootKind: async () => "companion",
       ownCompanionLinks: async () => ["/work/old-companion"],
       stat: directoryStat(["/work/old-companion", "/work/new-companion"]),
       removeRepoLocalPointer,
@@ -1060,6 +1066,211 @@ describe("companion link choice", () => {
       companionSource: "local",
     });
     expect(logs.join("\n")).toContain("Successfully linked companion");
+  });
+});
+
+describe("companion link to a folder without a companion config", () => {
+  const typed = (localPath: string) => async () => ({
+    source: "local" as const,
+    localPath,
+    replace: true,
+  });
+  const filesIn = async (folder: string) =>
+    (await fs.readdir(folder, { recursive: true })).toSorted();
+
+  async function withPlainFolder(
+    run: (
+      context: Awaited<ReturnType<typeof linkedToOldCompanion>> & { plain: string },
+    ) => Promise<void>,
+  ) {
+    const fixture = await linkedToOldCompanion();
+    const plain = path.join(fixture.root, "acme-plain");
+    await fs.mkdir(plain);
+    try {
+      await run({ ...fixture, plain });
+    } finally {
+      await fs.rm(fixture.root, { recursive: true, force: true });
+    }
+  }
+
+  const realChecks: LinkDeps = {
+    ...quietLinkDeps,
+    ownCompanionLinks: undefined,
+    inspectSetupPreflight: undefined,
+  };
+
+  const setupWith = (confirm: () => Promise<boolean>): LinkDeps => ({
+    confirm,
+    runSetupFlowAtPath: (companionPath, deps) =>
+      runSetupFlowAtPath(companionPath, {
+        ...deps,
+        selectSetupCompatibilities: async ({ initialSelections }) => initialSelections!,
+        executeSetup: async (_selections, options) => {
+          await writeCompanion(options!.cwd!);
+          return { config: { type: "companion" } } as never;
+        },
+      }),
+  });
+
+  test("asks once, sets the typed folder up, then links it", async () => {
+    await withPlainFolder(async ({ working, plain }) => {
+      const confirm = mock(async (_question: string) => true);
+      const { error } = await runLinkIn(working, {
+        ...realChecks,
+        ...setupWith(confirm as never),
+        registerRepository: undefined,
+        selectCompanionLinkInputs: typed(plain),
+      });
+
+      expect(error).toBeNull();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(confirm.mock.calls[0]![0]).toContain(plain);
+      const local = await new RepoLocalRegistryStore(repoLocalRegistryPath(working)).load();
+      expect(local.companions.map((pointer) => pointer.path)).toEqual([plain]);
+    });
+  });
+
+  test("writes nothing and keeps the old link when setup is declined", async () => {
+    await withPlainFolder(async ({ working, oldCompanion, plain }) => {
+      const before = await filesIn(working);
+      const { error } = await runLinkIn(working, {
+        ...realChecks,
+        ...setupWith(async () => false),
+        selectCompanionLinkInputs: typed(plain),
+      });
+
+      expect(error).toBeInstanceOf(CommandFailure);
+      expect(await filesIn(plain)).toEqual([]);
+      expect(await filesIn(working)).toEqual(before);
+      const local = await new RepoLocalRegistryStore(repoLocalRegistryPath(working)).load();
+      expect(local.companions.map((pointer) => pointer.path)).toEqual([oldCompanion]);
+      expect((await readCompanionRegistry(oldCompanion)).repos.map((repo) => repo.path)).toEqual([
+        working,
+      ]);
+    });
+  });
+
+  test.each([
+    ["a linked repository", (working: string) => working],
+    ["a folder inside a linked repository", (working: string) => path.join(working, "docs")],
+  ])("refuses %s without running setup", async (_, targetIn) => {
+    await withPlainFolder(async ({ working, oldCompanion, plain }) => {
+      const target = targetIn(working);
+      await fs.mkdir(target, { recursive: true });
+      const before = await filesIn(working);
+      const runSetup = mock(async () => {});
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        runSetupFlowAtPath: runSetup,
+        selectCompanionLinkInputs: typed(target),
+      });
+
+      expect(String(error)).toContain(oldCompanion);
+      expect(runSetup).not.toHaveBeenCalled();
+      expect(await filesIn(working)).toEqual(before);
+      expect(await filesIn(plain)).toEqual([]);
+    });
+  });
+
+  test("refuses a symbolic link into a linked repository without running setup", async () => {
+    await withPlainFolder(async ({ root, working, oldCompanion, plain }) => {
+      const docs = path.join(working, "docs");
+      await fs.mkdir(docs);
+      const link = path.join(root, "docs-link");
+      await fs.symlink(docs, link);
+      const runSetup = mock(async () => {});
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        runSetupFlowAtPath: runSetup,
+        selectCompanionLinkInputs: typed(link),
+      });
+
+      expect(String(error)).toContain(oldCompanion);
+      expect(runSetup).not.toHaveBeenCalled();
+      expect(await filesIn(docs)).toEqual([]);
+    });
+  });
+
+  test("declining setup keeps the surrounding repository's link to a missing companion", async () => {
+    await withPlainFolder(async ({ working, oldCompanion, plain }) => {
+      const docs = path.join(working, "docs");
+      await fs.mkdir(docs);
+      await fs.rename(oldCompanion, `${oldCompanion}-unmounted`);
+      const registry = repoLocalRegistryPath(working);
+      const before = await fs.readFile(registry, "utf8");
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        ...setupWith(async () => false),
+        selectCompanionLinkInputs: typed(docs),
+      });
+
+      expect(error).toBeInstanceOf(CommandFailure);
+      expect(await fs.readFile(registry, "utf8")).toBe(before);
+    });
+  });
+
+  test("leaves a repository linked only in its companion's registry untouched", async () => {
+    await withPlainFolder(async ({ working, oldCompanion, plain }) => {
+      await fs.rm(path.join(working, ".mate"), { recursive: true });
+      const globalConfig = new GlobalConfigStore();
+      await globalConfig.register(oldCompanion);
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        selectCompanionLinkInputs: typed(working),
+      });
+
+      expect(String(error)).toContain(oldCompanion);
+      expect(await filesIn(working)).toEqual([]);
+    });
+  });
+
+  test.each(["hub", "working"])("refuses a %s folder", async (type) => {
+    await withPlainFolder(async ({ plain, newCompanion }) => {
+      const config = path.join(newCompanion, ".mate", "config", "framework.yaml");
+      await fs.writeFile(config, `type: ${type}\n`);
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        selectCompanionLinkInputs: typed(newCompanion),
+      });
+
+      expect(String(error)).toContain("is not a companion repository.");
+      expect(await filesIn(plain)).toEqual([]);
+    });
+  });
+
+  test("refuses the folder being linked", async () => {
+    await withPlainFolder(async ({ plain }) => {
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        selectCompanionLinkInputs: typed(plain),
+      });
+
+      expect(String(error)).toContain("cannot be the folder you are linking");
+      expect(await filesIn(plain)).toEqual([]);
+    });
+  });
+
+  test("sets up every listed companion that lost its config before the first link", async () => {
+    await withPlainFolder(async ({ working, newCompanion, plain }) => {
+      const registerRepository = mock(async (repository: LinkedRepository) => repository);
+      const { errors, error } = await runLinkIn(working, {
+        ...quietLinkDeps,
+        listCompanions: async () => [newCompanion, plain],
+        registerRepository,
+        runSetupFlowAtPath: async (companionPath) => {
+          expect(companionPath).toBe(plain);
+          throw new CommandFailure("Aborted.");
+        },
+        selectCompanionLinkInputs: async (options) => ({
+          source: "existing",
+          companionPaths: options.existingCompanions!.map((companion) => companion.path),
+        }),
+      });
+
+      expect(error).toBeInstanceOf(CommandFailure);
+      expect(errors.join("")).toContain(`${plain} has no companion settings`);
+      expect(registerRepository).not.toHaveBeenCalled();
+    });
   });
 });
 

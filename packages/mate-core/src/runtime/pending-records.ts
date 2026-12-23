@@ -5,7 +5,7 @@ import { parse } from "yaml";
 
 import { nulPaths, parseBlobBatch, parseRemoteRef } from "./companion-git";
 import { readSubmittedFolders } from "./companion-git-state";
-import { OPENSPEC_LAYOUT, treeBlobs, type SubmittedLayout } from "./submitted-arrivals";
+import { OPENSPEC_LAYOUT, OWNER_FILE, treeBlobs, type SubmittedLayout } from "./submitted-arrivals";
 
 export const DELIVERY_FILE = "delivery.yaml";
 
@@ -134,9 +134,14 @@ export function sameTextBesidesLineEndings(a: string, b: string): boolean {
   return a.replaceAll("\r\n", "\n") === b.replaceAll("\r\n", "\n");
 }
 
+function withoutClaim(blobs: ReadonlyMap<string, string>): Map<string, string> {
+  return new Map([...blobs].filter(([file]) => file !== OWNER_FILE));
+}
+
 /**
  * The archived record among `ids` holding exactly the files of `source` (blob ids by path, the
- * Delivery Record aside: publication settles it), newest first; null for none. An archive of
+ * Delivery Record and the claim aside: publication settles the one, and submit does not always
+ * carry the other), newest first; null for none. An archive of
  * the same name with other files is another change's, so a reused name stays pending. Blobs
  * that differ are still the same file when `sameBlob` says so: the default branch's Git
  * attributes may normalise line endings the inbox, which has none, stores as written.
@@ -147,12 +152,14 @@ export async function matchingArchive(
   archivedAt: (id: string) => Promise<ReadonlyMap<string, string> | null>,
   sameBlob?: (sourceBlob: string, archivedBlob: string) => Promise<boolean>,
 ): Promise<string | null> {
-  if (ids.length === 0 || !source || source.size === 0) return null;
+  if (ids.length === 0 || !source) return null;
+  const files = withoutClaim(source);
+  if (files.size === 0) return null;
   for (const id of ids.toReversed()) {
-    const archived = await archivedAt(id);
-    if (archived?.size !== source.size) continue;
+    const archived = withoutClaim((await archivedAt(id)) ?? new Map());
+    if (archived.size !== files.size) continue;
     let same = true;
-    for (const [file, blob] of source) {
+    for (const [file, blob] of files) {
       const other = archived.get(file);
       if (other === blob) continue;
       if (other === undefined || !sameBlob || !(await sameBlob(blob, other))) {
