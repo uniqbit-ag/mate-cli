@@ -86,25 +86,28 @@ async function loadCompanionSkills(companionPath: string): Promise<CompanionSkil
 }
 
 function deepestExistingLocation(target: string): string | null {
-  let existing = target;
+  let remaining = target;
   try {
-    while (!lstatSync(existing, { throwIfNoEntry: false })) {
-      const parent = path.dirname(existing);
-      if (parent === existing) return null;
-      existing = parent;
+    while (true) {
+      const parent = path.dirname(remaining);
+      const entry = `${parent}${path.sep}${path.basename(remaining)}`;
+      if (lstatSync(entry, { throwIfNoEntry: false })) return realPathOrNull(entry);
+      if (parent === remaining) return null;
+      remaining = parent;
     }
   } catch {
     return null;
   }
-  return realPathOrNull(existing);
 }
 
-function isInCompanion(resource: string, companionRoot: string): boolean {
+type CompanionRoot = { physical: string; native: string | null };
+
+function isInCompanion(resource: string, root: CompanionRoot): boolean {
   // OpenCode names a folder's contents as `<dir>/*`.
   const target = path.basename(resource) === "*" ? path.dirname(resource) : resource;
-  if (!path.isAbsolute(target) || !isWithin(physicalPath(target), companionRoot)) return false;
+  if (!path.isAbsolute(target) || !isWithin(physicalPath(target), root.physical)) return false;
   const location = deepestExistingLocation(target);
-  return location !== null && isWithin(location, companionRoot);
+  return location !== null && root.native !== null && isWithin(location, root.native);
 }
 
 /**
@@ -112,12 +115,15 @@ function isInCompanion(resource: string, companionRoot: string): boolean {
  * an `ask` for `external_directory` into `allow` only when every resource is inside the companion.
  */
 export async function registerCompanionAccess(api: Context, companionPath: string): Promise<void> {
-  const companionRoot = physicalPath(companionPath);
+  const root: CompanionRoot = {
+    physical: physicalPath(companionPath),
+    native: realPathOrNull(companionPath),
+  };
 
   await api.permission.hook("evaluate", (event) => {
     if (event.action !== "external_directory" || event.effect !== "ask") return;
     if (event.resources.length === 0) return;
-    if (!event.resources.every((resource) => isInCompanion(resource, companionRoot))) return;
+    if (!event.resources.every((resource) => isInCompanion(resource, root))) return;
     event.effect = "allow";
     delete event.message;
   });

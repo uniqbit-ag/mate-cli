@@ -167,6 +167,7 @@ describe("companion access registration", () => {
       fs.symlinkSync(companion, path.join(outside, "in"));
       fs.symlinkSync("missing/../in", path.join(outside, "broken"), "dir");
       fs.symlinkSync("cycle", path.join(companion, "cycle"));
+      fs.symlinkSync("missing", path.join(companion, "dangling"));
 
       const broken = await evaluation(companion, "external_directory", [
         path.join(outside, "broken", "*"),
@@ -174,9 +175,24 @@ describe("companion access registration", () => {
       const cycle = await evaluation(companion, "external_directory", [
         path.join(companion, "cycle", "new", "*"),
       ]);
+      const doubled = await evaluation(companion, "external_directory", [
+        `${companion}/dangling//*`,
+      ]);
 
       expect(broken.effect).toBe("ask");
       expect(cycle.effect).toBe("ask");
+      expect(doubled.effect).toBe("ask");
+    },
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "approves a companion spelled through the macOS data volume",
+    async () => {
+      const companion = path.join("/System/Volumes/Data", tempDir("mate-add-dir-volume-"));
+
+      const event = await evaluation(companion, "external_directory", [path.join(companion, "*")]);
+
+      expect(event.effect).toBe("allow");
     },
   );
 
