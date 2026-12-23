@@ -71,14 +71,6 @@ export function isArtifactPath(filePath: string): boolean {
   return false;
 }
 
-export function isPathInside(root: string, target: string): boolean {
-  const relative = path.relative(path.normalize(root), path.normalize(target));
-  return (
-    relative === "" ||
-    (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative))
-  );
-}
-
 /**
  * A root the guards compare a link-resolved target against, followed through
  * links first: a companion or repository reached through a link (macOS `/var`
@@ -90,9 +82,9 @@ export function physicalRoot(root: string): string {
 }
 
 export function isCompanionTarget(context: CompanionContext, filePath: string): boolean {
-  return isPathInside(
-    physicalRoot(context.companionPath),
+  return isWithin(
     resolveArtifactTarget(filePath, context.repositoryPath),
+    physicalRoot(context.companionPath),
   );
 }
 

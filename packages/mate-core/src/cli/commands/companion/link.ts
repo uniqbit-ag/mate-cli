@@ -42,6 +42,7 @@ import { invalidateInstallState } from "../../../lib/install";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { companionGit, describeGitFailure, type GitResult } from "../../../runtime/companion-git";
 import { expandHome } from "../../../opencode/companion-policy";
+import { isWithin } from "../../../runtime/physical-path";
 
 interface CompanionLinkCommandDeps {
   selectCompanionLinkInputs?: (
@@ -103,11 +104,6 @@ async function bestEffortShadowScan(
 
 function companionsHomeDir(): string {
   return path.join(os.homedir(), `.${FRAMEWORK_NAME}`, "companions");
-}
-
-function isInsideDir(parentDir: string, candidatePath: string): boolean {
-  const relative = path.relative(parentDir, candidatePath);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function isDirectChildOf(parentDir: string, candidatePath: string): boolean {
@@ -404,7 +400,7 @@ export async function runCompanionLinkCommandWithDeps(
       }));
 
   const sourceOf = (companionPath: string): CompanionSource =>
-    isInsideDir(companionsDir, companionPath) ? "git" : "local";
+    isWithin(companionPath, companionsDir) ? "git" : "local";
 
   const removeReplaced = async () => {
     for (const replacedPath of inputs.replace ? replacedBy(inputs) : []) {

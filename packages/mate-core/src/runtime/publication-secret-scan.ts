@@ -3,6 +3,7 @@ import path from "node:path";
 import { resolveSecretPolicy } from "./policy";
 import { isSecretFile } from "./secret-patterns";
 import { listFiles, scanFiles, type SecretFinding } from "./secret-scan";
+import { slashPath } from "./slash-path";
 
 /** Rule id reported for a staged path that is itself a secret file. */
 export const SECRET_FILE_RULE_ID = "mate/secret-file";
@@ -32,7 +33,7 @@ export async function scanPublication(
       commitPaths.map((commitPath) => listFiles(path.join(companionPath, commitPath))),
     )
   ).flat();
-  const relative = (file: string) => path.relative(companionPath, file).split(path.sep).join("/");
+  const relative = (file: string) => slashPath(path.relative(companionPath, file));
   const secretFiles: SecretFinding[] = files
     .map(relative)
     .filter((file) => isSecretFile(file, policy))

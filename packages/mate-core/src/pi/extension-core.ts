@@ -19,6 +19,7 @@ import type { ExtensionAPI, PiContextFile } from "./pi-api";
 import { failedStatusText, startFailure } from "./start-failure";
 import { registerTurnHook } from "./turn-hook";
 import { errorMessage } from "../runtime/error-message";
+import { isWithin } from "../runtime/physical-path";
 
 export type ContextFile = PiContextFile;
 
@@ -74,8 +75,7 @@ function snapshotLaunchEnvironment(live: Environment): Environment {
 }
 
 function isInside(root: string, target: string): boolean {
-  const relative = path.relative(realPathOf(root), realPathOf(target));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return isWithin(realPathOf(target), realPathOf(root));
 }
 
 function launchCovers(launchEnv: Environment, cwd: string): boolean {

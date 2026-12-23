@@ -97,3 +97,67 @@ describe("mate/no-inline-error-message", () => {
     },
   );
 });
+
+describe("mate/no-inline-slash-path", () => {
+  const rule = "no-inline-slash-path";
+  const inline = `import path from "node:path";
+export const slashed = (file: string) => file.split(path.sep).join("/");
+`;
+
+  test.each([
+    ["split and join", inline],
+    [
+      "replaceAll",
+      `import path from "node:path";\nexport const slashed = (file: string) => file.replaceAll(path.sep, "/");\n`,
+    ],
+    [
+      "a named sep import",
+      `import { sep } from "node:path";\nexport const slashed = (file: string) => file.split(sep).join("/");\n`,
+    ],
+  ])("refuses %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(1);
+  });
+
+  test.each([
+    ["the way back", `file.split("/").join(path.sep)`],
+    ["another separator", `file.split(path.sep).join("-")`],
+    ["a split alone", "file.split(path.sep)"],
+  ])("accepts %s", (_form, expression) => {
+    const source = `import path from "node:path";\nexport const parts = (file: string) => ${expression};\n`;
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/slash-path.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});
+
+describe("mate/no-inline-containment", () => {
+  const rule = "no-inline-containment";
+  const check = (argument: string) => `import path from "node:path";
+export const inside = (root: string, target: string) =>
+  !path.relative(root, target).startsWith(${argument});
+`;
+
+  test.each([
+    ["bare dots", `".."`],
+    ["a template with the separator", "`..${path.sep}`"],
+    ["a concatenated separator", `".." + path.sep`],
+  ])("refuses a check for %s", (_form, argument) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, check(argument))).toBe(1);
+  });
+
+  test("accepts a relative import specifier check", () => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, check(`"../"`))).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/physical-path.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, check(`".."`))).toBe(0);
+    },
+  );
+});

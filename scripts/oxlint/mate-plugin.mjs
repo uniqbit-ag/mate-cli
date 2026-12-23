@@ -55,10 +55,83 @@ const noLocalRecordGuard = {
   },
 };
 
+const isSeparator = (node) =>
+  (node?.type === "Identifier" && node.name === "sep") ||
+  (node?.type === "MemberExpression" && !node.computed && node.property.name === "sep");
+
+const isSlash = (node) => node?.type === "Literal" && node.value === "/";
+
+const methodCall = (node, name) =>
+  node?.type === "CallExpression" &&
+  node.callee.type === "MemberExpression" &&
+  !node.callee.computed &&
+  node.callee.property.name === name;
+
+function slashedOperand(node) {
+  if (methodCall(node, "replaceAll")) {
+    const [from, to] = node.arguments;
+    return isSeparator(from) && isSlash(to) ? node.callee.object : null;
+  }
+  if (!methodCall(node, "join") || !isSlash(node.arguments[0])) return null;
+  const split = node.callee.object;
+  return methodCall(split, "split") && isSeparator(split.arguments[0]) ? split.callee.object : null;
+}
+
+const noInlineSlashPath = {
+  meta: { type: "suggestion" },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const operand = slashedOperand(node);
+        if (!operand) return;
+        context.report({
+          node,
+          message: `Use slashPath(${context.sourceCode.getText(operand)}) from runtime/slash-path instead of replacing the separator here.`,
+        });
+      },
+    };
+  },
+};
+
+function startsWithParentSegment(node) {
+  if (node?.type === "Literal") return node.value === "..";
+  if (node?.type === "TemplateLiteral") {
+    return (
+      node.quasis[0].value.cooked === ".." &&
+      node.expressions.length === 1 &&
+      isSeparator(node.expressions[0])
+    );
+  }
+  return (
+    node?.type === "BinaryExpression" &&
+    node.operator === "+" &&
+    startsWithParentSegment(node.left) &&
+    isSeparator(node.right)
+  );
+}
+
+const noInlineContainment = {
+  meta: { type: "suggestion" },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (!methodCall(node, "startsWith") || !startsWithParentSegment(node.arguments[0])) return;
+        context.report({
+          node,
+          message:
+            "Use isWithin(target, root) from runtime/physical-path, or isStrictlyWithin when the root itself does not count: inline checks accept the direct parent or refuse names such as `..cache`.",
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "mate" },
   rules: {
+    "no-inline-containment": noInlineContainment,
     "no-inline-error-message": noInlineErrorMessage,
+    "no-inline-slash-path": noInlineSlashPath,
     "no-local-record-guard": noLocalRecordGuard,
   },
 };

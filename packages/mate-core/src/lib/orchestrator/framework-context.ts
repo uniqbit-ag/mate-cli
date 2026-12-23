@@ -24,6 +24,7 @@ import {
   WorkingRepoRequiredError,
 } from "./types";
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
+import { isStrictlyWithin } from "../../runtime/physical-path";
 
 export interface FrameworkContext {
   configStore: ConfigStore;
@@ -80,18 +81,13 @@ export function companionContext(
   return makeContext(companionPath, "working-repo", repository);
 }
 
-function isStrictChildPath(parentPath: string, candidatePath: string): boolean {
-  const relative = path.relative(parentPath, candidatePath);
-  return relative !== "" && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
-}
-
 async function validateHubMember(
   resolvedRoot: string,
   realRoot: string,
   member: HubConfig["companions"][number],
 ): Promise<ConfigError | null> {
   const memberPath = path.resolve(resolvedRoot, member.path);
-  if (!isStrictChildPath(resolvedRoot, memberPath)) {
+  if (!isStrictlyWithin(memberPath, resolvedRoot)) {
     return new ConfigError(
       `Hub member "${member.id}" path resolves outside the hub root: ${member.path}`,
     );
@@ -103,7 +99,7 @@ async function validateHubMember(
   }
 
   const realMemberPath = await fs.realpath(memberPath).catch(() => memberPath);
-  if (!isStrictChildPath(realRoot, realMemberPath)) {
+  if (!isStrictlyWithin(realMemberPath, realRoot)) {
     return new ConfigError(
       `Hub member "${member.id}" path resolves outside the hub root: ${member.path}`,
     );
