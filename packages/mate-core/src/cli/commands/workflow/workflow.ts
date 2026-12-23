@@ -21,6 +21,7 @@ import {
   DEFAULT_PATH,
   loadWorkflows,
   nextStage,
+  stageTexts,
   deliversNothing,
   pathEntries,
   submitType,
@@ -31,11 +32,14 @@ import {
   WORKFLOW_FILE,
   workflowOf,
   type NextStage,
+  type StageTexts,
   type Workflow,
   type WorkflowPaths,
   type WorkflowProblem,
+  type WorkflowReviewStage,
   type WorkflowSkillStage,
   type WorkflowSource,
+  type WorkflowStage,
   type WorkflowStep,
 } from "../../../lib/workflow/declaration";
 import {
@@ -93,7 +97,7 @@ export interface WorkflowCommandDeps {
 }
 
 /** What `mate workflow steps <stage> --json` prints for a resolved stage. */
-export interface StageSteps {
+export interface StageSteps extends StageTexts {
   ok: true;
   stage: string;
   /** The path the stage was resolved on. */
@@ -229,7 +233,8 @@ function renderSteps(result: StageSteps): string[] {
  *   the default path without it. An unknown name exits 1, listing the paths.
  * - `--json` — emit a {@link StageSteps}: `ok`, `stage`, `workflow`, `source` (`declared` or
  *   `default`), `file`, `steps` (each `skill`, with `own: true` for the stage's Mate stage skill), `entry`,
- *   `artifact` (for `submit`), `next` and `warnings`.
+ *   `artifact` (for `submit`), `next` and `warnings`, and the stage's {@link StageTexts} it has:
+ *   `description`, `when` and `outputs`.
  * @remarks Exits 1 on an invalid declaration, an unknown stage or a review stage, with every
  * problem on stderr and, with `--json`, `ok: false` and `problems` on stdout. Never falls back
  * to the default steps. A declared skill missing from the companion's skills is a warning.
@@ -255,6 +260,7 @@ async function runSteps(options: Options, run: Run, deps: WorkflowCommandDeps): 
     file: workflow.file,
     steps: stage.steps,
     entry: stage.entry,
+    ...stageTexts(stage),
     ...(stage.milestone === "submitted" ? { artifact: workflow.submitArtifact } : {}),
     next: nextStage(workflow, stage.id),
     warnings: workflow.warnings,
@@ -513,6 +519,13 @@ async function runNext(options: Options, run: Run, deps: WorkflowCommandDeps): P
   }
 }
 
+/** One stage of a path as `mate workflow list --json` prints it. */
+export type StageSummary = StageTexts &
+  (
+    | Pick<WorkflowSkillStage, "id" | "label" | "kind" | "optional" | "steps" | "entry">
+    | Pick<WorkflowReviewStage, "id" | "label" | "kind" | "optional" | "review">
+  );
+
 /** One path as `mate workflow list --json` prints it. */
 export interface PathSummary {
   name: string;
@@ -524,7 +537,8 @@ export interface PathSummary {
   source: WorkflowSource;
   /** Companion-relative path of its declaration; null when the companion declares nothing. */
   file: string | null;
-  stages: string[];
+  /** In path order. */
+  stages: StageSummary[];
   /** The type its submit stage names. */
   artifact: string;
   delivery: "none" | "branch";
@@ -536,6 +550,14 @@ export interface PathList {
   paths: PathSummary[];
 }
 
+function stageSummary(stage: WorkflowStage): StageSummary {
+  const { id, label, optional } = stage;
+  const texts = stageTexts(stage);
+  return stage.kind === "review"
+    ? { id, label, kind: stage.kind, optional, ...texts, review: stage.review }
+    : { id, label, kind: stage.kind, optional, ...texts, steps: stage.steps, entry: stage.entry };
+}
+
 export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
   return pathEntries(paths).map(({ name, label, workflow }) => {
     return {
@@ -545,7 +567,7 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
       default: name === DEFAULT_PATH,
       source: workflow.stages.every((stage) => stage.source === "default") ? "default" : "declared",
       file: workflow.file,
-      stages: workflow.stages.map((stage) => stage.id),
+      stages: workflow.stages.map(stageSummary),
       artifact: workflow.submitArtifact,
       delivery: deliversNothing(submitType(workflow)) ? "none" : "branch",
     };
@@ -559,6 +581,8 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
  *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`).
+ *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
+ *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
  */
 async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
@@ -567,7 +591,7 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const paths = pathSummaries(resolved.paths);
   if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
   for (const entry of paths) {
-    run.emitOut(`${pathTitle(entry)}: ${entry.stages.join(", ")}`);
+    run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);
   }
 }

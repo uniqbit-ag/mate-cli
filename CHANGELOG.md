@@ -8,6 +8,22 @@
 - **A submit that passed can now fail.** Submitting a published change again with a delta that adds a requirement the default branch already has is refused at submit, not first at publish.
 - A change corrected on the day it was published is still pushed, with a warning of kind `preflight-postponed`: publication refuses it until the next day.
 
+### Stage details in `mate workflow list --json`
+
+- **Breaking against the 1.1.0 canaries.** Each entry of a path's `stages` is an object instead of the stage's id: `id`, `label`, `kind` and `optional`, then `steps` and `entry` for a skill stage or `review` for a review stage. Read `stages[].id` where you read `stages[]`. No stable release has this command yet; the output without `--json` is unchanged.
+
+### Workflow stages can describe themselves
+
+- A stage in `workflow.yaml` or `workflows/<name>.yaml` takes `description` (what it is for), `when` (when an optional stage is worth running; needs `optional: true`) and `outputs` (what a skill stage must deliver). They are hints: Mate prints them and never evaluates them. The built-in path describes its stages.
+- `mate workflow list --json` prints the texts a stage has, as does `mate workflow steps <stage> --json` for a skill stage.
+- **Update first.** An older Mate reads a file with these keys as invalid, so they need `engines.mate: ">=1.1.0-canary.6"` in the companion's `framework.yaml`. Files without them need no change.
+- A missing `engines.mate` floor is reported once, with the highest version the workflows need and every file that needs it.
+
+### `mate companion update` keeps a higher `engines.mate`
+
+- `mate companion update` stops and changes nothing when the companion's `engines.mate` requires a newer Mate than the newest stable release, also when the range has separate parts (`1.0.0 || >=1.2.0-canary.1`) or the config holds keys this Mate does not know. When the running version meets one part of such a range, the update raises that part and keeps the later ones, so versions the range excludes in between stay excluded. It lowered the range to the running version before, which made workflows that rely on it invalid for the whole team.
+- A companion config that cannot be read fails its own step, `Reading companion config`, instead of being reported as a failed file synchronization.
+
 ### Ticket keys with underscores
 
 - Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).
