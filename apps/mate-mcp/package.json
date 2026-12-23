@@ -1,6 +1,6 @@
 {
   "name": "@uniqbit/mate-mcp",
-  "version": "1.1.0-canary.5",
+  "version": "1.1.0-canary.6",
   "description": "A read-only MCP server over Mate companions and their Working Repositories.",
   "homepage": "https://uniqbit-ag.github.io/mate-cli/docs/reference/mcp-serve/",
   "license": "MIT",
@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@uniqbit/mate-core": "1.1.0-canary.5",
+    "@uniqbit/mate-core": "1.1.0-canary.6",
     "yaml": "^2.9.0",
     "zod": "4.6.7"
   },
