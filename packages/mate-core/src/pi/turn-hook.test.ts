@@ -120,7 +120,10 @@ describe("the pi turn hook", () => {
 
   test("passes every turn of a companion without a workflow", async () => {
     const session = fakePi();
-    registerTurnHook(session.pi, { ...deps, readWorkflows: () => ({ ok: true, paths: null }) });
+    registerTurnHook(session.pi, {
+      ...deps,
+      readWorkflows: () => ({ ok: true, paths: null, leftOut: [] }),
+    });
     await session.input("go");
     await session.bash(REPORT);
     expect(await session.settle("all done")).toBeUndefined();

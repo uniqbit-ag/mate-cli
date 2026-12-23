@@ -20,6 +20,7 @@ import {
   type BranchWorkResult,
   type ChangeNext,
   type CommandsTrust,
+  type NoWorkflow,
   type PathList,
   type StageSteps,
   type StepDone,
@@ -1778,6 +1779,56 @@ ${TAIL}`;
     ]);
   });
 
+  describe("a file with a mode key", () => {
+    const FILE = ".mate/config/workflows/acme-delivery.yaml";
+
+    beforeEach(async () => {
+      await fs.writeFile(
+        path.join(companion, FILE),
+        `${BUGFIX}id: acme-delivery\nmode: delivery\n`,
+      );
+    });
+
+    test("is named by list --json as left out", async () => {
+      const { paths, leftOut } = await json<PathList>("list");
+
+      expect(paths.map((entry) => entry.name)).toEqual(["default", "bugfix"]);
+      expect(leftOut).toEqual([FILE]);
+    });
+
+    test("is named by list after the paths", async () => {
+      await runWorkflowCommand("list", [], deps());
+
+      expect(out).toHaveLength(3);
+      expect(out[2]).toBe(
+        `${FILE}: left out, since a file with a \`mode\` key is not a Delivery Path`,
+      );
+    });
+
+    test("is no path for a change that records it", async () => {
+      const dir = await change("acme-fix");
+      await fs.writeFile(path.join(dir, "delivery-path.yaml"), "path: acme-delivery\n");
+
+      const failure = await json<WorkflowFailure>("next", "acme-fix");
+
+      expect(failure.ok).toBe(false);
+      expect(failure.problems[0]!.message).toBe(
+        "acme-fix follows acme-delivery, which the companion does not declare; the paths are default, bugfix.",
+      );
+      expect(process.exitCode).toBe(1);
+    });
+
+    test("leaves a companion without a workflow at workflow: null", async () => {
+      await fs.rm(path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"));
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: rtk\n",
+      );
+
+      expect(await json<NoWorkflow>("list")).toEqual({ ok: true, workflow: null });
+    });
+  });
+
   describe("a research path that touches no Working Repository", () => {
     beforeEach(async () => {
       await fs.writeFile(
@@ -1820,9 +1871,10 @@ ${TAIL}`;
   test("list --json without named paths holds only default", async () => {
     await fs.rm(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
 
-    const { paths } = await json<PathList>("list");
+    const { paths, leftOut } = await json<PathList>("list");
 
     expect(paths.map((entry) => entry.name)).toEqual(["default"]);
+    expect(leftOut).toEqual([]);
   });
 });
 

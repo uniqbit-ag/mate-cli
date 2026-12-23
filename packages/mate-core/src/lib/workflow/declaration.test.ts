@@ -1309,6 +1309,66 @@ describe("named Delivery Paths", () => {
     ]);
   });
 
+  describe("files with a top-level mode key", () => {
+    const FOREIGN =
+      "version: 1\nid: case-review\nlabel: Case review\nitemLabel: Case\nmode: workspace\nartifact: { folder: cases }\nstages: []\n";
+
+    test("are left out beside a named path, whatever the value", async () => {
+      const dir = await companion({
+        "workflows/case-review.yaml": FOREIGN,
+        "workflows/bugfix.yaml": BUGFIX,
+        "workflows/acme-delivery.yaml": `${BUGFIX}id: acme-delivery\nmode: delivery\n`,
+        "workflows/Acme Later.yaml": "mode:\n",
+      });
+      const leftOut = [
+        ".mate/config/workflows/Acme Later.yaml",
+        ".mate/config/workflows/acme-delivery.yaml",
+        ".mate/config/workflows/case-review.yaml",
+      ];
+      for (const verdict of [await loadWorkflows(dir), readWorkflows(dir)]) {
+        if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+        expect([...verdict.paths.named.keys()]).toEqual(["bugfix"]);
+        expect(verdict.leftOut).toEqual(leftOut);
+      }
+    });
+
+    test("may be named default", async () => {
+      const dir = await companion({ "workflows/default.yaml": FOREIGN });
+      expect(await loadWorkflows(dir)).toMatchObject({
+        ok: true,
+        leftOut: [".mate/config/workflows/default.yaml"],
+      });
+    });
+
+    test("need no default path", async () => {
+      const dir = await companion(
+        { "workflows/case-review.yaml": FOREIGN },
+        "capabilities:\n  - name: rtk\n",
+      );
+      expect(await loadWorkflows(dir)).toMatchObject({ ok: true, paths: null });
+    });
+
+    test.each([
+      ["broken syntax", `${FOREIGN}steps: [\n`],
+      ["mode twice", `${FOREIGN}mode: delivery\n`],
+    ])("stay an error when damaged: %s", async (_name, text) => {
+      const dir = await companion({ "workflows/case-review.yaml": text });
+      expect(await loadWorkflows(dir)).toMatchObject({
+        ok: false,
+        file: ".mate/config/workflows/case-review.yaml",
+      });
+    });
+
+    test("are told by that key at the top level alone", async () => {
+      const dir = await companion({
+        "workflows/bugfix.yaml": `${BUGFIX}itemLabel: { mode: workspace }\n`,
+      });
+      expect((await problemsIn(dir)).map((problem) => problem.path)).toEqual([
+        "workflows/bugfix.yaml: itemLabel",
+      ]);
+    });
+  });
+
   test("named paths need a default path", async () => {
     const dir = await companion(
       { "workflows/bugfix.yaml": BUGFIX },
@@ -1407,6 +1467,7 @@ describe("named Delivery Paths", () => {
     expect(await loadWorkflows(plain)).toEqual({
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
+      leftOut: [],
     });
   });
 });

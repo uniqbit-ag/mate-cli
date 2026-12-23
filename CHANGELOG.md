@@ -31,6 +31,11 @@
 
 - **Breaking against the 1.1.0 canaries.** Each entry of a path's `stages` is an object instead of the stage's id: `id`, `label`, `kind` and `optional`, then `steps` and `entry` for a skill stage or `review` for a review stage. Read `stages[].id` where you read `stages[]`. No stable release has this command yet; the output without `--json` is unchanged.
 
+### Workflow files of another tool are left out
+
+- A valid YAML file in `.mate/config/workflows/` with a top-level `mode` key is not a named Delivery Path, and mate leaves it out. Since `1.1.0-canary.0` such a file made every path of the companion invalid, so `mate workflow`, `mate artifact submit` and `mate artifact publish` refused. A file that is not valid YAML is still an error.
+- `mate workflow list` names each file it left out, with `--json` as `leftOut`.
+
 ### Workflow stages can describe themselves
 
 - A stage in `workflow.yaml` or `workflows/<name>.yaml` takes `description` (what it is for), `when` (when an optional stage is worth running; needs `optional: true`) and `outputs` (what a skill stage must deliver). They are hints: Mate prints them and never evaluates them. The built-in path describes its stages.

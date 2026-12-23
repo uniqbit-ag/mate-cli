@@ -249,10 +249,11 @@ export interface WorkflowPaths {
 
 /**
  * One verdict over `WORKFLOW_FILE` and every named path file. `paths: null`: the companion has no
- * workflow. `file` names the first invalid file.
+ * workflow. `file` names the first invalid file. `leftOut` lists, sorted, the companion-relative
+ * files beside the named paths that are none, for their top-level `mode` key.
  */
 export type WorkflowPathsVerdict =
-  | { ok: true; paths: WorkflowPaths | null }
+  | { ok: true; paths: WorkflowPaths | null; leftOut: string[] }
   | {
       ok: false;
       file: string;

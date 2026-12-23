@@ -44,7 +44,11 @@ function finish(
   turn: Turn,
   response: string,
   overrides: Partial<FinishOptions> = {},
-  declared: WorkflowPathsVerdict = { ok: true, paths: { default: workflow, named: new Map() } },
+  declared: WorkflowPathsVerdict = {
+    ok: true,
+    paths: { default: workflow, named: new Map() },
+    leftOut: [],
+  },
 ) {
   const queries: HandoffQuery[] = [];
   let read = false;
@@ -181,7 +185,12 @@ describe("finishTurn", () => {
   });
 
   test("a companion without a workflow passes without fetching a hand-off", async () => {
-    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, paths: null });
+    const { verdict, queries, read } = finish(
+      applied(),
+      "Done.",
+      {},
+      { ok: true, paths: null, leftOut: [] },
+    );
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
     expect(read()).toBe(false);
@@ -334,6 +343,7 @@ describe("finishTurn", () => {
     const builtin: WorkflowPathsVerdict = {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
+      leftOut: [],
     };
     const whole = [
       "## Next steps",
@@ -354,6 +364,7 @@ describe("finishTurn", () => {
     const builtin: WorkflowPathsVerdict = {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
+      leftOut: [],
     };
     const submitted = noteShell(
       startTurn("/mate-submit-change acme-fix"),
@@ -414,6 +425,7 @@ describe("finishTurn", () => {
     const builtin: WorkflowPathsVerdict = {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
+      leftOut: [],
     };
     const { verdict, queries } = finish(
       startTurn("/mate-write-pr acme-login"),
