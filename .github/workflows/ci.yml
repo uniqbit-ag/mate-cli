@@ -40,6 +40,7 @@ jobs:
               - "apps/docs/**"
               - "README.md"
               - "packages/mate-core/src/cli/usage.ts"
+              - "packages/mate-core/src/tools/setup/mate.ts"
               - ".github/workflows/ci.yml"
 
       - uses: oven-sh/setup-bun@v2
