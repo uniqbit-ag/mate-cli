@@ -66,6 +66,22 @@ describe("a declared type's run: command", () => {
     );
   });
 
+  test("runs without the current-folder guard mate sets for its own processes", async () => {
+    const guard = "NoDefaultCurrentDirectoryInExePath";
+    const saved = process.env[guard];
+    process.env[guard] = "mate";
+    try {
+      await fs.mkdir(path.join(dir, "notes", "acme"), { recursive: true });
+      const type = notesType({ check: `printf %s "\${${guard}-none}" > acme-out` });
+
+      expect(await type.check(dir, "acme")).toBeNull();
+      expect(await fs.readFile(path.join(dir, "acme-out"), "utf8")).toBe("none");
+    } finally {
+      if (saved === undefined) delete process.env[guard];
+      else process.env[guard] = saved;
+    }
+  });
+
   test("refuses a change name a command reads as an option", async () => {
     const type = notesType({ check: "touch acme-ran" });
 

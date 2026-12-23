@@ -17,7 +17,7 @@ describe.skipIf(!REAL_OPENCODE)("a real mate OpenCode server", () => {
   let input: Parameters<typeof ensureOpenCodeServer>[0];
 
   beforeAll(() => {
-    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "acme-opencode-server-")));
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "acme-opencode-server-")));
     repo = path.join(root, "acme");
     fs.mkdirSync(repo);
     deps = { ...defaultServerDeps, dir: path.join(root, "servers") };

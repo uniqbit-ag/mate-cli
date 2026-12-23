@@ -140,7 +140,7 @@ describe("mate CLI e2e: companion setup and open", () => {
     await fs.mkdir(path.dirname(legacyPath), { recursive: true });
     await fs.writeFile(
       legacyPath,
-      `{\n  // acme\n  "folders": [{ "path": "${extraPath}" }],\n}\n`,
+      `{\n  // acme\n  "folders": [{ "path": ${JSON.stringify(extraPath)} }],\n}\n`,
       "utf8",
     );
 
@@ -152,7 +152,7 @@ describe("mate CLI e2e: companion setup and open", () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      `✓ Workspace: opened .mate/${path.basename(scenario.working)}.mate.code-workspace in the editor`,
+      `✓ Workspace: opened ${path.join(".mate", `${path.basename(scenario.working)}.mate.code-workspace`)} in the editor`,
     );
     await waitForFile(capturePath);
     const invocation = await readJson<{ argv: string[] }>(capturePath);
@@ -160,7 +160,7 @@ describe("mate CLI e2e: companion setup and open", () => {
     expect(await fs.stat(legacyPath).catch(() => null)).toBeNull();
     const text = await fs.readFile(workspaceDocument(scenario), "utf8");
     expect(text).toContain("// acme");
-    expect(text).toContain(extraPath);
+    expect(text).toContain(JSON.stringify(extraPath));
   });
 
   test("companion open leaves a broken workspace file alone and spawns no editor", async () => {

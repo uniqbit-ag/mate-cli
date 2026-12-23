@@ -15,7 +15,11 @@ import { runtimeDocumentDeps } from "../orchestrator/projection-runtime-document
 import { findRepoLocalLinkTo, writeRepoLocalRegistryEntry } from "../orchestrator/repository-link";
 import { umbrellaChildrenOf } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
-import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document-manifest";
+import {
+  claudeProjectKeys,
+  EMPTY_MANIFEST,
+  type WrapRuntime,
+} from "../../runtime/runtime-document-manifest";
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
 import { readWorksets } from "./record";
@@ -44,7 +48,7 @@ let companion: string;
 
 beforeEach(() => {
   // Real path: macOS hands out /var/... for /private/var/...
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-")));
   companion = path.join(root, "acme-companion");
   fs.mkdirSync(path.join(companion, ".mate", "config"), { recursive: true });
   fs.writeFileSync(path.join(companion, ".mate", "config", "framework.yaml"), "type: companion\n");
@@ -264,7 +268,7 @@ describe("createWorksetWorktrees", () => {
     expect(result.diagnostics[0]).toBe("no valid Workset acme-login");
     expect(result.diagnostics[1]).toContain('mate artifact take "<change>"');
     expect(result.diagnostics[1]).toContain("--change <change>");
-    expect(result.diagnostics[2]).toStartWith(path.join(".mate/scratchpad", "broken.yaml"));
+    expect(result.diagnostics[2]).toStartWith(".mate/scratchpad/broken.yaml");
   });
 
   test("only a remote branch: the new local branch tracks it", async () => {
@@ -377,17 +381,20 @@ describe("createWorksetWorktrees", () => {
       expect(head(web)).toBe("main");
     });
 
-    test("changed paths are named verbatim, spaces and renames included", async () => {
-      const web = checkout("web", { "src/acme.ts": "export {};\n", "a b.md": "acme\n" });
-      git(web, "switch", "-q", "-c", "workset/acme-login");
-      link(web);
-      workset("acme-login", "acme/web");
-      fs.writeFileSync(path.join(web, "a b.md"), "changed\n");
-      git(web, "mv", "src/acme.ts", "src/acme -> b.ts");
-      const result = await createWorksetWorktrees(companion, "acme-login", take);
-      expect(result.ok).toBe(false);
-      expect(result.diagnostics[0]).toContain("(a b.md, src/acme -> b.ts)");
-    });
+    test.skipIf(process.platform === "win32")(
+      "changed paths are named verbatim, spaces and renames included",
+      async () => {
+        const web = checkout("web", { "src/acme.ts": "export {};\n", "a b.md": "acme\n" });
+        git(web, "switch", "-q", "-c", "workset/acme-login");
+        link(web);
+        workset("acme-login", "acme/web");
+        fs.writeFileSync(path.join(web, "a b.md"), "changed\n");
+        git(web, "mv", "src/acme.ts", "src/acme -> b.ts");
+        const result = await createWorksetWorktrees(companion, "acme-login", take);
+        expect(result.ok).toBe(false);
+        expect(result.diagnostics[0]).toContain("(a b.md, src/acme -> b.ts)");
+      },
+    );
 
     test("a rename only the worktree shows names its path once", async () => {
       const web = onBranch();
@@ -656,22 +663,25 @@ describe("createWorksetWorktrees", () => {
       expect(fs.readFileSync(path.join(target(), ".env"), "utf8")).toBe("ACME_TOKEN=worktree\n");
     });
 
-    test("a failed copy keeps the worktree and the other copies, still installs, and fails", async () => {
-      const web = included(".env\n.npmrc\n");
-      fs.chmodSync(path.join(web, ".env"), 0o000);
-      const run = installs();
-      const result = await createWorksetWorktrees(companion, "acme-login", options, {
-        install: run.install,
-      });
-      const entry = result.repositories[0]!;
-      expect(result.ok).toBe(false);
-      expect(entry.error).toBe("copying .env failed");
-      expect(entry.include.copied).toEqual([".npmrc"]);
-      expect(entry.include.failed).toEqual([{ path: ".env", reason: "EACCES" }]);
-      expect(run.calls).toHaveLength(1);
-      expect(fs.existsSync(target())).toBe(true);
-      expect(fs.existsSync(path.join(target(), ".env"))).toBe(false);
-    });
+    test.skipIf(process.platform === "win32")(
+      "a failed copy keeps the worktree and the other copies, still installs, and fails",
+      async () => {
+        const web = included(".env\n.npmrc\n");
+        fs.chmodSync(path.join(web, ".env"), 0o000);
+        const run = installs();
+        const result = await createWorksetWorktrees(companion, "acme-login", options, {
+          install: run.install,
+        });
+        const entry = result.repositories[0]!;
+        expect(result.ok).toBe(false);
+        expect(entry.error).toBe("copying .env failed");
+        expect(entry.include.copied).toEqual([".npmrc"]);
+        expect(entry.include.failed).toEqual([{ path: ".env", reason: "EACCES" }]);
+        expect(run.calls).toHaveLength(1);
+        expect(fs.existsSync(target())).toBe(true);
+        expect(fs.existsSync(path.join(target(), ".env"))).toBe(false);
+      },
+    );
 
     test("a local include file Git does not ignore is skipped with a warning", async () => {
       const web = included(".npmrc\n");
@@ -1010,19 +1020,25 @@ describe("pruneWorksetWorktrees", () => {
   describe("removal in the background", () => {
     const trashOf = (web: string): string => path.join(web, ".git", "mate-trash");
 
-    test("unregisters and moves the worktree before its files are deleted", async () => {
-      const { web, target } = await prepared();
-      const started: string[] = [];
-      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
-        deleteInBackground: (area) => void started.push(area),
-      });
-      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
-      expect(fs.existsSync(target)).toBe(false);
-      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
-      expect(started).toEqual([fs.realpathSync(trashOf(web))]);
-      expect(fs.readdirSync(trashOf(web))).toHaveLength(2);
-      expect(git(web, "branch", "--list", "workset/acme-login")).toContain("workset/acme-login");
-    });
+    // Windows cannot move a folder a program has open, so mate removes the worktree at once there.
+    test.skipIf(process.platform === "win32")(
+      "unregisters and moves the worktree before its files are deleted",
+      async () => {
+        const { web, target } = await prepared();
+        const started: string[] = [];
+        const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+          deleteInBackground: (area) => void started.push(area),
+        });
+        expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+        expect(fs.existsSync(target)).toBe(false);
+        expect(git(web, "worktree", "list", "--porcelain")).not.toContain(
+          target.replaceAll(path.sep, "/"),
+        );
+        expect(started).toEqual([fs.realpathSync(trashOf(web))]);
+        expect(fs.readdirSync(trashOf(web))).toHaveLength(2);
+        expect(git(web, "branch", "--list", "workset/acme-login")).toContain("workset/acme-login");
+      },
+    );
 
     test("a folder that cannot be moved is removed synchronously", async () => {
       const { web, target } = await prepared();
@@ -1035,7 +1051,9 @@ describe("pruneWorksetWorktrees", () => {
       });
       expect(result.removed.map((entry) => entry.path)).toEqual([target]);
       expect(fs.existsSync(target)).toBe(false);
-      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(
+        target.replaceAll(path.sep, "/"),
+      );
       expect(started).toEqual([]);
     });
 
@@ -1051,34 +1069,43 @@ describe("pruneWorksetWorktrees", () => {
       });
       expect(result.removed.map((entry) => entry.path)).toEqual([target]);
       expect(fs.existsSync(target)).toBe(false);
-      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(
+        target.replaceAll(path.sep, "/"),
+      );
       expect(started).toEqual([]);
     });
 
-    test("an administrative folder that cannot be moved back keeps the worktree folder", async () => {
-      const { web, target } = await prepared();
-      const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
-      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
-        rename: async (from, to) => {
-          if (path.resolve(String(from)) === target || path.resolve(String(to)) === admin) {
-            throw new Error("EBUSY: acme");
-          }
-          await fs.promises.rename(from, to);
-        },
-        deleteInBackground: () => undefined,
-      });
-      expect(result.removed).toEqual([]);
-      expect(result.kept).toEqual([
-        {
-          workset: "acme-login",
-          repository: "acme/web",
-          path: target,
-          reason: "Git no longer lists it, but its folder stays: delete the folder by hand",
-        },
-      ]);
-      expect(fs.existsSync(path.join(target, ".git"))).toBe(true);
-      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
-    });
+    test.skipIf(process.platform === "win32")(
+      "an administrative folder that cannot be moved back keeps the worktree folder",
+      async () => {
+        const { web, target } = await prepared();
+        const admin = path.normalize(
+          git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim(),
+        );
+        const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+          rename: async (from, to) => {
+            if (path.resolve(String(from)) === target || path.resolve(String(to)) === admin) {
+              throw new Error("EBUSY: acme");
+            }
+            await fs.promises.rename(from, to);
+          },
+          deleteInBackground: () => undefined,
+        });
+        expect(result.removed).toEqual([]);
+        expect(result.kept).toEqual([
+          {
+            workset: "acme-login",
+            repository: "acme/web",
+            path: target,
+            reason: "Git no longer lists it, but its folder stays: delete the folder by hand",
+          },
+        ]);
+        expect(fs.existsSync(path.join(target, ".git"))).toBe(true);
+        expect(git(web, "worktree", "list", "--porcelain")).not.toContain(
+          target.replaceAll(path.sep, "/"),
+        );
+      },
+    );
 
     test("another worktree whose folder is missing stays registered", async () => {
       const { web } = await prepared();
@@ -1106,7 +1133,9 @@ describe("pruneWorksetWorktrees", () => {
 
     test("a worktree with submodules is left to git worktree remove", async () => {
       const { web, target } = await prepared();
-      const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      const admin = path.normalize(
+        git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim(),
+      );
       fs.mkdirSync(path.join(admin, "modules"));
       const started: string[] = [];
       await pruneWorksetWorktrees(companion, await done("acme-login"), {
@@ -1409,7 +1438,9 @@ describe("wrapping worktrees", () => {
     });
     expect(fs.existsSync(path.join(target(), ".claude", "settings.local.json"))).toBe(true);
     expect(fs.existsSync(path.join(target(), ".opencode", "opencode.json"))).toBe(true);
-    expect(Object.keys(claudeProjects()[target()]?.mcpServers ?? {})).toEqual(["acme-docs"]);
+    expect(
+      Object.keys(claudeProjects()[claudeProjectKeys(target())[0]!]?.mcpServers ?? {}),
+    ).toEqual(["acme-docs"]);
     expect(git(target(), "status", "--short")).toBe("");
     expect(git(web, "status", "--short")).toBe("");
   }, 30000);
@@ -1515,12 +1546,12 @@ describe("wrapping worktrees", () => {
     await wrappedMain();
     delivered("acme-login");
     await createWorksetWorktrees(companion, "acme-login", options);
-    expect(claudeProjects()[target()]).toBeDefined();
+    expect(claudeProjects()[claudeProjectKeys(target())[0]!]).toBeDefined();
     const done = (await readWorksets(companion)).worksets;
     const result = await pruneWorksetWorktrees(companion, done);
     expect(result.removed.map((entry) => entry.path)).toEqual([target()]);
     expect(fs.existsSync(target())).toBe(false);
-    expect(claudeProjects()[target()]).toBeUndefined();
+    expect(claudeProjects()[claudeProjectKeys(target())[0]!]).toBeUndefined();
   }, 30000);
 
   test("a worktree git refuses to remove is wrapped again", async () => {

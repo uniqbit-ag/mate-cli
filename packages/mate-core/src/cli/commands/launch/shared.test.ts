@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { ReactElement } from "react";
 
@@ -693,28 +695,29 @@ describe("ensureUnambiguousCompanion precedence", () => {
   });
 
   test("an explicit companion is checked against the session's Working Repository", async () => {
+    const repo = path.resolve("/tmp/repo");
+    const otherRepo = path.resolve("/tmp/other-repo");
     launchAmbiguityDeps.resolveLinkedCompanions = mock(async (cwd: string) => {
-      if (cwd === "/tmp/repo") return MATCHES;
-      if (cwd === "/tmp/other-repo")
-        return [{ companionPath: "/tmp/companion-c", repositoryId: "c" }];
+      if (cwd === repo) return MATCHES;
+      if (cwd === otherRepo) return [{ companionPath: "/tmp/companion-c", repositoryId: "c" }];
       return [];
     });
     const explicit = { companion: "/tmp/companion-b", sessionRepository: true };
     delete process.env.MATE_REPO_PATH;
     expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBeString();
 
-    process.env.MATE_REPO_PATH = "/tmp/repo";
+    process.env.MATE_REPO_PATH = repo;
     expect(
       await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
     ).toBeString();
     expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBeUndefined();
     expect(
-      await ensureUnambiguousCompanion("/tmp/other-repo", {
+      await ensureUnambiguousCompanion(otherRepo, {
         companion: "/tmp/companion-c",
         sessionRepository: true,
       }),
     ).toBeString();
-    expect(await ensureUnambiguousCompanion("/tmp/other-repo", explicit)).toBeUndefined();
+    expect(await ensureUnambiguousCompanion(otherRepo, explicit)).toBeUndefined();
 
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
   });

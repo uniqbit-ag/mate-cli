@@ -1,10 +1,13 @@
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { version } from "../../package.json";
+import { executableScript, writeExecutable } from "../../../../test/executable";
+import { removeTree } from "../../../../test/remove-tree";
 
 export const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -12,8 +15,10 @@ const OPENSPEC_STUB_PRELOAD = path.join(import.meta.dirname, "openspec-stub-prel
 const E2E_TMP_ROOT = path.join(os.tmpdir(), "mate-cli-e2e");
 const tempRoots: string[] = [];
 
-export const DEFAULT_TEST_TIMEOUT_MS = 30_000;
-export const RUN_MATE_WATCHDOG_MS = 20_000;
+/** Windows starts programs several times slower and scans each new one first. */
+const SLOW_START_FACTOR = process.platform === "win32" ? 3 : 1;
+export const DEFAULT_TEST_TIMEOUT_MS = 30_000 * SLOW_START_FACTOR;
+export const RUN_MATE_WATCHDOG_MS = 20_000 * SLOW_START_FACTOR;
 
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -47,17 +52,24 @@ export function workspaceDocument(scenario: E2EScenario): string {
   );
 }
 
-function pathWithoutCommand(command: string, pathEnv: string): string {
+/** `pathEnv` without `command`; a folder that holds it is replaced by links to its other programs. */
+function pathWithoutCommand(command: string, pathEnv: string, linkRoot: string): string {
+  const names =
+    process.platform === "win32"
+      ? [".exe", ".cmd", ".bat", ".com"].map((extension) => command + extension)
+      : [command];
   return pathEnv
     .split(path.delimiter)
-    .filter((dir) => {
-      if (!dir) return false;
-      try {
-        accessSync(path.join(dir, command), constants.X_OK);
-        return false;
-      } catch {
-        return true;
+    .filter(Boolean)
+    .flatMap((dir, index) => {
+      if (!names.some((name) => existsSync(path.join(dir, name)))) return [dir];
+      if (process.platform === "win32") return [];
+      const links = path.join(linkRoot, `without-${command}-${index}`);
+      mkdirSync(links);
+      for (const name of readdirSync(dir)) {
+        if (!names.includes(name)) symlinkSync(path.join(dir, name), path.join(links, name));
       }
+      return [links];
     })
     .join(path.delimiter);
 }
@@ -66,8 +78,9 @@ export async function scenarioPathWithoutCommandKeepingBun(
   scenario: E2EScenario,
   command: string,
 ): Promise<string> {
-  await fs.symlink(process.execPath, path.join(scenario.bin, "bun"));
-  return `${scenario.bin}${path.delimiter}${pathWithoutCommand(command, process.env.PATH ?? "")}`;
+  return [scenario.bin, pathWithoutCommand(command, process.env.PATH ?? "", scenario.root)].join(
+    path.delimiter,
+  );
 }
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -151,7 +164,8 @@ export async function runMate(
       env: {
         ...process.env,
         HOME: scenario.home,
-        PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
+        USERPROFILE: scenario.home,
+        PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
         ...openSpecStubEnv(scenario),
         TERM_PROGRAM: "",
         VSCODE_IPC_HOOK: "",
@@ -221,152 +235,112 @@ export async function runMate(
   });
 }
 
-const toTclString = (value: string) =>
-  `"${value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("$", "\\$")
-    .replaceAll("[", "\\[")
-    .replaceAll("]", "\\]")
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")}"`;
+/** The `termios` line-mode bit; ConPTY on Windows has no line discipline to wait for. */
+const ICANON = process.platform === "darwin" ? 0x100 : process.platform === "linux" ? 0o2 : 0;
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs mate in a pseudo-terminal, as a person's shell does: Bun's own on macOS and Linux, ConPTY on
+ * Windows. The terminal's output is the result's stdout. Each of `inputChunks` is typed after its
+ * delay; the first also waits until the prompt has taken the terminal into raw mode, since a key
+ * typed before lands in the line buffer and the prompt discards it. A mate that has not exited
+ * within `timeoutSeconds` is ended and reported with exit code 124.
+ */
 export async function runMateInTty(
   scenario: E2EScenario,
   {
     cwd,
     args,
-    inputChunks,
+    inputChunks = [],
     env,
     timeoutSeconds,
   }: {
     cwd: string;
     args: string[];
-    inputChunks: Array<string | { chunk: string; delayMs?: number }>;
+    inputChunks?: Array<{ chunk: string; delayMs: number }>;
     env?: NodeJS.ProcessEnv;
     timeoutSeconds?: number;
   },
 ): Promise<CliRunResult> {
-  /**
-   * Run through `sh` so mate's exit code reaches us as an output marker: the
-   * `wait` builtin blocks indefinitely on this expect build once the child is
-   * reaped at eof.
-   */
-  const command = [
-    "sh",
-    "-c",
-    `bun "$@"; printf '\\n${TTY_EXIT_MARKER}%s\\n' "$?"`,
-    "mate-e2e",
-    path.join(APP_ROOT, "src/cli.ts"),
-    ...args,
-  ]
-    .map(toTclString)
-    .join(" ");
-  /**
-   * Ink frames do not reach expect until the PTY drains at exit, so no output
-   * can gate the interaction. The first key instead waits for the prompt to
-   * switch the PTY to raw mode: keys typed earlier land in the cooked line
-   * buffer and arrive as one chunk the prompt discards. Later keys follow
-   * after a fixed `delayMs` (for the final step, long enough to resolve its
-   * async preview).
-   */
-  const sends = inputChunks
-    .map((entry) => {
-      const step = typeof entry === "string" ? { chunk: entry } : entry;
-      return [`after ${step.delayMs ?? 150}`, `send -- ${toTclString(step.chunk)}`].join("\n");
-    })
-    .join("\n");
-  const expectScript = [
-    `set timeout ${timeoutSeconds ?? 8}`,
-    "log_user 1",
-    `spawn -noecho ${command}`,
-    ...(inputChunks.length > 0 ? WAIT_FOR_RAW_MODE_TCL : []),
-    sends,
-    "expect {",
-    "  eof {}",
-    "  timeout { exit 124 }",
-    "}",
-  ].join("\n");
-
-  return new Promise((resolve, reject) => {
-    const child = spawn("expect", ["-c", expectScript], {
-      cwd,
-      env: {
-        ...process.env,
-        HOME: scenario.home,
-        PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
-        ...openSpecStubEnv(scenario),
-        TERM_PROGRAM: "",
-        VSCODE_IPC_HOOK: "",
-        __CFBundleIdentifier: "",
-        CI: "",
-        MATE_ARTIFACT_PATH: "",
-        MATE_VERSION: "",
-        MATE_REPO_ID: "",
-        MATE_REPO_PATH: "",
-        MATE_POLICY_JSON: "",
-        MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH: "1",
-        ...env,
+  const decoder = new TextDecoder();
+  let stdout = "";
+  const child = Bun.spawn([process.execPath, path.join(APP_ROOT, "src/cli.ts"), ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      HOME: scenario.home,
+      USERPROFILE: scenario.home,
+      PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
+      ...openSpecStubEnv(scenario),
+      TERM_PROGRAM: "",
+      VSCODE_IPC_HOOK: "",
+      __CFBundleIdentifier: "",
+      CI: "",
+      MATE_ARTIFACT_PATH: "",
+      MATE_VERSION: "",
+      MATE_REPO_ID: "",
+      MATE_REPO_PATH: "",
+      MATE_POLICY_JSON: "",
+      MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH: "1",
+      ...env,
+    },
+    terminal: {
+      cols: 120,
+      rows: 40,
+      data: (_terminal, data) => {
+        stdout += decoder.decode(data, { stream: true });
       },
-      stdio: "pipe",
-    });
-
-    let output = "";
-    let stderr = "";
-
-    child.stdout.on("data", (chunk) => {
-      output += chunk.toString();
-    });
-
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString();
-    });
-
-    child.on("error", reject);
-    child.on("close", (exitCode) => {
-      resolve(withTtyExitCode(exitCode, output, stderr));
-    });
-
-    child.stdin.end();
+    },
   });
-}
-
-const TTY_EXIT_MARKER = "__MATE_E2E_EXIT__";
-
-const WAIT_FOR_RAW_MODE_TCL = [
-  "set tty $spawn_out(slave,name)",
-  "set deadline [expr {[clock milliseconds] + $timeout * 1000}]",
-  "while {[catch {exec stty -a < $tty} modes] || ![regexp -- {-icanon} $modes]} {",
-  "  if {[clock milliseconds] > $deadline} { exit 124 }",
-  "  after 25",
-  "}",
-];
-
-function withTtyExitCode(
-  expectExitCode: number | null,
-  stdout: string,
-  stderr: string,
-): CliRunResult {
-  const marker = new RegExp(`\\r?\\n${TTY_EXIT_MARKER}(\\d+)\\r?\\n?`);
-  const match = stdout.match(marker);
-  if (!match) return { exitCode: expectExitCode || 1, stdout, stderr };
-  return { exitCode: Number(match[1]), stdout: stdout.replace(marker, ""), stderr };
+  const state = { exited: false, timedOut: false };
+  const timer = setTimeout(
+    () => {
+      state.timedOut = true;
+      child.kill();
+    },
+    (timeoutSeconds ?? 8) * 1000,
+  );
+  void child.exited.then(() => {
+    state.exited = true;
+  });
+  const waiting = () => !state.exited && !state.timedOut;
+  const canonical = () => ((child.terminal?.localFlags ?? 0) & ICANON) !== 0;
+  while (inputChunks.length > 0 && waiting() && canonical()) await sleep(25);
+  for (const { chunk, delayMs } of inputChunks) {
+    await sleep(delayMs);
+    if (!waiting()) break;
+    child.terminal?.write(chunk);
+  }
+  const exitCode = await child.exited;
+  clearTimeout(timer);
+  for (let seen = -1; seen !== stdout.length; await sleep(50)) seen = stdout.length;
+  child.terminal?.close();
+  return { exitCode: state.timedOut ? 124 : exitCode, stdout, stderr: "" };
 }
 
 /**
  * Points Mate at the recording OpenSpec stub once a setup has written it. BUN_OPTIONS
- * splits on whitespace and ignores quotes, so the preload is linked into the scenario's
- * temp root rather than named by its checkout path, which may contain spaces.
+ * splits on whitespace and ignores quotes, so a preload in the scenario's temp root imports
+ * the real one, whose checkout path may contain spaces.
  */
 export function openSpecStubEnv(scenario: E2EScenario): NodeJS.ProcessEnv {
-  const stub = path.join(scenario.bin, "openspec");
+  const stub = executableScript(scenario.bin, "openspec");
   if (!existsSync(stub)) return {};
   const preload = path.join(scenario.root, "openspec-stub-preload.ts");
   if (/\s/.test(preload)) throw new Error(`BUN_OPTIONS cannot name a path with spaces: ${preload}`);
-  if (!existsSync(preload)) symlinkSync(OPENSPEC_STUB_PRELOAD, preload);
+  if (!existsSync(preload)) {
+    writeFileSync(
+      preload,
+      `import ${JSON.stringify(pathToFileURL(OPENSPEC_STUB_PRELOAD).href)};\n`,
+    );
+  }
   const inherited = process.env.BUN_OPTIONS?.trim();
   return {
-    BUN_OPTIONS: [inherited, `--preload ${preload}`].filter(Boolean).join(" "),
+    // BUN_OPTIONS reads a backslash as an escape, so a Windows path is named with forward slashes.
+    BUN_OPTIONS: [inherited, `--preload ${preload.replaceAll("\\", "/")}`]
+      .filter(Boolean)
+      .join(" "),
     MATE_E2E_OPENSPEC_STUB: stub,
   };
 }
@@ -392,12 +366,18 @@ export async function setupCompanion(
     ...(selections.capabilities ?? []).flatMap((capability) => ["--capability", capability]),
   ];
 
-  return runMate(scenario, {
+  const result = await runMate(scenario, {
     cwd: scenario.companion,
     args: ["companion", "setup", ...selectionArgs, ...extraArgs],
     input: "y\n",
     env,
   });
+  if (result.exitCode !== 0) {
+    console.error(
+      `companion setup exited with ${result.exitCode}:\n${result.stderr}\n${result.stdout}`,
+    );
+  }
+  return result;
 }
 
 export async function installCompanion(scenario: E2EScenario): Promise<CliRunResult> {
@@ -407,17 +387,33 @@ export async function installCompanion(scenario: E2EScenario): Promise<CliRunRes
   });
 }
 
+/**
+ * Links the working repository to the scenario's companion: through the interactive wizard in a
+ * terminal, or on Windows by naming the companion, since the wizard renders nothing in Bun's
+ * ConPTY terminal there.
+ */
 export async function linkRepository(scenario: E2EScenario): Promise<CliRunResult> {
-  const linkResult = await runMateInTty(scenario, {
-    cwd: scenario.working,
-    args: ["companion", "link"],
-    inputChunks: [
-      { chunk: "\r", delayMs: 1000 },
-      { chunk: "\r", delayMs: 1000 },
-    ],
-    timeoutSeconds: 15,
-  });
-  if (linkResult.exitCode !== 0) return linkResult;
+  const linkResult =
+    process.platform === "win32"
+      ? await runMate(scenario, {
+          cwd: scenario.working,
+          args: ["companion", "link", "--companion", scenario.companion, "--yes"],
+        })
+      : await runMateInTty(scenario, {
+          cwd: scenario.working,
+          args: ["companion", "link"],
+          inputChunks: [
+            { chunk: "\r", delayMs: 1000 },
+            { chunk: "\r", delayMs: 1000 },
+          ],
+          timeoutSeconds: 15,
+        });
+  if (linkResult.exitCode !== 0) {
+    console.error(
+      `companion link exited with ${linkResult.exitCode}:\n${linkResult.stderr}\n${linkResult.stdout.slice(-3000)}`,
+    );
+    return linkResult;
+  }
 
   const installResult = await runMate(scenario, {
     cwd: scenario.companion,
@@ -459,9 +455,8 @@ export async function writeAdapterStub(
   toolName: "claude" | "opencode",
 ): Promise<string> {
   const capturePath = path.join(scenario.root, `${toolName}-capture.json`);
-  const stubPath = path.join(scenario.bin, toolName);
+  const stubName = toolName;
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     ...(toolName === "opencode"
       ? ['if (process.argv[2] === "--version") { console.log("2.0.23"); process.exit(0); }']
@@ -489,8 +484,7 @@ export async function writeAdapterStub(
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 
   return capturePath;
 }
@@ -500,9 +494,8 @@ export async function writeEditorStub(
   toolName: "code" | "code-insiders" | "cursor",
 ): Promise<string> {
   const capturePath = path.join(scenario.root, `${toolName}-capture.json`);
-  const stubPath = path.join(scenario.bin, toolName);
+  const stubName = toolName;
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     "const capturePath = process.env.MATE_E2E_EDITOR_CAPTURE_PATH;",
     "if (!capturePath) process.exit(2);",
@@ -513,16 +506,14 @@ export async function writeEditorStub(
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 
   return capturePath;
 }
 
 async function writeRtkStub(scenario: E2EScenario): Promise<void> {
-  const stubPath = path.join(scenario.bin, "rtk");
+  const stubName = "rtk";
   const source = [
-    "#!/usr/bin/env bun",
     "const args = process.argv.slice(2);",
     "if (args.includes('init') || args.includes('uninstall')) {",
     "  process.exit(0);",
@@ -531,15 +522,13 @@ async function writeRtkStub(scenario: E2EScenario): Promise<void> {
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 }
 
 export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> {
   const capturePath = path.join(scenario.root, "openspec-capture.json");
-  const stubPath = path.join(scenario.bin, "openspec");
+  const stubName = "openspec";
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     'import path from "node:path";',
     "const args = process.argv.slice(2);",
@@ -600,8 +589,7 @@ export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> 
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 
   return capturePath;
 }
@@ -611,7 +599,7 @@ export async function readJson<T>(filePath: string): Promise<T> {
 }
 
 export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = Date.now() + timeoutMs * SLOW_START_FACTOR;
   for (;;) {
     if (
       await fs
@@ -628,6 +616,6 @@ export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<v
   }
 }
 /** Removes the temp roots of the test that just ran; register with `afterEach` in each test file. */
-export async function removeScenarios(): Promise<void> {
-  await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+export function removeScenarios(): void {
+  for (const dir of tempRoots.splice(0)) removeTree(dir);
 }

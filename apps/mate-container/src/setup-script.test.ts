@@ -48,6 +48,7 @@ function run(status = 0) {
     env: {
       PATH: process.env.PATH,
       HOME: home,
+      USERPROFILE: home,
       MATE_COMMAND: stub,
       RECORD: record,
       STUB_STATUS: String(status),

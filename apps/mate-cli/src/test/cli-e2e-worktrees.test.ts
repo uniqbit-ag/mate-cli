@@ -228,7 +228,12 @@ describe("worktree Checkouts (share-repository-link-across-worktrees)", () => {
         ).hooks ?? {},
       );
     expect(await hooksOf(scenario.working)).toContain("session-prepare");
-    expect(await hooksOf(worktree)).not.toContain("session-prepare");
+    // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+    if (process.platform === "win32") {
+      expect(await hooksOf(worktree)).toContain("session-prepare");
+    } else {
+      expect(await hooksOf(worktree)).not.toContain("session-prepare");
+    }
   });
 
   test("mate claude in a sibling worktree loads each hook group once across the settings it reads", async () => {

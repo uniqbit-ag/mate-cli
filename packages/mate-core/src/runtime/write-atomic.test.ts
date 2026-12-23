@@ -4,7 +4,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
-import { writeAtomic, writeAtomicThroughLink } from "./write-atomic";
+import {
+  DamagedTargetError,
+  replaceTarget,
+  writeAtomic,
+  writeAtomicThroughLink,
+  type ReplaceTargetDeps,
+} from "./write-atomic";
 
 const tempRoots: string[] = [];
 
@@ -19,7 +25,8 @@ async function tempDir(): Promise<string> {
 }
 
 describe("writeAtomicThroughLink", () => {
-  test("an existing file keeps its mode", async () => {
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(process.platform === "win32")("an existing file keeps its mode", async () => {
     const file = path.join(await tempDir(), "AGENTS.md");
     await fs.writeFile(file, "old\n", { mode: 0o600 });
     const previousUmask = process.umask(0o022);
@@ -37,7 +44,10 @@ describe("writeAtomicThroughLink", () => {
     const file = path.join(await tempDir(), "AGENTS.md");
     await fs.writeFile(file, "old\n", { mode: 0o444 });
 
-    await expect(writeAtomicThroughLink(file, "new\n")).rejects.toMatchObject({ code: "EACCES" });
+    // Windows refuses a read-only file with EPERM where POSIX says EACCES.
+    await expect(writeAtomicThroughLink(file, "new\n")).rejects.toMatchObject({
+      code: process.platform === "win32" ? "EPERM" : "EACCES",
+    });
     expect(await fs.readFile(file, "utf8")).toBe("old\n");
   });
 
@@ -93,37 +103,141 @@ describe("writeAtomicThroughLink", () => {
     expect(await fs.readFile(path.join(root, "rules.md"), "utf8")).toBe("unrelated\n");
   });
 
-  test("the temporary file is never wider than the target while it holds the contents", async () => {
-    const file = path.join(await tempDir(), "AGENTS.md");
-    await fs.writeFile(file, "old\n", { mode: 0o600 });
-    const original = fs.writeFile.bind(fs);
-    let modeWhileWritten = 0;
-    const spy = spyOn(fs, "writeFile").mockImplementation(async (...args) => {
-      await original(...args);
-      modeWhileWritten = (await fs.stat(args[0] as string)).mode & 0o777;
-    });
-    const previousUmask = process.umask(0o022);
-    try {
-      await writeAtomicThroughLink(file, "secret\n");
-    } finally {
-      process.umask(previousUmask);
-      spy.mockRestore();
-    }
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(process.platform === "win32")(
+    "the temporary file is never wider than the target while it holds the contents",
+    async () => {
+      const file = path.join(await tempDir(), "AGENTS.md");
+      await fs.writeFile(file, "old\n", { mode: 0o600 });
+      const original = fs.writeFile.bind(fs);
+      let modeWhileWritten = 0;
+      const spy = spyOn(fs, "writeFile").mockImplementation(async (...args) => {
+        await original(...args);
+        modeWhileWritten = (await fs.stat(args[0] as string)).mode & 0o777;
+      });
+      const previousUmask = process.umask(0o022);
+      try {
+        await writeAtomicThroughLink(file, "secret\n");
+      } finally {
+        process.umask(previousUmask);
+        spy.mockRestore();
+      }
 
-    expect(modeWhileWritten).toBe(0o600);
-  });
+      expect(modeWhileWritten).toBe(0o600);
+    },
+  );
 });
 
 describe("writeAtomic", () => {
-  test("a requested mode stays subject to the umask", async () => {
-    const file = path.join(await tempDir(), "launcher");
-    const previousUmask = process.umask(0o077);
-    try {
-      await writeAtomic(file, "#!/bin/sh\n", 0o755);
-    } finally {
-      process.umask(previousUmask);
-    }
+  test.skipIf(process.platform === "win32")(
+    "a requested mode stays subject to the umask",
+    async () => {
+      const file = path.join(await tempDir(), "launcher");
+      const previousUmask = process.umask(0o077);
+      try {
+        await writeAtomic(file, "#!/bin/sh\n", 0o755);
+      } finally {
+        process.umask(previousUmask);
+      }
 
-    expect((await fs.stat(file)).mode & 0o777).toBe(0o700);
+      expect((await fs.stat(file)).mode & 0o777).toBe(0o700);
+    },
+  );
+});
+
+describe("replaceTarget", () => {
+  const locked = () => Object.assign(new Error("operation not permitted"), { code: "EPERM" });
+
+  function deps(
+    platform: NodeJS.Platform,
+    failures: number,
+  ): ReplaceTargetDeps & { calls: string[] } {
+    const calls: string[] = [];
+    let left = failures;
+    return {
+      calls,
+      platform,
+      rename: async (from, to) => {
+        calls.push("rename");
+        if (left-- > 0) throw locked();
+        await fs.rename(from, to);
+      },
+      copyFile: async (from, to) => {
+        calls.push("copy");
+        await fs.copyFile(from, to);
+      },
+      wait: async () => {},
+    };
+  }
+
+  async function written(): Promise<{ temp: string; target: string }> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "acme-replace-"));
+    tempRoots.push(dir);
+    const target = path.join(dir, "CLAUDE.md");
+    const temp = `${target}.acme.tmp`;
+    await fs.writeFile(target, "old\n");
+    await fs.writeFile(temp, "new\n");
+    return { temp, target };
+  }
+
+  test("on Windows a file another program holds briefly is replaced once it lets go", async () => {
+    const { temp, target } = await written();
+    const windows = deps("win32", 2);
+
+    await replaceTarget(temp, target, windows);
+
+    expect(windows.calls).toEqual(["rename", "rename", "rename"]);
+    expect(await fs.readFile(target, "utf8")).toBe("new\n");
+  });
+
+  test("on Windows a file another program keeps open is written in place", async () => {
+    const { temp, target } = await written();
+    const windows = deps("win32", Number.POSITIVE_INFINITY);
+
+    await replaceTarget(temp, target, windows);
+
+    expect(windows.calls.filter((call) => call === "rename")).toHaveLength(5);
+    expect(windows.calls.at(-1)).toBe("copy");
+    expect(await fs.readFile(target, "utf8")).toBe("new\n");
+    expect(await fs.exists(temp)).toBe(false);
+  });
+
+  test("elsewhere a refused rename fails at once", async () => {
+    const { temp, target } = await written();
+    const posix = deps("linux", 1);
+
+    await expect(replaceTarget(temp, target, posix)).rejects.toMatchObject({ code: "EPERM" });
+    expect(posix.calls).toEqual(["rename"]);
+    expect(await fs.readFile(target, "utf8")).toBe("old\n");
+  });
+
+  test("an in-place write that fails midway keeps the new contents and names them", async () => {
+    const { temp, target } = await written();
+    const halfWritten: ReplaceTargetDeps = {
+      ...deps("win32", Number.POSITIVE_INFINITY),
+      copyFile: async (_from, to) => {
+        await fs.writeFile(to, "ne");
+        throw locked();
+      },
+    };
+
+    const failure = await replaceTarget(temp, target, halfWritten).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(DamagedTargetError);
+    expect(failure.message).toContain(temp);
+    expect(await fs.readFile(temp, "utf8")).toBe("new\n");
+  });
+
+  test("an in-place write refused before it starts leaves the old file and its error", async () => {
+    const { temp, target } = await written();
+    const refused: ReplaceTargetDeps = {
+      ...deps("win32", Number.POSITIVE_INFINITY),
+      copyFile: async () => {
+        throw locked();
+      },
+    };
+
+    await expect(replaceTarget(temp, target, refused)).rejects.toMatchObject({ code: "EPERM" });
+    expect(await fs.readFile(target, "utf8")).toBe("old\n");
   });
 });

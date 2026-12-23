@@ -27,6 +27,7 @@ import {
   projectWorkingRepositoryBestEffort,
   unproject,
 } from "./working-repo-projection";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const execFileAsync = promisify(execFile);
 
@@ -34,7 +35,7 @@ const tempRoots: string[] = [];
 
 afterEach(async () => {
   for (const root of tempRoots.splice(0)) {
-    await fs.chmod(path.join(root, "working", `.${FRAMEWORK_NAME}`), 0o755).catch(() => {});
+    await makeFolderWritable(path.join(root, "working", `.${FRAMEWORK_NAME}`)).catch(() => {});
     await fs.rm(root, { recursive: true, force: true });
   }
 });
@@ -109,7 +110,7 @@ describe("projectWorkingRepository", () => {
       await makeLinkedRepo("projection-failed-");
     await projectWorkingRepository(companionPath, repository);
     const before = await fs.readFile(yamlPath(repoPath), "utf8");
-    await fs.chmod(projectionDir(repoPath), 0o555);
+    await makeFolderUnwritable(projectionDir(repoPath));
 
     const result = await projectWorkingRepository(otherCompanionPath, repository);
 
@@ -120,7 +121,7 @@ describe("projectWorkingRepository", () => {
   test("the best-effort wrapper warns on failure and returns the same result", async () => {
     const { repoPath, companionPath, repository } = await makeLinkedRepo("projection-warn-");
     await fs.mkdir(projectionDir(repoPath), { recursive: true });
-    await fs.chmod(projectionDir(repoPath), 0o555);
+    await makeFolderUnwritable(projectionDir(repoPath));
 
     const lines: string[] = [];
     const original = console.error;
@@ -698,7 +699,7 @@ describe("the owner's reporting", () => {
     tempRoots.push(root);
     const repoPath = path.join(root, "working");
     await fs.mkdir(path.join(repoPath, `.${FRAMEWORK_NAME}`), { recursive: true });
-    await fs.chmod(path.join(repoPath, `.${FRAMEWORK_NAME}`), 0o555);
+    await makeFolderUnwritable(path.join(repoPath, `.${FRAMEWORK_NAME}`));
 
     const result = await project("link", {
       repoPath,
@@ -1145,7 +1146,7 @@ describe("workspace-document entry", () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(
       target,
-      `{\n  // acme\n  "folders": [{ "path": "${extraPath}" },],\n  "settings": { "git.detectWorktrees": false },\n}\n`,
+      `{\n  // acme\n  "folders": [{ "path": ${JSON.stringify(extraPath)} },],\n  "settings": { "git.detectWorktrees": false },\n}\n`,
     );
 
     const result = await project("workspace", {
@@ -1202,7 +1203,10 @@ describe("workspace-document entry", () => {
     ]);
     const legacy = legacyPath(repoPath!);
     await fs.mkdir(path.dirname(legacy), { recursive: true });
-    await fs.writeFile(legacy, `{\n  // acme\n  "folders": [{ "path": "${extraPath}" }],\n}\n`);
+    await fs.writeFile(
+      legacy,
+      `{\n  // acme\n  "folders": [{ "path": ${JSON.stringify(extraPath)} }],\n}\n`,
+    );
 
     const result = await project("workspace", {
       repoPath: repoPath!,
@@ -1244,7 +1248,7 @@ describe("workspace-document entry", () => {
     const legacy = legacyPath(repoPath!);
     await fs.mkdir(path.dirname(legacy), { recursive: true });
     await fs.writeFile(legacy, "{}\n");
-    await fs.chmod(path.dirname(legacy), 0o555);
+    await makeFolderUnwritable(path.dirname(legacy));
 
     const result = await project("workspace", {
       repoPath: repoPath!,

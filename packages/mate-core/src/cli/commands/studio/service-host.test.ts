@@ -18,7 +18,7 @@ let companion: string;
 let viewDir: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-studio-services-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-studio-services-")));
   companion = path.join(root, "acme-companion");
   fs.mkdirSync(companion);
   viewDir = path.join(root, "view");

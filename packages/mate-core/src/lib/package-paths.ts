@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { getActiveDistribution } from "../distribution";
+import { realpathSync } from "../runtime/real-path";
 
 const require = createRequire(import.meta.url);
 
@@ -27,7 +28,7 @@ export function getWrapperBinPath(): string {
 
 function canonicalDir(dir: string): string {
   try {
-    return fs.realpathSync(dir);
+    return realpathSync(dir);
   } catch {
     return path.resolve(dir);
   }

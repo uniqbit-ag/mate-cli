@@ -5,6 +5,7 @@ import path from "node:path";
 import { isPreinstalledPluginPath } from "./preinstalled-plugins";
 import { PUBLIC_NPM_REGISTRY } from "./public-npm";
 import { errnoCode } from "../runtime/errno";
+import { resolveCommandOnAbsolutePath } from "../runtime/command-path";
 
 export const CONTEXT_MODE_PACKAGE_NAME = "context-mode";
 export const CONTEXT_MODE_VERSION = "1.0.169";
@@ -41,11 +42,10 @@ export function isContextModeNodeVersionSupported(version: string): boolean {
 }
 
 function validateContextModeNodeRuntime(): void {
-  // env passed explicitly: bun's spawnSync otherwise ignores in-process PATH
-  // changes when resolving the executable.
-  const result = spawnSync("node", ["--version"], { encoding: "utf8", env: process.env });
-  const version = result.stdout?.trim() ?? "";
-  if (result.status !== 0 || !isContextModeNodeVersionSupported(version)) {
+  const node = resolveCommandOnAbsolutePath("node", process.env.PATH ?? "");
+  const result = node ? spawnSync(node, ["--version"], { encoding: "utf8" }) : undefined;
+  const version = result?.stdout?.trim() ?? "";
+  if (result?.status !== 0 || !isContextModeNodeVersionSupported(version)) {
     throw new Error(
       `context-mode ${CONTEXT_MODE_VERSION} requires Node.js ${CONTEXT_MODE_NODE_REQUIREMENT}; found ${version || "no usable node executable"}.`,
     );

@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
-import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
 import { errnoCode } from "./errno";
+import { isLockContention } from "./lock-contention";
+import { realpathSync } from "./real-path";
 
 export interface CompanionLockOptions {
   homeDir?: string;
@@ -22,7 +23,7 @@ export type CompanionLockResult<T> = { acquired: true; value: T } | { acquired: 
 function pathKey(keyPath: string): string {
   let resolved = path.resolve(keyPath);
   try {
-    resolved = fsSync.realpathSync(resolved);
+    resolved = realpathSync(resolved);
   } catch {}
   return crypto.createHash("sha256").update(resolved).digest("hex").slice(0, 32);
 }
@@ -62,6 +63,9 @@ async function holderAlive(lockPath: string, raw: string): Promise<boolean> {
   }
 }
 
+const LINK_ATTEMPTS = 20;
+const LINK_RETRY_MS = 25;
+
 /**
  * The holder's id is written to a private file first and hard-linked into
  * place, so the lock never exists without its holder: a contender reading an
@@ -71,10 +75,16 @@ async function tryAcquire(lockPath: string): Promise<boolean> {
   const tempPath = `${lockPath}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tempPath, LOCK_HOLDER);
   try {
-    await fs.link(tempPath, lockPath);
-    return true;
-  } catch (error) {
-    if (errnoCode(error) !== "EEXIST") throw error;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await fs.link(tempPath, lockPath);
+        return true;
+      } catch (error) {
+        if (errnoCode(error) === "EEXIST") break;
+        if (!isLockContention(error) || attempt >= LINK_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, LINK_RETRY_MS));
+      }
+    }
   } finally {
     await fs.rm(tempPath, { force: true });
   }

@@ -238,31 +238,55 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
     expect(await skillsOf(at.worktree)).toEqual(["acme-skill", "acme-verify", "own-skill"]);
   });
 
-  test("a worktree without a skills folder gets none while the main worktree links the skill", async () => {
-    const at = await clone();
-    await addEntry(at, "skills", "acme-skill");
-    await wrap(at, at.main);
-    await wrap(at, at.worktree);
-    await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "a worktree without a skills folder gets none while the main worktree links the skill",
+    async () => {
+      const at = await clone();
+      await addEntry(at, "skills", "acme-skill");
+      await wrap(at, at.main);
+      await wrap(at, at.worktree);
+      await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
 
-    await addEntry(at, "skills", "acme-verify");
-    await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
+      await addEntry(at, "skills", "acme-verify");
+      await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
 
-    await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
-    expect(await skillsOf(at.main)).toEqual(["acme-skill", "acme-verify"]);
-  });
+      await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
+      expect(await skillsOf(at.main)).toEqual(["acme-skill", "acme-verify"]);
+    },
+  );
 
-  test("the companion's first skill reaches the main worktree, not a worktree without a folder", async () => {
-    const at = await clone();
-    await wrap(at, at.main);
-    await wrap(at, at.worktree);
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "the companion's first skill reaches the main worktree, not a worktree without a folder",
+    async () => {
+      const at = await clone();
+      await wrap(at, at.main);
+      await wrap(at, at.worktree);
 
-    await addEntry(at, "skills", "acme-skill");
-    await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
+      await addEntry(at, "skills", "acme-skill");
+      await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
 
-    expect(await skillsOf(at.main)).toEqual(["acme-skill"]);
-    await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
-  });
+      expect(await skillsOf(at.main)).toEqual(["acme-skill"]);
+      await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
+    },
+  );
+
+  test.if(process.platform === "win32")(
+    "on Windows a new skill reaches the worktree as well as the main worktree",
+    async () => {
+      const at = await clone();
+      await addEntry(at, "skills", "acme-skill");
+      await wrap(at, at.main);
+      await wrap(at, at.worktree);
+
+      await addEntry(at, "skills", "acme-verify");
+      await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
+
+      expect(await skillsOf(at.main)).toEqual(["acme-skill", "acme-verify"]);
+      expect(await skillsOf(at.worktree)).toEqual(["acme-skill", "acme-verify"]);
+    },
+  );
 
   test("a worktree linked to another companion is left to it", async () => {
     const at = await clone();

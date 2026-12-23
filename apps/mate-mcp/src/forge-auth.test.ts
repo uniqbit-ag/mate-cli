@@ -1,5 +1,3 @@
-import os from "node:os";
-
 import { expect, test } from "bun:test";
 
 import type { McpConfig, McpForgeConfig } from "./config";
@@ -88,11 +86,15 @@ test("Git never prompts, traces nothing and keeps no inherited override", () => 
 
 test("the user's Git config is left out and a stalled transfer aborts", () => {
   const env = forgeGitEnv(github, TOKEN, { GIT_CONFIG_GLOBAL: "/acme/.gitconfig" });
-  expect(env.GIT_CONFIG_GLOBAL).toBe(os.devNull);
+  expect(env.GIT_CONFIG_GLOBAL).toBe("/dev/null");
   expect(env.GIT_CONFIG_NOSYSTEM).toBe("1");
   const entries = gitConfigOf(env);
   expect(entries["http.lowSpeedLimit"]).toBe("1");
   expect(entries["http.lowSpeedTime"]).toBe("60");
+});
+
+test("a clone deeper than Windows' 260-character path limit is allowed", () => {
+  expect(gitConfigOf(forgeGitEnv(github, TOKEN, {}))["core.longpaths"]).toBe("true");
 });
 
 test("inherited Git config and TLS overrides do not reach the forge's Git calls", () => {

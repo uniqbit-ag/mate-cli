@@ -27,7 +27,7 @@ type Execute = (
 ) => Promise<{ content: string; metadata: Record<string, unknown> }>;
 
 function layout() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-enter-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-enter-")));
   tempRoots.push(root);
   const companionPath = path.join(root, "companion");
   fs.mkdirSync(companionPath);
@@ -457,7 +457,9 @@ describe("mate_exit_worktree", () => {
 
 describe("mate_enter_worktree in an Umbrella Repository", () => {
   async function umbrellaLayout() {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-enter-umbrella-")));
+    const root = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mate-enter-umbrella-")),
+    );
     tempRoots.push(root);
     const companionPath = path.join(root, "companion");
     fs.mkdirSync(companionPath);

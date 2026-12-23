@@ -1,3 +1,5 @@
+import path from "node:path";
+
 export interface Worktree {
   path: string;
   /** Short branch name; absent when detached. */
@@ -22,7 +24,8 @@ export function parseWorktrees(
     const ref = lines.find((line) => line.startsWith("branch "))?.slice("branch ".length);
     const branch = ref?.replace(/^refs\/heads\//, "");
     worktrees.push({
-      path: pathLine.slice("worktree ".length),
+      // Git for Windows prints worktree paths with forward slashes.
+      path: path.normalize(pathLine.slice("worktree ".length)),
       ...(branch ? { branch } : {}),
       workset: isWorksetBranch(branch, worksetBranches),
     });

@@ -10,6 +10,7 @@ import type { PrintedHandoff } from "../runtime/workflow/turn";
 import { mateHome } from "../runtime/runtime-directory";
 import { appendTurnNote, readStepNote } from "../runtime/turn-state.mjs";
 import { handleTurnEvent, type TurnDeps } from "./workflow-turn";
+import { writeExecutable } from "../../../../test/executable";
 
 const DECLARED = `version: 1
 stages:
@@ -336,14 +337,17 @@ describe("the step note", () => {
     expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
   });
 
-  test("a state folder open to others gets no note", async () => {
-    await fs.mkdir(deps.stateDir!);
-    await fs.chmod(deps.stateDir!, 0o755);
+  test.skipIf(process.platform === "win32")(
+    "a state folder open to others gets no note",
+    async () => {
+      await fs.mkdir(deps.stateDir!);
+      await fs.chmod(deps.stateDir!, 0o755);
 
-    await started(await transcript("Prose."));
+      await started(await transcript("Prose."));
 
-    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
-  });
+      expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
+    },
+  );
 });
 
 describe("the switch and the plugin", () => {
@@ -378,10 +382,15 @@ describe("the switch and the plugin", () => {
     const session = `acme-shim-${process.pid}`;
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
-    await fs.writeFile(
-      path.join(bin, "mate"),
-      `#!/bin/sh\necho 'Acme was not installed'\necho '  Checked: acme'\nprintf '%s\\n' '${JSON.stringify({ ok: true, handoff: HANDOFF.handoff, actions: HANDOFF.actions.map((action) => ({ kind: "skill", ...action })) })}'\n`,
-      { mode: 0o755 },
+    const answer = JSON.stringify({
+      ok: true,
+      handoff: HANDOFF.handoff,
+      actions: HANDOFF.actions.map((action) => ({ kind: "skill", ...action })),
+    });
+    writeExecutable(
+      bin,
+      "mate",
+      `console.log("Acme was not installed");\nconsole.log("  Checked: acme");\nconsole.log(${JSON.stringify(answer)});\n`,
     );
     const send = (payload: Record<string, unknown>, args: string[] = []) =>
       spawnSync("node", [shim, ...args], {
@@ -430,13 +439,15 @@ describe("the switch and the plugin", () => {
   test("a relative PATH entry is never the mate the hook runs", async () => {
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
-    await fs.writeFile(path.join(bin, "mate"), "#!/bin/sh\n", { mode: 0o755 });
-    const relative = path.relative(process.cwd(), bin);
-
-    expect(defaultMateBin({ PATH: relative })).not.toBe(path.join(relative, "mate"));
-    expect(defaultMateBin({ PATH: `${relative}${path.delimiter}${bin}` })).toBe(
-      path.join(bin, "mate"),
-    );
+    const mate = writeExecutable(bin, "mate", "");
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      expect(defaultMateBin({ PATH: "bin" })).not.toBe(path.join("bin", path.basename(mate)));
+      expect(defaultMateBin({ PATH: `bin${path.delimiter}${bin}` })).toBe(mate);
+    } finally {
+      process.chdir(cwd);
+    }
   });
 
   test("hooks.json carries the turn hook on its three events", () => {

@@ -18,6 +18,7 @@ import { MATE_ENV } from "../../runtime/env-names";
 import { readProjectionFile, writeProjectionPair } from "../../runtime/projection";
 import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import {
+  claudeProjectKeys,
   CLAUDE_SETTINGS_DOCUMENT,
   documentRegions,
   readManifest,
@@ -25,7 +26,9 @@ import {
   withDocument,
 } from "../../runtime/runtime-document-manifest";
 import { cleanupWorkingRepository } from "./working-repo-cleanup";
+import { claudeRulePath } from "./providers/claude";
 import type { ClaudeHookGroup, ClaudeSettings } from "./providers/claude-format";
+import { removeTree } from "../../../../../test/remove-tree";
 
 const tempRoots: string[] = [];
 let fixtureHome: string;
@@ -44,9 +47,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  await Promise.all(
-    tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
+  for (const root of tempRoots.splice(0)) removeTree(root);
 });
 
 interface Fixture {
@@ -217,7 +218,8 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     ) as {
       projects: Record<string, { mcpServers?: Record<string, { args?: string[] }> }>;
     };
-    const servers = config.projects[path.resolve(repoPath)]?.mcpServers ?? {};
+    const servers =
+      config.projects[claudeProjectKeys(path.resolve(repoPath))[0]!]?.mcpServers ?? {};
     expect(Object.keys(servers)).toEqual(["acme-mcp"]);
     expect(servers["acme-mcp"]?.args).toEqual(["serve"]);
 
@@ -257,9 +259,9 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
       theirs: { command: "theirs" },
     });
     expect(after.projects[path.resolve(repoPath)]?.hasTrustDialogAccepted).toBe(true);
-    expect(Object.keys(after.projects[path.resolve(repoPath)]?.mcpServers ?? {})).toEqual([
-      "acme-mcp",
-    ]);
+    expect(
+      Object.keys(after.projects[claudeProjectKeys(path.resolve(repoPath))[0]!]?.mcpServers ?? {}),
+    ).toEqual(["acme-mcp"]);
 
     await cleanupWorkingRepository(repoPath);
     expect(JSON.parse(await fs.readFile(configPath, "utf8"))).toEqual(before);
@@ -271,7 +273,7 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
 
     const settings = await readSettings(repoPath);
     expect(settings?.permissions?.additionalDirectories).toContain(companionPath);
-    expect(settings?.permissions?.allow).toContain(`Read(${companionPath}/**)`);
+    expect(settings?.permissions?.allow).toContain(`Read(/${claudeRulePath(companionPath)}/**)`);
   }, 20000);
 
   test("heals a legacy env block an older Mate left behind", async () => {

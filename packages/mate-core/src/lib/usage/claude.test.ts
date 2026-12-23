@@ -11,7 +11,7 @@ import type { UsageScope } from "./scope";
 import { usageWindow } from "./window";
 
 const scope: UsageScope = {
-  companionPath: "/acme/companion",
+  companionPath: path.resolve("/acme/companion"),
   companionId: "companion",
   fingerprint: "acme",
   capabilities: [],
@@ -20,8 +20,8 @@ const scope: UsageScope = {
       id: "web",
       kind: "working",
       label: "acme/web",
-      path: "/acme/web",
-      aliases: ["/acme/web"],
+      path: path.resolve("/acme/web"),
+      aliases: [path.resolve("/acme/web")],
       available: true,
     },
   ],
@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 const entry = (id: string) => ({
   type: "assistant",
-  cwd: "/acme/web",
+  cwd: path.resolve("/acme/web"),
   timestamp: "2026-11-07T01:00:00Z",
   sessionId: "acme-session",
   requestId: "acme-request",
@@ -58,7 +58,7 @@ test("reads attributed main/subagent metadata and omits raw content", async () =
     path.join(root, "project", "session.jsonl"),
     [
       JSON.stringify({ ...entry("acme-main"), costUSD: 0.1 }),
-      JSON.stringify({ ...entry("unrelated"), cwd: "/other/web" }),
+      JSON.stringify({ ...entry("unrelated"), cwd: path.resolve("/other/web") }),
       "malformed",
     ].join("\n"),
   );
@@ -97,7 +97,7 @@ test("missing local logs are unavailable; readable empty logs are empty", async 
 test("progress records preserve usage metadata and require event/path evidence", () => {
   const progress = claudeObservation({
     type: "progress",
-    cwd: "/acme/web",
+    cwd: path.resolve("/acme/web"),
     data: { type: "agent_progress", message: entry("acme-progress") },
   });
   expect(progress?.tokens?.input).toBe(10);
@@ -187,8 +187,8 @@ test("pricing notes follow actual deduplicated repository costs, not missing sto
         ...scope.repositories[0]!,
         id: "api",
         label: "acme/api",
-        path: "/acme/api",
-        aliases: ["/acme/api"],
+        path: path.resolve("/acme/api"),
+        aliases: [path.resolve("/acme/api")],
       },
     ],
   };
@@ -203,8 +203,8 @@ test("pricing notes follow actual deduplicated repository costs, not missing sto
         ...entry("acme-estimated"),
         message: { ...entry("acme-estimated").message, model: "claude-sonnet-4-6" },
       },
-      { ...entry("acme-api"), cwd: "/acme/api" },
-      { ...entry("acme-unrelated"), cwd: "/acme/other" },
+      { ...entry("acme-api"), cwd: path.resolve("/acme/api") },
+      { ...entry("acme-unrelated"), cwd: path.resolve("/acme/other") },
     ]
       .map((row) => JSON.stringify(row))
       .join("\n"),
@@ -241,20 +241,23 @@ test("uses record timestamps even when restored transcript modification times pr
   expect(result.sources[0]!.partial).toBeUndefined();
 });
 
-test("an unreadable project folder marks Claude partial without discarding other records", async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "acme-usage-"));
-  const locked = path.join(root, "locked");
-  await mkdir(locked);
-  await writeFile(path.join(root, "acme.jsonl"), JSON.stringify(entry("acme-kept")));
-  await chmod(locked, 0o000);
-  try {
-    const result = await collectClaudeUsage(scope, window, new AbortController().signal, root);
-    expect(result.observations).toHaveLength(1);
-    expect(result.sources[0]).toMatchObject({ status: "ok", partial: true });
-  } finally {
-    await chmod(locked, 0o700);
-  }
-});
+test.skipIf(process.platform === "win32")(
+  "an unreadable project folder marks Claude partial without discarding other records",
+  async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "acme-usage-"));
+    const locked = path.join(root, "locked");
+    await mkdir(locked);
+    await writeFile(path.join(root, "acme.jsonl"), JSON.stringify(entry("acme-kept")));
+    await chmod(locked, 0o000);
+    try {
+      const result = await collectClaudeUsage(scope, window, new AbortController().signal, root);
+      expect(result.observations).toHaveLength(1);
+      expect(result.sources[0]).toMatchObject({ status: "ok", partial: true });
+    } finally {
+      await chmod(locked, 0o700);
+    }
+  },
+);
 
 test("a timed-out scan reports timeout instead of throwing", async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "acme-usage-"));

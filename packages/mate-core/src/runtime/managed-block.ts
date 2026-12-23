@@ -29,7 +29,7 @@ export function managedBlockPluginId(blockKey: string): string {
   return separator === -1 ? blockKey : blockKey.slice(0, separator);
 }
 
-function escapeRegExp(value: string): string {
+export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

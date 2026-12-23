@@ -95,7 +95,7 @@ describe("ensureOpenCodeServer", () => {
     expect(JSON.stringify(record)).not.toContain(server.password);
     const key = path.join(dir, "acme_app.key");
     expect(fs.readFileSync(key, "utf8").trim()).toBe(server.password);
-    expect(fs.statSync(key).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(key).mode & 0o777).toBe(0o600);
   });
 
   test("reuses a running server with the same stamp", async () => {

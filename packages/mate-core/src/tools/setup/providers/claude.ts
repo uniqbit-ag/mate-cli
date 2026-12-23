@@ -12,6 +12,7 @@ import { companionFrameworkConfigPath, resolveSecretPolicy } from "../../../runt
 import {
   CLAUDE_LOCAL_CONFIG_DOCUMENT,
   CLAUDE_SETTINGS_DOCUMENT,
+  claudeProjectKeys,
   renderedDocument,
   type ManagedRegion,
   type RenderedRuntimeDocuments,
@@ -122,16 +123,37 @@ async function removeLegacyMateHookFiles(companionPath: string): Promise<void> {
 }
 
 function getBaseManagedPermissionEntries(companionPath: string): string[] {
-  return [`Bash(${FRAMEWORK_NAME}:*)`, `Read(${companionPath}/**)`, `Edit(${companionPath}/**)`];
+  return [
+    `Bash(${FRAMEWORK_NAME}:*)`,
+    claudeAbsolutePathRule("Read", companionPath, "/**"),
+    claudeAbsolutePathRule("Edit", companionPath, "/**"),
+  ];
 }
 
-/**
- * `//` is Claude's absolute-path form; ask is checked before the companion
- * `Edit` allow, so an agent edit of the secret policy or the MCP servers prompts.
- */
+/** Claude Code matches a Windows path in its POSIX form: `C:\acme` as `/c/acme`. */
+export function claudeRulePath(file: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "win32") return file;
+  return file
+    .replaceAll("\\", "/")
+    .replace(/^([A-Za-z]):/, (_match, drive: string) => `/${drive.toLowerCase()}`);
+}
+
+/** A `Read`/`Edit` rule for an absolute path: Claude reads a single leading `/` as relative to the project root. */
+export function claudeAbsolutePathRule(
+  tool: "Read" | "Edit",
+  file: string,
+  suffix = "",
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return `${tool}(/${claudeRulePath(file, platform)}${suffix})`;
+}
+
+/** Ask is checked before the companion `Edit` allow, so an agent edit of the secret policy or the MCP servers prompts. */
 function getManagedAskEntries(companionPath: string): string[] {
   const frameworkPath = companionFrameworkConfigPath(companionPath);
-  return [`Edit(/${frameworkPath})`, `Edit(/${mcpConfigPathFor(frameworkPath)})`];
+  return [frameworkPath, mcpConfigPathFor(frameworkPath)].map((file) =>
+    claudeAbsolutePathRule("Edit", file),
+  );
 }
 
 const LEGACY_MANAGED_PERMISSION_ENTRIES = [
@@ -143,15 +165,15 @@ const LEGACY_MANAGED_PERMISSION_ENTRIES = [
   ...LEGACY_RETIRED_CLAUDE_PERMISSION_ENTRIES,
 ];
 
-function getLegacyGlobPermissionEntries(companionPath: string): string[] {
-  return [`Glob(${companionPath}/**)`];
+function getLegacyCompanionPermissionEntries(companionPath: string): string[] {
+  return [`Read(${companionPath}/**)`, `Edit(${companionPath}/**)`, `Glob(${companionPath}/**)`];
 }
 
 function getAllManagedPermissionEntries(companionPath: string): Set<string> {
   return new Set([
     ...getBaseManagedPermissionEntries(companionPath),
     ...LEGACY_MANAGED_PERMISSION_ENTRIES,
-    ...getLegacyGlobPermissionEntries(companionPath),
+    ...getLegacyCompanionPermissionEntries(companionPath),
   ]);
 }
 
@@ -497,7 +519,7 @@ export async function renderClaudeWorkingDocuments(
        */
       ...renderedDocument(CLAUDE_LOCAL_CONFIG_DOCUMENT, [
         {
-          at: ["projects", repoRoot, "mcpServers"],
+          at: ["projects", claudeProjectKeys(repoRoot)[0]!, "mcpServers"],
           kind: "map",
           entries: { ...companionMcpServers, ...renderManagedClaudeMcpServers(inputs) },
         },

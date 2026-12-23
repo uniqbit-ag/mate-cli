@@ -1,10 +1,9 @@
-import fs from "node:fs";
-
 import { MATE_ENV } from "./env-names";
 import { FRAMEWORK_NAME } from "./framework";
 import { checkoutRootOf, isLinkedWorktreeOf } from "./git-layout";
 import { isCapabilityEnabled, policyDocument, readCompanionPolicy } from "./policy";
 import { projectionCheckout, resolveProjection, type ResolvedProjection } from "./projection";
+import { realpathSync } from "./real-path";
 
 export { MATE_ENV, type MateEnvVariable } from "./env-names";
 
@@ -95,7 +94,7 @@ export function resolveCompanionRuntime(
 
 function linkedWorktreePath(context: CompanionRuntimeContext, cwd: string): string | null {
   if (!context.repositoryPath || !context.companionPath) return null;
-  const realPath = fs.realpathSync;
+  const realPath = realpathSync;
   try {
     const repository = realPath(context.repositoryPath);
     const checkout = checkoutRootOf(cwd);

@@ -28,7 +28,9 @@ import {
 import { project } from "../../lib/orchestrator/working-repo-projection";
 import type { FrameworkConfig } from "../../lib/orchestrator/types";
 import { executeSetup, renderWorkingRuntimeDocuments, syncCompanionFiles } from "../setup";
+import { executablePath, writeExecutable } from "../../../../../test/executable";
 import { openSpecCliDeps } from "../../lib/openspec-cli";
+import { claudeRulePath } from "./providers/claude";
 
 process.env.MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH = "1";
 
@@ -45,21 +47,14 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-async function writeStub(binDir: string, name: string, source: string): Promise<void> {
-  const stubPath = path.join(binDir, name);
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-}
-
 async function installStubs(root: string): Promise<string> {
   const binDir = path.join(root, "bin");
   await fs.mkdir(binDir, { recursive: true });
 
-  await writeStub(
+  writeExecutable(
     binDir,
     "openspec",
     [
-      "#!/usr/bin/env bun",
       'import fs from "node:fs";',
       'import path from "node:path";',
       "const args = process.argv.slice(2);",
@@ -92,13 +87,12 @@ async function installStubs(root: string): Promise<string> {
 
   // The rtk capability is disabled in every matrix cell, so no cell should run
   // `rtk`. Stub it so a regression cannot touch the developer's real global setup.
-  await writeStub(binDir, "rtk", ["#!/bin/sh", "exit 0", ""].join("\n"));
+  writeExecutable(binDir, "rtk", "");
 
-  await writeStub(
+  writeExecutable(
     binDir,
     "npm",
     [
-      "#!/usr/bin/env bun",
       'import fs from "node:fs";',
       'import path from "node:path";',
       "const args = process.argv.slice(2);",
@@ -137,7 +131,7 @@ async function makeFixture(prefix: string): Promise<Fixture> {
   tempRoots.push(root);
   const binDir = await installStubs(root);
   process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
-  openSpecCliDeps.locate = () => ({ bin: path.join(binDir, "openspec") });
+  openSpecCliDeps.locate = () => ({ bin: executablePath(binDir, "openspec") });
   const companionPath = path.join(root, "companion");
   await fs.mkdir(companionPath, { recursive: true });
   const globalConfigStore = new GlobalConfigStore(path.join(root, "home", ".mate", "config.yaml"));
@@ -146,7 +140,15 @@ async function makeFixture(prefix: string): Promise<Fixture> {
 
 function normalize(value: unknown, replacements: Array<[string, string]>): unknown {
   if (typeof value === "string") {
-    return replacements.reduce((acc, [needle, token]) => acc.split(needle).join(token), value);
+    const replaced = replacements.reduce(
+      (acc, [needle, token]) => acc.split(needle).join(token),
+      value,
+    );
+    return path.sep === "/"
+      ? replaced
+      : replaced.replace(/(?:<[\w-]+>|\$\w+|\.mate|\.claude)\\[^\s"'`:*)<]*/g, (file) =>
+          file.replaceAll("\\", "/"),
+        );
   }
   if (Array.isArray(value)) {
     return value.map((entry) => normalize(entry, replacements));
@@ -205,7 +207,8 @@ async function collectTree(dir: string): Promise<Record<string, string>> {
 function sortPermissionAllow(settings: unknown): unknown {
   const permissions = (settings as { permissions?: { allow?: unknown } } | null)?.permissions;
   if (permissions && Array.isArray(permissions.allow)) {
-    permissions.allow = permissions.allow.toSorted();
+    const slashed = (rule: unknown) => String(rule).replaceAll("\\", "/");
+    permissions.allow = permissions.allow.toSorted((a, b) => (slashed(a) < slashed(b) ? -1 : 1));
   }
   return settings;
 }
@@ -232,7 +235,9 @@ async function collectEffectiveState(fixture: Fixture): Promise<unknown> {
   return normalize(state, [
     [await fs.realpath(root), "<root>"],
     [root, "<root>"],
+    [claudeRulePath(root), "<root>"],
     [getWrapperBinPath(), "<wrapper-bin>"],
+    [getWrapperBinPath().replaceAll(path.sep, "/"), "<wrapper-bin>"],
     [getReactDoctorBinPath(), "<react-doctor-bin>"],
     [getOpenCodePluginRoot(), "<opencode-plugin>"],
     [runtimeOpenCodePluginRoot(), "<runtime-opencode-plugin>"],
@@ -289,8 +294,10 @@ async function collectLaunchSurface(
   return normalize(surface, [
     [await fs.realpath(fixture.root), "<root>"],
     [fixture.root, "<root>"],
+    [claudeRulePath(fixture.root), "<root>"],
     [getClaudePluginRoot(), "<claude-plugin>"],
     [getWrapperBinPath(), "<wrapper-bin>"],
+    [getWrapperBinPath().replaceAll(path.sep, "/"), "<wrapper-bin>"],
     [getReactDoctorBinPath(), "<react-doctor-bin>"],
     [getOpenCodePluginRoot(), "<opencode-plugin>"],
     [runtimeOpenCodePluginRoot(), "<runtime-opencode-plugin>"],
@@ -310,8 +317,10 @@ async function collectWorkingTargetDocuments(
   return normalize(documents, [
     [await fs.realpath(fixture.root), "<root>"],
     [fixture.root, "<root>"],
+    [claudeRulePath(fixture.root), "<root>"],
     [getClaudePluginRoot(), "<claude-plugin>"],
     [getWrapperBinPath(), "<wrapper-bin>"],
+    [getWrapperBinPath().replaceAll(path.sep, "/"), "<wrapper-bin>"],
     [getReactDoctorBinPath(), "<react-doctor-bin>"],
     [getOpenCodePluginRoot(), "<opencode-plugin>"],
     [runtimeOpenCodePluginRoot(), "<runtime-opencode-plugin>"],
@@ -453,6 +462,7 @@ describe("working repo golden fixtures", () => {
     return normalize(state, [
       [await fs.realpath(fixture.root), "<root>"],
       [fixture.root, "<root>"],
+      [claudeRulePath(fixture.root), "<root>"],
     ]);
   }
 

@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { resetActiveDistribution, setActiveDistribution } from "../distribution";
@@ -1128,7 +1130,8 @@ describe("command gating", () => {
     );
     await main(["node", "mate", "studio", "serve", "--port", "4180"], deps);
 
-    expect(companions).toEqual(["/work/acme-companion", "/work/acme-companion", undefined]);
+    const companion = path.resolve("/work/acme-companion");
+    expect(companions).toEqual([companion, companion, undefined]);
   });
 
   test("--help on every built-in command prints usage, except for the agents", async () => {

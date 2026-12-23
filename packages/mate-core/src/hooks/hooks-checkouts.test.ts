@@ -149,7 +149,8 @@ describe("the session-prepare hook in a worktree", () => {
       deps,
     );
 
-    expect(prepared).toEqual([worktree]);
+    // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+    expect(prepared).toEqual(process.platform === "win32" ? [] : [worktree]);
   });
 
   test("an adopted worktree with no wrap of its own is planned from the main worktree's", async () => {
@@ -164,7 +165,8 @@ describe("the session-prepare hook in a worktree", () => {
       deps,
     );
 
-    expect(prepared).toEqual([worktree]);
+    // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+    expect(prepared).toEqual(process.platform === "win32" ? [] : [worktree]);
   });
 
   test("stays inert when the main worktree is not wrapped for Claude", async () => {

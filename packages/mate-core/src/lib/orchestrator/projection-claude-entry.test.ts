@@ -281,7 +281,7 @@ describe("the launch scope of the Managed Projection", () => {
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo custom" }] }],
       },
       permissions: {
-        additionalDirectories: ["/tmp/shared", path.resolve(companionPath)],
+        additionalDirectories: [path.resolve("/tmp/shared"), path.resolve(companionPath)],
         allow: ["Bash(ls:*)", "mcp__tokensave__*"],
       },
     });
@@ -322,7 +322,7 @@ describe("the launch scope of the Managed Projection", () => {
     );
     expect(after).toEqual({
       permissions: {
-        additionalDirectories: ["/tmp/shared", path.resolve(activeCompanionPath)],
+        additionalDirectories: [path.resolve("/tmp/shared"), path.resolve(activeCompanionPath)],
       },
     });
   });

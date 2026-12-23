@@ -77,6 +77,10 @@ async function holdLock(target: string): Promise<() => Promise<void>> {
   };
 }
 
+/** What a failed sync reports, so a failure names its cause; null for a served clone. */
+const failureOf = (result: Awaited<ReturnType<typeof syncForgeClone>>) =>
+  result.ok ? null : result;
+
 function sync(
   overrides: Partial<ForgeCloneSource> = {},
   env: Record<string, string | undefined> = {},
@@ -105,6 +109,7 @@ test("two starts syncing the same clone at once both serve it", async () => {
 
   const results = await Promise.all([sync(), sync()]);
 
+  expect(results.map(failureOf)).toEqual([null, null]);
   const commit = git(target, "rev-parse", "HEAD").trim();
   expect(results).toEqual([
     { ok: true, root: snapshotOf(target, commit), commit },
@@ -130,7 +135,7 @@ test("two starts naming the cache through a symlink and directly share one lock"
     syncForgeClone(source(), options(linked)),
   ]);
 
-  expect(results.map((result) => result.ok)).toEqual([true, true]);
+  expect(results.map(failureOf)).toEqual([null, null]);
   const served = results[0]!.ok ? results[0]!.root : "";
   expect(await fs.readFile(path.join(served, "README.md"), "utf8")).toBe("# Acme App\n");
 });
@@ -186,7 +191,7 @@ test("the clone url keeps the forge's sub-path", () => {
   };
   expect(cloneUrl(gitlab, "acme/app")).toBe("https://acme.example/gitlab/acme/app.git");
   expect(forgeCachePath("/acme/cache", gitlab, "acme/platform/api")).toBe(
-    "/acme/cache/acme-gitlab/acme.example/gitlab/acme/platform/api",
+    path.join("/acme/cache", "acme-gitlab", "acme.example", "gitlab", "acme", "platform", "api"),
   );
 });
 
@@ -207,7 +212,8 @@ test("a companion is cloned bare and its default branch served from a snapshot, 
   expect(await fs.exists(path.join(snapshotOf(target, commit), ".git"))).toBe(false);
   expect(forge.headers.length).toBeGreaterThan(0);
   expect(forge.headers.every((header) => header === AUTHORIZATION)).toBe(true);
-  expect((await fs.stat(cacheRoot)).mode & 0o777).toBe(0o700);
+  // Windows keeps no POSIX mode bits.
+  if (process.platform !== "win32") expect((await fs.stat(cacheRoot)).mode & 0o777).toBe(0o700);
 });
 
 test("the clone's .git/config and the whole cache hold no token", async () => {
@@ -569,10 +575,17 @@ test("a clone that appears while its lock is held is still locked", async () => 
   expect(second.acquired).toBe(false);
 });
 
+test("a colon in a forge's sub-path becomes a dash", () => {
+  const forge: McpForgeConfig = { ...acmeGitlab(), url: "https://git.example.invalid/acme:sub" };
+  expect(forgeCachePath("/acme/cache", forge, "acme/app")).toBe(
+    path.join("/acme/cache", "acme-gitlab", "git.example.invalid", "acme-sub", "acme", "app"),
+  );
+});
+
 test("an IPv6 forge's host folder holds no colon or bracket", () => {
   const forge: McpForgeConfig = { ...acmeGitlab(), url: "https://[fd00::1]:8443" };
   expect(forgeCachePath("/acme/cache", forge, "acme/app")).toBe(
-    "/acme/cache/acme-gitlab/fd00--1_8443/acme/app",
+    path.join("/acme/cache", "acme-gitlab", "fd00--1_8443", "acme", "app"),
   );
 });
 

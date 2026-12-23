@@ -63,14 +63,23 @@ export async function privateTurnDir(dir) {
   return dir;
 }
 
+/** Opens `file`, never through a link. Windows has no O_NOFOLLOW, so there the link is looked for first. */
+async function openUnlinked(file, flags, mode) {
+  const { O_NOFOLLOW } = fsConstants;
+  if (!O_NOFOLLOW && (await fs.lstat(file).catch(() => null))?.isSymbolicLink()) {
+    throw new Error(`${file} is a symbolic link`);
+  }
+  return fs.open(file, flags | (O_NOFOLLOW ?? 0), mode);
+}
+
 /**
  * Appends `note` to the state file `file` as one JSON line in a single write, so parallel tool
  * calls each keep theirs; only in a private folder, never through a planted link.
  */
 export async function appendTurnNote(file, note) {
   await privateTurnDir(path.dirname(file));
-  const { O_APPEND, O_CREAT, O_NOFOLLOW, O_WRONLY } = fsConstants;
-  const handle = await fs.open(file, O_WRONLY | O_APPEND | O_CREAT | (O_NOFOLLOW ?? 0), 0o600);
+  const { O_APPEND, O_CREAT, O_WRONLY } = fsConstants;
+  const handle = await openUnlinked(file, O_WRONLY | O_APPEND | O_CREAT, 0o600);
   try {
     await handle.write(`${JSON.stringify(note)}\n`);
   } finally {
@@ -86,8 +95,7 @@ export async function readTurnNotes(file) {
   let content = "";
   try {
     if (!isPrivateDir(await fs.lstat(path.dirname(file)), process.getuid?.())) return [];
-    const { O_NOFOLLOW, O_RDONLY } = fsConstants;
-    const handle = await fs.open(file, O_RDONLY | (O_NOFOLLOW ?? 0));
+    const handle = await openUnlinked(file, fsConstants.O_RDONLY);
     try {
       content = await handle.readFile("utf8");
     } finally {

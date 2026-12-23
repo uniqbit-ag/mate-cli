@@ -8,10 +8,14 @@ import {
   companionReadGuard,
   createHostSandbox,
   bunCommand,
+  folderLinkType,
+  inheritedEnv,
   loopbackBridge,
+  nativeBridgeCommand,
   openCodeToolsOff,
   systemClaude,
   userSettingsOnly,
+  nativePermissionPaths,
   type HostSandbox,
 } from "./host-sandbox";
 
@@ -54,6 +58,9 @@ async function open(env: NodeJS.ProcessEnv = { PATH: process.env.PATH }): Promis
   return sandbox;
 }
 
+/** Git Bash numbers its processes itself; Windows knows them by `winpid`, new once the program replaced the fork. */
+const CHILD_PID = process.platform === "win32" ? "sleep 1; cat /proc/$!/winpid" : "echo $!";
+
 describe("bunCommand", () => {
   test("runs the bootstrap's package installs and Node scripts with Bun", () => {
     expect(bunCommand("pnpm install --frozen-lockfile --store-dir .pnpm-store")).toBe(
@@ -89,6 +96,58 @@ describe("bunCommand", () => {
       expect(bunCommand(command)).toBe(command);
     }
   });
+});
+
+describe("nativeBridgeCommand", () => {
+  test("on Windows spells each quoted Git Bash drive path as Windows does", () => {
+    const command =
+      "node '/c/Users/acme/.ai-sdk-harness/.harness-bootstrap/claude-code/bridge.mjs' --workdir 'C:\\acme\\companion' --bridge-state-dir '/d/acme'\\''s/bridge' --skills-dir '/c'";
+    expect(nativeBridgeCommand(command, "win32")).toBe(
+      "node 'C:\\Users\\acme\\.ai-sdk-harness\\.harness-bootstrap\\claude-code\\bridge.mjs' --workdir 'C:\\acme\\companion' --bridge-state-dir 'D:\\acme'\\''s\\bridge' --skills-dir 'C:\\'",
+    );
+  });
+
+  test("leaves other paths, and every path elsewhere, as written", () => {
+    const command = "node '/tmp/acme/bridge.mjs' --workdir '/c/acme' --bridge-state-dir '/cc/acme'";
+    expect(nativeBridgeCommand(command, "darwin")).toBe(command);
+    expect(nativeBridgeCommand(command, "linux")).toBe(command);
+    expect(nativeBridgeCommand(command, "win32")).toBe(
+      "node '/tmp/acme/bridge.mjs' --workdir 'C:\\acme' --bridge-state-dir '/cc/acme'",
+    );
+  });
+});
+
+describe("inheritedEnv", () => {
+  test("on Windows gives the chat's home as USERPROFILE too and drops names in any case", () => {
+    const env = {
+      Path: "C:\\acme\\bin",
+      UserProfile: "C:\\Users\\acme",
+      Home: "C:\\Users\\acme",
+      anthropic_api_key: "sk-acme",
+      Claude_Config_Dir: "C:\\Users\\acme\\.claude",
+      opencode_config: "C:\\acme.json",
+    };
+    expect(inheritedEnv(env, "C:\\Temp\\chat", "win32")).toEqual({
+      Path: "C:\\acme\\bin",
+      HOME: "C:\\Temp\\chat",
+      USERPROFILE: "C:\\Temp\\chat",
+    });
+  });
+
+  test("elsewhere names are exact and HOME alone is the chat's", () => {
+    const env = { PATH: "/usr/bin", USERPROFILE: "/acme", anthropic_api_key: "acme" };
+    expect(inheritedEnv(env, "/tmp/chat", "linux")).toEqual({
+      PATH: "/usr/bin",
+      anthropic_api_key: "acme",
+      HOME: "/tmp/chat",
+    });
+  });
+});
+
+test("folderLinkType links a folder by a junction on Windows, which needs no administrator", () => {
+  expect(folderLinkType("win32")).toBe("junction");
+  expect(folderLinkType("darwin")).toBe("dir");
+  expect(folderLinkType("linux")).toBe("dir");
 });
 
 test("loopbackBridge binds the bridge to loopback", () => {
@@ -132,11 +191,13 @@ type ReadHook = (input: { tool_name: string; tool_input: Record<string, unknown>
   hookSpecificOutput?: { permissionDecision: string };
 }>;
 
-function readGuard(workdir: string): ReadHook {
+type BridgeProcess = { platform: NodeJS.Platform; env: NodeJS.ProcessEnv };
+
+function readGuard(workdir: string, bridge: BridgeProcess = process): ReadHook {
   const source = companionReadGuard(
     'const hooks = { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [] }] };',
   );
-  const hooks = new Function("workdir", `${source}\nreturn hooks;`)(workdir) as {
+  const hooks = new Function("workdir", "process", `${source}\nreturn hooks;`)(workdir, bridge) as {
     PreToolUse: { matcher: string; hooks: ReadHook[] }[];
   };
   expect(hooks.PreToolUse.map((entry) => entry.matcher)).toEqual([
@@ -189,33 +250,70 @@ describe("companionReadGuard", () => {
     const skill = path.join(home, ".claude", "skills", "acme-skill");
     await fs.mkdir(path.join(skill, "references"), { recursive: true });
     await fs.writeFile(path.join(skill, "references", "format.md"), "# Format\n");
-    const saved = process.env.HOME;
-    process.env.HOME = home;
-    try {
-      const hook = readGuard(companion);
-      const denied = async (tool_name: string, tool_input: Record<string, unknown>) =>
-        (await hook({ tool_name, tool_input })).hookSpecificOutput?.permissionDecision === "deny";
-      expect(await denied("Read", { file_path: path.join(skill, "references", "format.md") })).toBe(
-        false,
-      );
-      expect(await denied("Glob", { pattern: "**/*.md", path: skill })).toBe(false);
-      expect(await denied("Read", { file_path: path.join(home, ".claude", "settings.json") })).toBe(
-        true,
-      );
-      expect(await denied("Glob", { pattern: path.join(companion, "**", "*.md") })).toBe(false);
-      expect(await denied("Glob", { pattern: path.join(companion, "{a,b}", "*.md") })).toBe(false);
-      expect(await denied("Glob", { pattern: path.join(root, "**", "*.md") })).toBe(true);
-      expect(await denied("Glob", { pattern: path.join(companion, "..", "*.md") })).toBe(true);
-      await fs.mkdir(path.join(companion, "docs"));
-      await fs.mkdir(path.join(companion, "other"));
-      await fs.symlink(root, path.join(companion, "docs", "out"));
-      const fresh = readGuard(companion);
-      const pattern = path.join(companion, "docs", "**", "*.md");
-      const answer = await fresh({ tool_name: "Glob", tool_input: { pattern, path: "other" } });
-      expect(answer.hookSpecificOutput?.permissionDecision).toBe("deny");
-    } finally {
-      process.env.HOME = saved;
+    const hook = readGuard(companion, {
+      platform: process.platform,
+      env: { HOME: home, USERPROFILE: home },
+    });
+    const denied = async (tool_name: string, tool_input: Record<string, unknown>) =>
+      (await hook({ tool_name, tool_input })).hookSpecificOutput?.permissionDecision === "deny";
+    expect(await denied("Read", { file_path: path.join(skill, "references", "format.md") })).toBe(
+      false,
+    );
+    expect(await denied("Glob", { pattern: "**/*.md", path: skill })).toBe(false);
+    expect(await denied("Read", { file_path: path.join(home, ".claude", "settings.json") })).toBe(
+      true,
+    );
+    expect(await denied("Glob", { pattern: path.join(companion, "**", "*.md") })).toBe(false);
+    expect(await denied("Glob", { pattern: path.join(companion, "{a,b}", "*.md") })).toBe(false);
+    expect(await denied("Glob", { pattern: path.join(root, "**", "*.md") })).toBe(true);
+    expect(await denied("Glob", { pattern: path.join(companion, "..", "*.md") })).toBe(true);
+    await fs.mkdir(path.join(companion, "docs"));
+    await fs.mkdir(path.join(companion, "other"));
+    await fs.symlink(root, path.join(companion, "docs", "out"));
+    const fresh = readGuard(companion);
+    const pattern = path.join(companion, "docs", "**", "*.md");
+    const answer = await fresh({ tool_name: "Glob", tool_input: { pattern, path: "other" } });
+    expect(answer.hookSpecificOutput?.permissionDecision).toBe("deny");
+  });
+
+  test("on Windows finds the turn's skills under USERPROFILE, where Claude Code looks", async () => {
+    const [profile, home] = [path.join(root, "profile"), path.join(root, "home")];
+    for (const dir of [profile, home]) {
+      await fs.mkdir(path.join(dir, ".claude", "skills", "acme-skill"), { recursive: true });
     }
+    const skillFile = (dir: string) =>
+      path.join(dir, ".claude", "skills", "acme-skill", "SKILL.md");
+    const deniedOn = async (platform: NodeJS.Platform, file: string) =>
+      (
+        await readGuard(companion, { platform, env: { HOME: home, USERPROFILE: profile } })({
+          tool_name: "Read",
+          tool_input: { file_path: file },
+        })
+      ).hookSpecificOutput?.permissionDecision === "deny";
+    expect(await deniedOn("win32", skillFile(profile))).toBe(false);
+    expect(await deniedOn("win32", skillFile(home))).toBe(true);
+    expect(await deniedOn("linux", skillFile(home))).toBe(false);
+    expect(await deniedOn("linux", skillFile(profile))).toBe(true);
+  });
+
+  test("on Windows compares paths without letter case, as Windows does", async () => {
+    const workdir = path.join(companion, "Docs");
+    const target = path.join(companion, "DOCS", "Guide.md");
+    const deniedOn = async (platform: NodeJS.Platform) =>
+      (
+        await readGuard(workdir, { platform, env: {} })({
+          tool_name: "Read",
+          tool_input: { file_path: target },
+        })
+      ).hookSpecificOutput?.permissionDecision === "deny";
+    expect(await deniedOn("win32")).toBe(false);
+    expect(await deniedOn("linux")).toBe(true);
+    const outside = readGuard(workdir, { platform: "win32", env: {} });
+    const answer = await outside({
+      tool_name: "Read",
+      tool_input: { file_path: path.join(companion, "DOCS-other", "x.md") },
+    });
+    expect(answer.hookSpecificOutput?.permissionDecision).toBe("deny");
   });
 
   test("denies globs whose braces or wildcards reach above the companion", async () => {
@@ -253,11 +351,14 @@ describe("companionReadGuard", () => {
     expect(guarded.match(/matcher: "Read\|Grep/g)).toHaveLength(1);
     expect(guarded).toContain('{ matcher: "AskUserQuestion", hooks: [] }] };');
     expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(guarded)).not.toThrow();
-    const v2 = companionReadGuard(guarded).replace(", v3 */", ", v2 */");
-    const again = companionReadGuard(v2);
-    expect(again).not.toContain(", v2 */");
-    expect(again.match(/matcher: "Read\|Grep/g)).toHaveLength(1);
-    expect(again).toContain('{ matcher: "AskUserQuestion", hooks: [] }] };');
+    for (const older of [", v2 */", ", v3 */"]) {
+      const legacyGuarded = companionReadGuard(guarded).replace(", v4 */", older);
+      const again = companionReadGuard(legacyGuarded);
+      expect(again).not.toContain(older);
+      expect(again).toContain(", v4 */");
+      expect(again.match(/matcher: "Read\|Grep/g)).toHaveLength(1);
+      expect(again).toContain('{ matcher: "AskUserQuestion", hooks: [] }] };');
+    }
   });
 
   test("fits the pinned harness bridge, which still parses", async () => {
@@ -268,10 +369,66 @@ describe("companionReadGuard", () => {
     expect(guarded).toContain('settingSources: ["user"]');
     expect(guarded.match(/PreToolUse:\s*\[/g)).toHaveLength(1);
     expect(guarded).toContain(
-      "PreToolUse: [/* mate-studio-chat: reads stay in the companion, v3 */",
+      "PreToolUse: [/* mate-studio-chat: reads stay in the companion, v4 */",
     );
     expect(companionReadGuard(userSettingsOnly(guarded))).toBe(guarded);
     expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(guarded)).not.toThrow();
+  });
+});
+
+describe("nativePermissionPaths", () => {
+  async function trustCheck(patch: (source: string) => string) {
+    const entry = Bun.resolveSync("@ai-sdk/harness-claude-code", import.meta.dir);
+    const bridge = await fs.readFile(path.join(path.dirname(entry), "bridge", "index.mjs"), "utf8");
+    const region = /\/\/#region src\/bridge\/permission-paths\.ts\n[\s\S]*?\/\/#endregion/.exec(
+      patch(bridge),
+    )?.[0];
+    expect(region).toBeDefined();
+    const trusted = new Function(
+      "path",
+      "realpath",
+      "lstat",
+      `${region}\nreturn areFileToolPathsTrusted;`,
+    )(
+      path.win32,
+      async (file: string) => file,
+      async () => ({}),
+    ) as (options: object) => Promise<boolean>;
+    return (file: string) =>
+      trusted({
+        workDir: "C:\\acme\\companion",
+        cwd: "C:\\acme\\companion",
+        paths: [file],
+        access: "read",
+        readableSkillRoots: [],
+      });
+  }
+
+  test("trusts a Windows path inside the companion, and no other", async () => {
+    const trusted = await trustCheck(nativePermissionPaths);
+
+    expect(await trusted("C:\\acme\\companion\\AGENTS.md")).toBe(true);
+    expect(await trusted("AGENTS.md")).toBe(true);
+    expect(await trusted("C:\\acme\\other\\AGENTS.md")).toBe(false);
+    expect(await trusted("C:\\acme\\companion\\..\\other")).toBe(false);
+    expect(await trusted("D:\\acme\\companion\\AGENTS.md")).toBe(false);
+    expect(await trusted("~\\AGENTS.md")).toBe(false);
+  });
+
+  test("the pinned bridge alone trusts no Windows path", async () => {
+    const trusted = await trustCheck((source) => source);
+
+    expect(await trusted("C:\\acme\\companion\\AGENTS.md")).toBe(false);
+  });
+
+  test("patches the pinned bridge once, which still parses", async () => {
+    const entry = Bun.resolveSync("@ai-sdk/harness-claude-code", import.meta.dir);
+    const bridge = await fs.readFile(path.join(path.dirname(entry), "bridge", "index.mjs"), "utf8");
+    const patched = nativePermissionPaths(bridge);
+
+    expect(patched).toContain("/* mate-studio-chat: native permission paths */");
+    expect(nativePermissionPaths(patched)).toBe(patched);
+    expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(patched)).not.toThrow();
   });
 });
 
@@ -361,14 +518,14 @@ describe("createHostSandbox", () => {
     await sandbox.writeTextFile({
       path: bridge,
       content:
-        'const o = { host: "0.0.0.0", hooks: { PreToolUse: [] }, includePartialMessages: true, };\nprocess.stdout.write(o.pathToClaudeCodeExecutable);',
+        '/* mate-studio-chat: native permission paths */\nconst o = { host: "0.0.0.0", hooks: { PreToolUse: [] }, includePartialMessages: true, };\nprocess.stdout.write(o.pathToClaudeCodeExecutable);',
     });
     const proc = await sandbox.spawn({ command: `node '${bridge}'` });
     expect(await new Response(proc.stdout).text()).toBe(claude);
     await fs.writeFile(
       path.join(cache, "claude-code", "bridge.mjs"),
       companionReadGuard(
-        'x({ host: "127.0.0.1" }, { /* mate-studio-chat: no companion settings */ hooks: { PreToolUse: [] } })',
+        '/* mate-studio-chat: native permission paths */ x({ host: "127.0.0.1" }, { /* mate-studio-chat: no companion settings */ hooks: { PreToolUse: [] } })',
       ),
     );
     await expect(sandbox.spawn({ command: `node '${bridge}'` })).rejects.toThrow(/system claude/);
@@ -383,17 +540,63 @@ describe("createHostSandbox", () => {
     });
     const result = await box.run({
       command:
-        'printf "%s|%s|%s|%s|%s" "$PWD" "$HOME" "${ANTHROPIC_API_KEY:-none}" "${CLAUDE_CONFIG_DIR:-none}" "$ACME"',
+        'native() { cygpath -w "$1" 2>/dev/null || printf "%s" "$1"; }; printf "%s|%s|%s|%s|%s" "$(native "$PWD")" "$(native "$HOME")" "${ANTHROPIC_API_KEY:-none}" "${CLAUDE_CONFIG_DIR:-none}" "$ACME"',
     });
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe(`${companion}|${box.home}|none|none|1`);
     expect(
       JSON.parse(await fs.readFile(path.join(box.home, ".claude", "settings.json"), "utf8")),
     ).toEqual({ disableSkillShellExecution: true });
-    expect(box.home.startsWith(os.tmpdir().replace(/\/$/, ""))).toBe(true);
-    expect(await fs.readlink(path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap"))).toBe(
+    if (process.platform !== "win32") {
+      expect(box.home.startsWith(os.tmpdir().replace(/\/$/, ""))).toBe(true);
+    }
+    const raw = await box.run({ command: 'printf "%s" "$HOME"' });
+    expect(await box.readTextFile({ path: `${raw.stdout}/.claude/settings.json` })).toContain(
+      "disableSkillShellExecution",
+    );
+    expect(await fs.realpath(path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap"))).toBe(
       cache,
     );
+  });
+
+  test("on Windows starts its programs with the chat's home as USERPROFILE", async () => {
+    sandbox = await createHostSandbox({
+      workDir: companion,
+      bootstrapCache: cache,
+      env: { PATH: process.env.PATH, USERPROFILE: path.join(root, "profile") },
+      platform: "win32",
+    });
+    const result = await sandbox.run({
+      command:
+        'native() { cygpath -w "$1" 2>/dev/null || printf "%s" "$1"; }; printf "%s" "$(native "$USERPROFILE")"',
+    });
+    expect(result.stdout).toBe(sandbox.home);
+  });
+
+  test("stop leaves the bridges its HOME links to", async () => {
+    const box = await open();
+    await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
+    await fs.writeFile(path.join(cache, "claude-code", "bridge.mjs"), "acme");
+    await box.stop();
+    sandbox = null;
+    expect(await fs.readFile(path.join(cache, "claude-code", "bridge.mjs"), "utf8")).toBe("acme");
+  });
+
+  test("checks a claude script with the runtime the SDK starts it with", async () => {
+    const script = path.join(root, "acme's npm", "cli.js");
+    await fs.mkdir(path.dirname(script));
+    await fs.writeFile(script, 'console.log(["2.1.319", ...process.argv.slice(2)].join(" "));\n');
+    sandbox = await createHostSandbox({
+      workDir: companion,
+      bootstrapCache: cache,
+      claudeExecutable: script,
+      env: { PATH: process.env.PATH },
+    });
+    const dir = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");
+    await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
+    const [, check] = await claudeBootstrapCommands();
+    const checked = await sandbox.run({ command: check!, workingDirectory: dir });
+    expect(checked).toMatchObject({ exitCode: 0, stdout: "2.1.319 --version\n" });
   });
 
   test("passes on no credential of either harness and no OpenCode or XDG configuration", async () => {
@@ -537,8 +740,9 @@ describe("createHostSandbox", () => {
     const prebuilt = path.join(root, "chat-bridges");
     const installed = [
       'const bind = { host: "127.0.0.1" };',
-      "/* mate-studio-chat: reads stay in the companion, v3 */",
+      "/* mate-studio-chat: reads stay in the companion, v4 */",
       "/* mate-studio-chat: no companion settings */",
+      "/* mate-studio-chat: native permission paths */",
       "process.stdout.write(bind.host);",
     ].join("\n");
     await fs.mkdir(path.join(prebuilt, "claude-code"), { recursive: true });
@@ -549,7 +753,7 @@ describe("createHostSandbox", () => {
       env: { PATH: process.env.PATH },
     });
     const link = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap");
-    expect(await fs.readlink(link)).toBe(prebuilt);
+    expect(await fs.realpath(link)).toBe(prebuilt);
     const proc = await sandbox.spawn({
       command: `node '${path.join(link, "claude-code", "bridge.mjs")}' --workdir '${companion}'`,
     });
@@ -598,7 +802,7 @@ describe("createHostSandbox", () => {
   test("kill ends a group whose leader exited while a member holds the output", async () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");
-    const proc = await box.spawn({ command: `sleep 30 & echo $! > '${pidFile}'` });
+    const proc = await box.spawn({ command: `sleep 30 & { ${CHILD_PID}; } > '${pidFile}'` });
     const pid = Number(await waitForFile(pidFile));
     await proc.kill();
     expect(await gone(pid)).toBe(true);
@@ -608,7 +812,7 @@ describe("createHostSandbox", () => {
     const box = await open();
     const pidFile = path.join(box.home, "orphan.pid");
     const result = await box.run({
-      command: `sleep 30 >/dev/null 2>&1 </dev/null & echo $! > '${pidFile}'`,
+      command: `sleep 30 >/dev/null 2>&1 </dev/null & { ${CHILD_PID}; } > '${pidFile}'`,
     });
     expect(result.exitCode).toBe(0);
     const pid = Number(await fs.readFile(pidFile, "utf8"));
@@ -638,17 +842,15 @@ describe("createHostSandbox", () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");
     // `wait $!`, not `wait`: bash may reap the child before its own SIGTERM, and a bare `wait` exits 0.
-    const proc = await box.spawn({ command: `sleep 30 & echo $! > '${pidFile}'; wait $!` });
-    let pid = "";
-    for (let tries = 0; !pid && tries < 50; tries += 1) {
-      pid = await fs.readFile(pidFile, "utf8").catch(() => "");
-      if (!pid) await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    const proc = await box.spawn({
+      command: `sleep 30 & { ${CHILD_PID}; } > '${pidFile}'; wait $!`,
+    });
+    const pid = Number(await waitForFile(pidFile));
     const home = box.home;
     await box.stop();
     sandbox = null;
     expect((await proc.wait()).exitCode).not.toBe(0);
-    expect(await gone(Number(pid.trim()))).toBe(true);
+    expect(await gone(pid)).toBe(true);
     expect(await fs.stat(home).catch(() => null)).toBeNull();
     await expect(box.run({ command: "true" })).rejects.toThrow(/stopped/);
   });
@@ -656,28 +858,35 @@ describe("createHostSandbox", () => {
   test("stop kills a group member that ignores SIGTERM after its leader exits", async () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");
-    await box.spawn({ command: `(trap '' TERM; sleep 30) & echo $! > '${pidFile}'; wait` });
+    await box.spawn({
+      command: `(trap '' TERM; sleep 30) & { ${CHILD_PID}; } > '${pidFile}'; wait`,
+    });
     const pid = Number(await waitForFile(pidFile));
     await box.stop();
     sandbox = null;
     expect(await gone(pid)).toBe(true);
   });
 
-  test("stop ends even when a process that left the group holds the output", async () => {
-    const box = await open();
-    const pidFile = path.join(box.home, "detached.pid");
-    const proc = await box.spawn({
-      command: `perl -e 'use POSIX qw(setsid); exit if fork; setsid(); open my $f, ">", "${pidFile}"; print $f $$; close $f; sleep 30'; wait`,
-    });
-    const pid = Number(await waitForFile(pidFile));
-    try {
-      await box.stop();
-      sandbox = null;
-      await proc.wait();
-    } finally {
-      process.kill(pid, "SIGKILL");
-    }
-  }, 10_000);
+  // No process can leave its group on Windows.
+  test.skipIf(process.platform === "win32")(
+    "stop ends even when a process that left the group holds the output",
+    async () => {
+      const box = await open();
+      const pidFile = path.join(box.home, "detached.pid");
+      const proc = await box.spawn({
+        command: `perl -e 'use POSIX qw(setsid); exit if fork; setsid(); open my $f, ">", "${pidFile}"; print $f $$; close $f; sleep 30'; wait`,
+      });
+      const pid = Number(await waitForFile(pidFile));
+      try {
+        await box.stop();
+        sandbox = null;
+        await proc.wait();
+      } finally {
+        process.kill(pid, "SIGKILL");
+      }
+    },
+    10_000,
+  );
 });
 
 /** A signalled process answers signal 0 until its parent has reaped it, a few ms on Linux. */
@@ -694,7 +903,7 @@ async function gone(pid: number): Promise<boolean> {
 }
 
 async function waitForFile(file: string): Promise<string> {
-  for (let tries = 0; tries < 100; tries += 1) {
+  for (let tries = 0; tries < 250; tries += 1) {
     const text = (await fs.readFile(file, "utf8").catch(() => "")).trim();
     if (text) return text;
     await new Promise((resolve) => setTimeout(resolve, 20));

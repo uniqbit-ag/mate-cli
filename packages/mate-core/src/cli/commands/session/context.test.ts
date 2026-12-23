@@ -30,7 +30,9 @@ afterEach(() => {
 });
 
 function linkedRepo() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-cmd-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "session-context-cmd-")),
+  );
   tempRoots.push(root);
   const repoRoot = path.join(root, "acme-app");
   const companionPath = path.join(root, "acme");
@@ -141,11 +143,11 @@ function chmodTree(dir: string, mode: number): void {
 describe("parseSessionContextArgs", () => {
   test("reads --repo relative to the current folder, inline or separate", () => {
     expect(parseSessionContextArgs(["--repo", "app", "--json"], "/work")).toEqual({
-      repo: "/work/app",
+      repo: path.resolve("/work/app"),
       json: true,
     });
     expect(parseSessionContextArgs(["--repo=/abs"], "/work")).toEqual({
-      repo: "/abs",
+      repo: path.resolve("/abs"),
       json: false,
     });
   });

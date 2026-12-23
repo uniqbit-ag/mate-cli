@@ -15,7 +15,7 @@ let err: string[];
 let restore: (() => void)[];
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-cmd-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-cmd-")));
   out = [];
   err = [];
   const stdout = spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`));

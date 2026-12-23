@@ -124,7 +124,7 @@ export function cloneUrl(forge: McpForgeConfig, repository: string): string {
 
 /**
  * `<cacheRoot>/<forge id>/<host>/<sub-path>/<repository>`; a port joins the
- * host with `_`, an IPv6 address drops its brackets and spells `:` as `-`.
+ * host with `_`, an IPv6 address drops its brackets, and a `:` in the host or sub-path becomes `-`.
  */
 export function forgeCachePath(
   cacheRoot: string,
@@ -132,7 +132,10 @@ export function forgeCachePath(
   repository: string,
 ): string {
   const url = new URL(forge.url);
-  const subPath = url.pathname.split("/").filter(Boolean);
+  const subPath = url.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => segment.replaceAll(":", "-"));
   const host = url.hostname.replace(/^\[|\]$/g, "").replaceAll(":", "-");
   return path.join(
     cacheRoot,
@@ -297,7 +300,19 @@ async function snapshotOf(
   const read = await runGit(target, ["read-tree", commit], withIndex);
   const written =
     read.status === 0
-      ? await runGit(target, ["--work-tree", partial, "checkout-index", "-a", "-f"], withIndex)
+      ? // Git cannot enter a work tree whose path passes Windows' 260 characters, but it writes there.
+        await runGit(
+          target,
+          [
+            "--work-tree",
+            target,
+            "checkout-index",
+            "-a",
+            "-f",
+            `--prefix=${partial.replaceAll(path.sep, "/")}/`,
+          ],
+          withIndex,
+        )
       : read;
   if (written.status !== 0) {
     await cleanup();

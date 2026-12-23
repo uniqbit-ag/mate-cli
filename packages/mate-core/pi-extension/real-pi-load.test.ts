@@ -220,6 +220,7 @@ describe("mate's own extension in the real pi, through the generated shim", () =
     const { home, work, entry } = await realExtensionRuntime();
     const rpc = rpcSession(["-e", entry], work, {
       HOME: home,
+      USERPROFILE: home,
       MATE_ARTIFACT_PATH: work,
       MATE_GUIDANCE_JSON: "{not json",
     });
@@ -320,6 +321,7 @@ describe("pi's shells in a session switched to another folder", () => {
     const { buildOpenCodeGuidance } = await import("../src/runtime/companion-guidance");
     const rpc = rpcSession(["-e", entry], repo, {
       HOME: home,
+      USERPROFILE: home,
       MATE_ARTIFACT_PATH: companion,
       MATE_REPO_PATH: repo,
       MATE_REPO_ID: "acme",
@@ -388,6 +390,7 @@ async function scriptedMateSession(replies: ScriptedReply[]) {
   const { buildOpenCodeGuidance } = await import("../src/runtime/companion-guidance");
   const rpc = rpcSession(["-e", entry, "-e", SCRIPTED_MODEL, "--model", "scripted/script"], repo, {
     HOME: home,
+    USERPROFILE: home,
     MATE_ARTIFACT_PATH: companion,
     MATE_REPO_PATH: repo,
     MATE_REPO_ID: "acme",

@@ -10,8 +10,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { dropBackupRights } from "./backup-rights";
+import { buildWindowsLauncher, TEST_LAUNCHER_ENV } from "./executable";
 import { createTempDir } from "./fixtures";
 import { isolatedTestEnv } from "./isolated-home";
+import { removeTree } from "./remove-tree";
 import { suiteArguments } from "./suites";
 import { maxWorkers } from "./worker-limit";
 
@@ -30,7 +33,8 @@ if (
   );
 }
 const exclusions = suite ? suiteArguments(suite) : [];
-const GIT_HEAVY_TEST_TIMEOUT_MS = 20_000;
+/** Windows starts programs several times slower, and a test may start dozens of Git processes. */
+const GIT_HEAVY_TEST_TIMEOUT_MS = process.platform === "win32" ? 60_000 : 20_000;
 const hasOption = (name: string) =>
   testArgs.some((arg) => arg === name || arg.startsWith(`${name}=`));
 const parallel = [
@@ -56,8 +60,22 @@ function launchedGit(): string | null {
 
 const testHome = await createTempDir("mate-test-home-");
 const temporary = [testHome];
+/** Rootless Podman leaves files owned by the container's user IDs, which only its user namespace removes. */
+const remove = (dir: string) => {
+  try {
+    removeTree(dir);
+  } catch (error) {
+    if (process.platform === "win32") {
+      console.warn(`${dir} is still in use and stays behind: ${(error as Error).message}`);
+      return;
+    }
+    if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+    const unshared = spawnSync("podman", ["unshare", "rm", "-rf", dir], { stdio: "ignore" });
+    if (unshared.status !== 0) throw error;
+  }
+};
 const cleanUp = () => {
-  for (const dir of temporary) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of temporary) remove(dir);
 };
 const env = isolatedTestEnv(process.env, testHome, realHome, { containers: suite !== "unit" });
 const git = launchedGit();
@@ -67,6 +85,12 @@ if (git) {
   temporary.push(bin);
   fs.symlinkSync(git, path.join(bin, "git"));
   env.PATH = `${bin}${path.delimiter}${env.PATH ?? ""}`;
+}
+if (process.platform === "win32") {
+  dropBackupRights();
+  const dir = await createTempDir("mate-test-launcher-");
+  temporary.push(dir);
+  env[TEST_LAUNCHER_ENV] = buildWindowsLauncher(dir);
 }
 if (suite === "unit") {
   env.npm_config_offline = "true";

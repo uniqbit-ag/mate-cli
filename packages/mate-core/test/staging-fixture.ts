@@ -7,6 +7,7 @@ import { git } from "./git-checkouts";
 import { findRealOpenSpec } from "./real-openspec";
 import { createOpenspecPlugin } from "../src/tools/setup/capabilities/openspec";
 import { runOpenSpec, type RunOpenSpec } from "../src/lib/openspec-cli";
+import { removeTree } from "../../../test/remove-tree";
 
 export const REAL_OPENSPEC = findRealOpenSpec();
 
@@ -28,7 +29,7 @@ export function canonicalSpec(capability: string, requirementName: string): stri
 export async function makeStagingFixture(
   specs: Record<string, string> = {},
 ): Promise<StagingFixture> {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-staging-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-staging-")));
   const env = {
     ...process.env,
     XDG_DATA_HOME: path.join(root, "data"),
@@ -67,7 +68,7 @@ export async function makeStagingFixture(
       return target;
     },
     cleanup() {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     },
   };
 }

@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { runtimesOfTrait } from "../runtime/agent-runtimes";
-import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -26,6 +25,7 @@ import {
 } from "./package-paths";
 import { errorMessage } from "../runtime/error-message";
 import { errnoCode } from "../runtime/errno";
+import { realpathSync } from "../runtime/real-path";
 
 export interface RuntimeDirectoryTargets {
   pluginRoot: string;
@@ -58,7 +58,7 @@ export function stableInterpreterPath(
 ): string {
   let real: string;
   try {
-    real = fsSync.realpathSync(execPath);
+    real = realpathSync(execPath);
   } catch {
     return execPath;
   }
@@ -67,7 +67,7 @@ export function stableInterpreterPath(
     const candidate = path.join(dir, name);
     if (candidate === real) continue;
     try {
-      if (fsSync.realpathSync(candidate) === real) return candidate;
+      if (realpathSync(candidate) === real) return candidate;
     } catch {}
   }
   return execPath;
@@ -125,10 +125,50 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function launcherContent(targets: RuntimeDirectoryTargets, platform: NodeJS.Platform): string {
-  if (platform === "win32") {
-    return `@echo off\r\n"${targets.execPath}" "${targets.cliEntry}" %*\r\n`;
-  }
+const NON_ASCII = /[\u0080-\uffff]/;
+
+/** A batch file reads `%%` as one `%`. */
+function batchLiteral(value: string): string {
+  return value.replaceAll("%", "%%");
+}
+
+/**
+ * cmd.exe reads a batch file in the console's code page, not UTF-8, so a path with a character
+ * outside ASCII, as under a user folder such as `Jörg`, is named from the launcher's own folder.
+ */
+function batchPath(target: string, launcherFolder: string): string {
+  if (!NON_ASCII.test(target)) return batchLiteral(target);
+  const relative = path.win32.relative(launcherFolder, target);
+  if (NON_ASCII.test(relative) || path.win32.isAbsolute(relative)) return batchLiteral(target);
+  return `%~dp0${batchLiteral(relative)}`;
+}
+
+function windowsLauncherContent(targets: RuntimeDirectoryTargets, launcherPath: string): string {
+  const folder = path.win32.dirname(launcherPath);
+  const run = `"${batchPath(targets.execPath, folder)}" "${batchPath(targets.cliEntry, folder)}" %*`;
+  if (!NON_ASCII.test(run)) return `@echo off\r\n${run}\r\n`;
+  // A path outside the launcher's drive or folder tree keeps its characters only in UTF-8; the
+  // caller's console code page comes back afterwards, as `chcp` prints it: `…: 850` or `…: 850.`.
+  return [
+    "@echo off",
+    "setlocal",
+    `for /f "tokens=2 delims=:" %%c in ('chcp 2^>nul') do set "mate_codepage=%%c"`,
+    `if defined mate_codepage set "mate_codepage=%mate_codepage:.=%"`,
+    "chcp 65001 >nul 2>&1",
+    run,
+    `set "mate_exit=%ERRORLEVEL%"`,
+    "if defined mate_codepage chcp %mate_codepage% >nul 2>&1",
+    "exit /b %mate_exit%",
+    "",
+  ].join("\r\n");
+}
+
+export function launcherContent(
+  targets: RuntimeDirectoryTargets,
+  launcherPath: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "win32") return windowsLauncherContent(targets, launcherPath);
   return `#!/bin/sh\nexec ${shellQuote(targets.execPath)} ${shellQuote(targets.cliEntry)} "$@"\n`;
 }
 
@@ -136,7 +176,7 @@ async function writeLauncher(
   launcherPath: string,
   targets: RuntimeDirectoryTargets,
 ): Promise<boolean> {
-  const next = launcherContent(targets, process.platform);
+  const next = launcherContent(targets, launcherPath);
   const existing = await fs.readFile(launcherPath, "utf8").catch(() => null);
   if (existing === next) return false;
   await fs.mkdir(path.dirname(launcherPath), { recursive: true });

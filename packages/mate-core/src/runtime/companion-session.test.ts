@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createTempDir, withEnv } from "../../../../test/fixtures";
+import { buildOpenCodeGuidance } from "./companion-guidance";
 import {
   applyCompanionShellEnv,
   buildSystemPrompt,
@@ -47,6 +48,17 @@ describe("materializeCompanionGuidance", () => {
     expect(materializeCompanionGuidance("$MATE_REPO_ID/$MATE_REPO_ID", context, WRAPPER_BIN)).toBe(
       "app/app",
     );
+  });
+  test("on Windows gives a wrapper command forward slashes and keeps the folder path native", () => {
+    const bin = "C:\\Users\\acme\\.mate\\runtime\\wrappers\\bin";
+    const { companionGuidance } = buildOpenCodeGuidance([{ name: "openspec" }]);
+
+    const text = materializeCompanionGuidance(companionGuidance, context, bin, "win32");
+
+    expect(text).toContain('invokeAs="C:/Users/acme/.mate/runtime/wrappers/bin/openspec"');
+    expect(text).toContain("Correct: C:/Users/acme/.mate/runtime/wrappers/bin/openspec status");
+    expect(text).toContain(`env="MATE_WRAPPER_BIN_PATH">${bin}</path>`);
+    expect(text).not.toContain("\\bin/");
   });
 });
 

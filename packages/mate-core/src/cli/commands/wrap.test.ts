@@ -29,6 +29,7 @@ import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { runWrapCommand } from "./wrap";
 import { channels } from "../print";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -46,7 +47,7 @@ afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   for (const root of tempRoots.splice(0)) {
-    await fs.chmod(path.join(root, "working", `.${FRAMEWORK_NAME}`), 0o755).catch(() => {});
+    await makeFolderWritable(path.join(root, "working", `.${FRAMEWORK_NAME}`)).catch(() => {});
     await fs.rm(root, { recursive: true, force: true });
   }
 });
@@ -228,7 +229,7 @@ describe("runWrapCommand", () => {
     const { repoPath, otherCompanionPath } = await makeLinkedRepo("wrap-readonly-");
     await runWrapCommand([], repoPath);
     const before = await fs.readFile(yamlPath(repoPath), "utf8");
-    await fs.chmod(projectionDir(repoPath), 0o555);
+    await makeFolderUnwritable(projectionDir(repoPath));
     const { err, restore } = capture();
 
     try {
@@ -286,7 +287,7 @@ describe("runWrapCommand", () => {
     expect(first.err.join("\n")).toContain("git rm --cached .claude/settings.local.json");
     expect(
       await fs.readFile(path.join(repoPath, ".claude", "settings.local.json"), "utf8"),
-    ).toContain(companionPath);
+    ).toContain(JSON.stringify(companionPath).slice(1, -1));
     expect(second.err.join("\n")).not.toContain("is tracked by Git");
   });
 
@@ -417,14 +418,14 @@ describe("runWrapCommand", () => {
     const { repoPath } = await makeLinkedRepo("wrap-doc-failure-");
     const claudeDir = path.join(repoPath, ".claude");
     await fs.mkdir(claudeDir, { recursive: true });
-    await fs.chmod(claudeDir, 0o555);
+    await makeFolderUnwritable(claudeDir);
     const { err, restore } = capture();
 
     try {
       await runWrapCommand([], repoPath);
     } finally {
       restore();
-      await fs.chmod(claudeDir, 0o755);
+      await makeFolderWritable(claudeDir);
     }
 
     expect(process.exitCode).toBe(1);
@@ -616,7 +617,7 @@ describe("runWrapCommand", () => {
           repo: string,
         ) => renderWorkingRuntimeDocuments(companion, config, repo, plugins),
       };
-      await fs.chmod(path.join(folder, ".claude-plugin"), 0o555);
+      await makeFolderUnwritable(path.join(folder, ".claude-plugin"));
       const { out, err, restore } = capture();
       try {
         await runWrapCommand([], repoPath, {
@@ -624,7 +625,7 @@ describe("runWrapCommand", () => {
         });
       } finally {
         restore();
-        await fs.chmod(path.join(folder, ".claude-plugin"), 0o755);
+        await makeFolderWritable(path.join(folder, ".claude-plugin"));
       }
 
       expect(process.exitCode).toBeFalsy();

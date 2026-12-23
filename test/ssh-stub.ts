@@ -36,13 +36,19 @@ export function writeSshStub(dir: string): string {
   return stub;
 }
 
+/** The path of a URL for `file`: from the root, with `/`, as `/C:/acme` on Windows. */
+function urlPath(file: string): string {
+  const slashed = file.replaceAll(path.sep, "/");
+  return slashed.startsWith("/") ? slashed : `/${slashed}`;
+}
+
 export function stubSshUrl(barePath: string): string {
-  return `git@example.test:${barePath.slice(1)}`;
+  return `git@example.test:${urlPath(barePath).slice(1)}`;
 }
 
 /** HTTPS URL that Git resolves to `barePath` only under `makeSshStub`'s `env`, through `insteadOf`. */
 export function stubHttpsUrl(barePath: string): string {
-  return `https://example.test${barePath}`;
+  return `https://example.test${urlPath(barePath)}`;
 }
 
 export interface SshStub {
@@ -63,8 +69,8 @@ export function makeSshStub(root: string): SshStub {
       GIT_SSH_COMMAND: shellQuoted(stub),
       GIT_SSH_VARIANT: "ssh",
       GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: `url.${root}/.insteadOf`,
-      GIT_CONFIG_VALUE_0: `https://example.test${root}/`,
+      GIT_CONFIG_KEY_0: `url.${root.replaceAll(path.sep, "/")}/.insteadOf`,
+      GIT_CONFIG_VALUE_0: `https://example.test${urlPath(root)}/`,
       MATE_TEST_SSH_MODE: mode,
       MATE_TEST_SSH_LOG: log,
       ...extra,

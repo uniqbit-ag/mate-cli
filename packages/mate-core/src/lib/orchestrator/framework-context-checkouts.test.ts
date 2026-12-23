@@ -9,6 +9,7 @@ import { readProjectionFile } from "../../runtime/projection";
 import { stringify } from "yaml";
 import { resolveForCapability, resolveForLaunch } from "./framework-context";
 import { companionRegistryPath, findRepoLocalLinkedRepository } from "./repository-link";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const roots: string[] = [];
 
@@ -59,7 +60,7 @@ describe("Adoption in resolution", () => {
   test("a worktree that can't be written warns, and resolution still answers", async () => {
     const clone = await linkedClone();
     const worktree = addWorktree(clone.main, path.join(clone.root, "acme-ro"));
-    await fs.chmod(worktree, 0o555);
+    await makeFolderUnwritable(worktree);
     const errors: string[] = [];
     const error = spyOn(console, "error").mockImplementation(
       (...args: unknown[]) => void errors.push(args.join(" ")),
@@ -71,7 +72,7 @@ describe("Adoption in resolution", () => {
       expect(context.companionPath).toBe(clone.companionPath);
     } finally {
       error.mockRestore();
-      await fs.chmod(worktree, 0o755);
+      await makeFolderWritable(worktree);
     }
     expect(errors.join("\n")).toContain(`failed to write the repository link in ${worktree}`);
   });

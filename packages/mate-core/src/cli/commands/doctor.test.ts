@@ -26,6 +26,7 @@ import { inspectClaudePluginDirectories } from "../../tools/setup";
 import { createClaudePlugin } from "../../tools/setup/providers/claude";
 import * as frictionLog from "../../runtime/friction-log";
 import { appendEvent, frictionLogFile } from "../../runtime/friction-log";
+import { escapeRegExp } from "../../runtime/managed-block";
 import { writeFrictionSwitch } from "../../runtime/friction-switch";
 import { markFriction } from "../../lib/friction/mark";
 import { createStartupProgress } from "../../lib/components/startup-progress";
@@ -1180,7 +1181,9 @@ describe("contributed Claude plugins", () => {
 
     expect(output).toContain("Claude Plugins");
     expect(output).toMatch(
-      new RegExp(`  context-mode {2,}${folder} {2,}present {2,}marketplace context-mode`),
+      new RegExp(
+        `  context-mode {2,}${escapeRegExp(folder)} {2,}present {2,}marketplace context-mode`,
+      ),
     );
     expect(output).toContain("only in a wrapped repository that Claude Code trusts");
     expect(output).not.toContain("load only in sessions started with");
@@ -1196,7 +1199,7 @@ describe("contributed Claude plugins", () => {
 
     expect(output).toMatch(
       new RegExp(
-        `  context-mode {2,}${folder} {2,}present {2,}no: \\.claude-plugin/marketplace\\.json is not mate's`,
+        `  context-mode {2,}${escapeRegExp(folder)} {2,}present {2,}no: \\.claude-plugin[\\\\/]marketplace\\.json is not mate's`,
       ),
     );
     expect(report.claudePlugins).toEqual([
@@ -1216,7 +1219,9 @@ describe("contributed Claude plugins", () => {
     const output = await captureStdout(() => runDoctorCommand([], deps));
 
     expect(output).toMatch(
-      new RegExp(`  context-mode {2,}${folder} {2,}missing \\.claude-plugin/plugin\\.json`),
+      new RegExp(
+        `  context-mode {2,}${escapeRegExp(folder)} {2,}missing \\.claude-plugin[\\\\/]plugin\\.json`,
+      ),
     );
   });
 
@@ -1431,10 +1436,12 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       { capability: "beta", path: impostor, loadable: false, problem: "mate-plugin-name" },
     ]);
     expect(text.output).toMatch(
-      new RegExp(`  acme {2,}${bundled} {2,}mate's bundled plugin, already loaded`),
+      new RegExp(`  acme {2,}${escapeRegExp(bundled)} {2,}mate's bundled plugin, already loaded`),
     );
     expect(text.output).toMatch(
-      new RegExp(`  beta {2,}${impostor} {2,}uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}`),
+      new RegExp(
+        `  beta {2,}${escapeRegExp(impostor)} {2,}uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}`,
+      ),
     );
     expect(json.exitCode).toBe(0);
   });

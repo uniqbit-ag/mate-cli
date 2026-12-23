@@ -27,6 +27,7 @@ import { folderPattern, matchesPattern } from "../../../runtime/workflow/globs";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
 import { DELIVERY_FILE } from "../record";
 import type { ArtifactType } from "./artifact-type";
+import { gitBash, withoutCurrentFolderGuard } from "../../../runtime/windows-programs";
 
 const RUN_TIMEOUT_MS = 120_000;
 
@@ -90,16 +91,19 @@ async function runHook(
   if (!(await trusted({ ...scope, run: hook.run, companion }))) {
     return `\`${hook.run}\` is not trusted for this companion on this machine; review it in ${WORKFLOW_FILE}, then run \`${FRAMEWORK_NAME} workflow trust\` in a terminal`;
   }
-  const env = {
+  const env = withoutCurrentFolderGuard({
     ...process.env,
     MATE_NAME: values.name,
     MATE_ID: values.id ?? "",
     MATE_CHANGE: values.change,
     MATE_ARCHIVE: values.archive ?? "",
-  };
+  });
+  const shell = process.platform === "win32" ? gitBash() : "sh";
+  if (!shell)
+    return `\`${hook.run}\` needs the bash of Git for Windows, and mate found no git on PATH`;
   return new Promise((resolve) => {
     execFile(
-      "sh",
+      shell,
       ["-c", command(hook.run), "sh", ...(values.files ?? []).map(notOption)],
       { cwd: dir, env, timeout: RUN_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {

@@ -81,12 +81,34 @@ export async function ownFiles(
   return files.toSorted();
 }
 
-/** SHA-256 over relative file paths and contents, in path order; what submit records. */
+/** Git checks a text file out with CRLF under `core.autocrlf`, the default of Git for Windows. */
+function withoutCarriageReturns(content: Uint8Array | string): Uint8Array | string {
+  if (typeof content === "string") return content.replaceAll("\r\n", "\n");
+  if (content.includes(0) || !content.includes(13)) return content;
+  return Buffer.from(Buffer.from(content).toString("latin1").replaceAll("\r\n", "\n"), "latin1");
+}
+
+/**
+ * SHA-256 over relative file paths and contents, in path order; what submit records. A text file
+ * counts the same with CRLF and LF line endings.
+ */
 export function contentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
+  return digestOf(files, withoutCarriageReturns);
+}
+
+/** {@link contentDigest} as Mate recorded it before CRLF and LF counted the same. */
+function rawContentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
+  return digestOf(files, (content) => content);
+}
+
+function digestOf(
+  files: Iterable<readonly [string, Uint8Array | string]>,
+  contentOf: (content: Uint8Array | string) => Uint8Array | string,
+): string {
   const hash = createHash("sha256");
   const sorted = [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [file, content] of sorted) {
-    hash.update(file).update("\0").update(content).update("\0");
+    hash.update(file).update("\0").update(contentOf(content)).update("\0");
   }
   return hash.digest("hex");
 }
@@ -119,13 +141,71 @@ export async function sharedDigestAt(
  * `dir` when `files` is omitted.
  */
 export async function folderDigest(dir: string, files?: readonly string[]): Promise<string> {
+  return contentDigest(await folderContents(dir, files));
+}
+
+function withCarriageReturns(content: Uint8Array | string): Uint8Array | string {
+  const text = withoutCarriageReturns(content);
+  if (typeof text === "string") return text.replaceAll("\n", "\r\n");
+  if (text.includes(0)) return text;
+  return Buffer.from(Buffer.from(text).toString("latin1").replaceAll("\n", "\r\n"), "latin1");
+}
+
+/**
+ * A {@link contentDigest} in its current form, and in the forms Mate recorded before CRLF and LF
+ * counted the same: of the bytes as they are, and of the text with CRLF line endings, as an
+ * earlier Mate recorded a folder Git checked out with `core.autocrlf`.
+ */
+export interface DigestForms {
+  current: string;
+  raw: string;
+  crlf: string;
+}
+
+export function digestForms(files: Iterable<readonly [string, Uint8Array | string]>): DigestForms {
+  const listed = [...files];
+  return {
+    current: contentDigest(listed),
+    raw: rawContentDigest(listed),
+    crlf: digestOf(listed, withCarriageReturns),
+  };
+}
+
+/** Whether `recorded`, a digest Mate recorded in any form, is one of `forms`. */
+export function recordedAs(forms: DigestForms, recorded: string | undefined): boolean {
+  return (
+    recorded !== undefined &&
+    (forms.current === recorded || forms.raw === recorded || forms.crlf === recorded)
+  );
+}
+
+/** {@link digestForms} over `files` of `dir`, as {@link folderDigest} reads them. */
+export async function folderDigestForms(
+  dir: string,
+  files?: readonly string[],
+): Promise<DigestForms> {
+  return digestForms(await folderContents(dir, files));
+}
+
+/** Whether `files` of `dir` still have the recorded `digest`, in any form. */
+export async function folderHasDigest(
+  dir: string,
+  files: readonly string[] | undefined,
+  digest: string,
+): Promise<boolean> {
+  return recordedAs(await folderDigestForms(dir, files), digest);
+}
+
+async function folderContents(
+  dir: string,
+  files?: readonly string[],
+): Promise<(readonly [string, Buffer])[]> {
   const listed = files ?? (await filesBelow(dir));
-  const contents = await Promise.all(
+  return Promise.all(
     listed.map(
       async (file) => [file, await fs.readFile(path.join(dir, ...file.split("/")))] as const,
     ),
   );
-  return contentDigest(contents);
 }
 
 export interface SubmittedArrivals {
@@ -433,7 +513,7 @@ export async function planSubmittedArrivals(
       `${relative}/`,
     ]);
     if (changed === null || changed.length === 0) continue;
-    if ((await folderDigest(dir, local)) !== digest) {
+    if (!(await folderHasDigest(dir, local, digest))) {
       plan.edited.push(relative);
       continue;
     }

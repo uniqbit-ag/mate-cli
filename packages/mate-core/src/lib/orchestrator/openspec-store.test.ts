@@ -17,6 +17,7 @@ import {
   stubOpenSpec,
   writeOpenSpecRegistry as writeRegistry,
 } from "../../../test/openspec-store-stub";
+import { writeExecutable } from "../../../../../test/executable";
 
 const tempRoots: string[] = [];
 const originalDeps = { ...openSpecStoreDeps };
@@ -225,12 +226,19 @@ describe("the registration environment", () => {
     const root = await makeTempDir("openspec-store-env-");
     const companion = await makeCompanion(root);
     const log = path.join(root, "env.log");
-    const bin = path.join(root, "openspec");
-    await fs.writeFile(
-      bin,
-      `#!/usr/bin/env bash\nenv | grep -E "^(OPENSPEC_|XDG_DATA_HOME)" | sort > "${log}"\n`,
+    const bin = writeExecutable(
+      root,
+      "openspec",
+      [
+        'import fs from "node:fs";',
+        "const lines = Object.entries(process.env)",
+        '  .filter(([name]) => name.startsWith("OPENSPEC_") || name === "XDG_DATA_HOME")',
+        "  .map(([name, value]) => `${name}=${value}`)",
+        "  .toSorted();",
+        `fs.writeFileSync(${JSON.stringify(log)}, lines.join("\\n") + "\\n");`,
+        "",
+      ].join("\n"),
     );
-    await fs.chmod(bin, 0o755);
     openSpecCliDeps.locate = () => ({ bin });
 
     expect((await ensureStoreRegistration(companion)).state).toBe("written");

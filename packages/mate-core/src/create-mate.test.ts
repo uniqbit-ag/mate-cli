@@ -257,6 +257,7 @@ describe("createMate records a failed agent-run command as friction", () => {
       {
         ...noSession,
         HOME: home,
+        USERPROFILE: home,
         MATE_ARTIFACT_PATH: companion,
         CLAUDE_CODE_SESSION_ID: "s1",
         ACME_TOKEN: secret,
@@ -289,6 +290,7 @@ describe("createMate records a failed agent-run command as friction", () => {
     const env = {
       ...noSession,
       HOME: home,
+      USERPROFILE: home,
       MATE_ARTIFACT_PATH: companion,
       CLAUDE_CODE_SESSION_ID: "s1",
     };

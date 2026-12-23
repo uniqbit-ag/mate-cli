@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -17,7 +18,7 @@ import {
   type StagingFixture,
 } from "../../../../test/staging-fixture";
 import { companionGit } from "../../../runtime/companion-git";
-import { readSubmittedFolders } from "../../../runtime/companion-git-state";
+import { readSubmittedFolders, updateSubmittedFolders } from "../../../runtime/companion-git-state";
 import type { RunOpenSpec } from "../../openspec-cli";
 import { readDeliveryRecord, sameRepository, upsertDelivery, writeDeliveryRecord } from "../record";
 import { submitChanges, type SubmitOutcome, type SubmitRequest } from "../submit-change";
@@ -400,6 +401,25 @@ describe("submitGroups", () => {
   );
 
   test(
+    "an edit is submitted again where Git checks text out with CRLF, as on Windows",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      git(companion, "config", "core.autocrlf", "true");
+      const change = changeLocally(companion, "acme-login");
+      await markSubmitted(companion, "acme-login");
+      await submitGroups(companion, ["acme-login"], deps(fixture));
+
+      fs.writeFileSync(path.join(change, "tasks.md"), "- [x] 1.1 acme\n");
+      const [changed] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(changed?.status).toBe("pushed");
+      const [again] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(again?.status).toBe("unchanged");
+    },
+    TIMEOUT,
+  );
+
+  test(
     "an unchanged resubmit adds no commit; a changed one replaces the folder",
     async () => {
       const fixture = await setup();
@@ -498,6 +518,110 @@ describe("submitGroups", () => {
 
       expect(edited?.status).toBe("pushed");
       expect(showAt(fixture.remote, INBOX, "openspec/changes/acme-login/notes.md")).toBe("two\n");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "with core.autocrlf, an edit is pushed again and a teammate's revision is still kept",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      git(companion, "config", "core.autocrlf", "true");
+      const change = changeLocally(companion, "acme-login", {
+        branch: "workset/acme-login",
+        files: { "notes.md": "one\n" },
+      });
+      await submitGroups(companion, ["acme-login"], deps(fixture));
+      const notes = (): string | null =>
+        showAt(fixture.remote, INBOX, "openspec/changes/acme-login/notes.md");
+
+      fs.writeFileSync(path.join(change, "notes.md"), "two\r\n");
+      const [edited] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(edited?.status).toBe("pushed");
+      expect(notes()).toBe("two\n");
+
+      const [unedited] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(unedited?.status).toBe("unchanged");
+
+      const teammate = fixture.clone("acme-teammate");
+      git(teammate, "checkout", "-q", INBOX);
+      fs.writeFileSync(path.join(teammate, "openspec/changes/acme-login/notes.md"), "resolved\n");
+      git(teammate, "commit", "-qam", "resolve");
+      git(teammate, "push", "-q", "origin", INBOX);
+
+      fs.writeFileSync(path.join(change, "notes.md"), "three\n");
+      const [revised] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(revised?.status).toBe("failed");
+      expect(revised?.push?.detail).toContain("a teammate resolved or revised it");
+      expect(notes()).toBe("resolved\n");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "an edit is pushed again after a submit an earlier Mate recorded with CRLF counted apart",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      git(companion, "config", "core.autocrlf", "true");
+      const change = changeLocally(companion, "acme-login", {
+        branch: "workset/acme-login",
+        files: { "notes.md": "one\r\n" },
+      });
+      await submitGroups(companion, ["acme-login"], deps(fixture));
+      const relative = "openspec/changes/acme-login";
+      const stateHome = path.join(fixture.root, "home");
+      const recorded = readSubmittedFolders(companion, stateHome)[relative]!;
+      const files = fs
+        .readdirSync(change, { recursive: true, withFileTypes: true })
+        .flatMap((entry) =>
+          entry.isFile()
+            ? [
+                path
+                  .relative(change, path.join(entry.parentPath, entry.name))
+                  .split(path.sep)
+                  .join("/"),
+              ]
+            : [],
+        );
+      for (const file of files) {
+        const text = fs.readFileSync(path.join(change, file), "utf8");
+        fs.writeFileSync(
+          path.join(change, file),
+          text.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
+        );
+      }
+      const earlierDigest = (names: string[]): string => {
+        const hash = createHash("sha256");
+        for (const name of names.toSorted()) {
+          hash
+            .update(name)
+            .update("\0")
+            .update(fs.readFileSync(path.join(change, name)))
+            .update("\0");
+        }
+        return hash.digest("hex");
+      };
+      updateSubmittedFolders(
+        companion,
+        {
+          [relative]: {
+            ...recorded,
+            digest: earlierDigest(files),
+            content: earlierDigest(files.filter((file) => file !== "delivery.yaml")),
+          },
+        },
+        [],
+        stateHome,
+      );
+
+      fs.writeFileSync(path.join(change, "notes.md"), "two\r\n");
+      const [edited] = await submitGroups(companion, ["acme-login"], deps(fixture));
+
+      expect(edited?.push?.detail ?? null).toBeNull();
+      expect(edited?.status).toBe("pushed");
+      expect(showAt(fixture.remote, INBOX, `${relative}/notes.md`)).toBe("two\n");
     },
     TIMEOUT,
   );
@@ -1464,6 +1588,34 @@ describe("takeSubmitted", () => {
       expect(pushed).toMatchObject({ status: "pushed", push: { changes: ["acme-login"] } });
       expect(showAt(fixture.remote, INBOX, "openspec/changes/acme-login/proposal.md")).toBe(
         "# acme-login, revised\n",
+      );
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "with core.autocrlf, a taken change is pushed again once edited",
+    async () => {
+      const fixture = await setup();
+      const teammate = fixture.clone("acme-teammate");
+      changeLocally(teammate, "acme-login", {
+        branch: "workset/acme-login",
+        files: { "notes.md": "one\ntwo\n" },
+      });
+      await submitGroups(teammate, ["acme-login"], deps(fixture));
+      const companion = fixture.clone("acme-companion");
+      git(companion, "config", "core.autocrlf", "true");
+      const mine = deps(fixture, { stateHome: path.join(fixture.root, "home-mine") });
+      await takeSubmitted(companion, "acme-login", mine);
+      const notes = path.join(companion, "openspec/changes/acme-login/notes.md");
+      expect(fs.readFileSync(notes, "utf8")).toBe("one\r\ntwo\r\n");
+
+      fs.writeFileSync(notes, "one\r\ntwo, revised\r\n");
+      const [pushed] = await submitGroups(companion, ["acme-login"], mine);
+
+      expect(pushed?.status).toBe("pushed");
+      expect(showAt(fixture.remote, INBOX, "openspec/changes/acme-login/notes.md")).toBe(
+        "one\ntwo, revised\n",
       );
     },
     TIMEOUT,

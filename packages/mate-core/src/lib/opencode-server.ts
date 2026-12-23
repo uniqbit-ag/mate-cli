@@ -15,9 +15,12 @@ import {
   readServerRecord,
   serverFileBase,
 } from "../runtime/opencode-server-record";
-import { freeLoopbackPort } from "../runtime/host-process";
+import { freeLoopbackPort, signalProcessGroup } from "../runtime/host-process";
 import { withLock } from "../runtime/session-registry";
+import { windowsProgram } from "../runtime/windows-programs";
 import { writeAtomic } from "../runtime/write-atomic";
+
+const POWERSHELL = "System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
 export interface ServerDeps {
   dir: string;
@@ -47,6 +50,7 @@ function startServe({ cwd, env, port, log }: Parameters<ServerDeps["start"]>[0])
       cwd,
       env,
       detached: true,
+      windowsHide: true,
       stdio: ["ignore", fd, fd],
     });
     child.unref();
@@ -59,6 +63,17 @@ function startServe({ cwd, env, port, log }: Parameters<ServerDeps["start"]>[0])
 
 function commandOf(pid: number): string | null {
   try {
+    if (process.platform === "win32") {
+      const query = `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`;
+      return execFileSync(
+        windowsProgram(POWERSHELL),
+        ["-NoProfile", "-NonInteractive", "-Command", query],
+        {
+          encoding: "utf8",
+          windowsHide: true,
+        },
+      ).trim();
+    }
     return execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" }).trim();
   } catch {
     return null;
@@ -74,7 +89,9 @@ export const defaultServerDeps: ServerDeps = {
   fetch,
   alive: processAlive,
   command: commandOf,
-  kill: (pid, signal) => process.kill(pid, signal),
+  // On Windows `opencode` is npm's command file, and the server its child.
+  kill: (pid, signal) =>
+    process.platform === "win32" ? signalProcessGroup(pid, signal) : process.kill(pid, signal),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: () => new Date(),
   password: () => crypto.randomBytes(32).toString("base64url"),

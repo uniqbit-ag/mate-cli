@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { sessionIdVariables, type ManagedRuntimeId, type SessionIdRuntime } from "./agent-runtimes";
 import path from "node:path";
 
+import { wrapperCommand } from "./companion-guidance";
 import { MATE_ENV } from "./env-names";
 import { runtimeDirectoryPath, runtimeWrapperBinPath } from "./runtime-directory";
 import { AGENT_RUNTIME_ENV } from "./skill-prefix";
@@ -44,10 +45,12 @@ export function materializeCompanionGuidance(
   guidance: string,
   context: CompanionSessionContext,
   wrapperBinPath: string,
+  platform: NodeJS.Platform = process.platform,
 ): string {
   return guidance
     .replaceAll("$MATE_REPO_PATH", context.repositoryPath)
     .replaceAll("$MATE_ARTIFACT_PATH", context.companionPath)
+    .replaceAll("$MATE_WRAPPER_BIN_PATH/", wrapperCommand(wrapperBinPath, "", platform))
     .replaceAll("$MATE_WRAPPER_BIN_PATH", wrapperBinPath)
     .replaceAll("$MATE_REPO_ID", context.repositoryId);
 }

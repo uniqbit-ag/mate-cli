@@ -72,7 +72,9 @@ describe("hook trust", () => {
     expect(
       await isCommandTrusted({ ...scoped("acme-notes lint {change}"), hook: "apply" }, home),
     ).toBe(false);
-    expect((await fs.stat(trustFilePath(home))).mode & 0o077).toBe(0);
+    if (process.platform !== "win32") {
+      expect((await fs.stat(trustFilePath(home))).mode & 0o077).toBe(0);
+    }
   });
 
   test("concurrent approvals all survive", async () => {

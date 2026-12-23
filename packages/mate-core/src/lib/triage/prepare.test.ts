@@ -13,6 +13,7 @@ import { markFriction } from "../friction/mark";
 import { writeFrictionSnapshot } from "./context";
 import { prepareTriageSession } from "./prepare";
 import { triageRoot } from "./session";
+import { writeExecutable } from "../../../../../test/executable";
 
 const now = new Date("2027-03-14T12:00:00.000Z");
 const roots: string[] = [];
@@ -25,8 +26,7 @@ async function fixture() {
   const cwd = path.join(root, "acme");
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(cwd, { recursive: true });
-  const claude = path.join(bin, "claude");
-  fs.writeFileSync(claude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n', { mode: 0o755 });
+  writeExecutable(bin, "claude", 'console.log("9.9.9 (Claude Code)");\n');
   return { root, home, bin, cwd };
 }
 
@@ -100,7 +100,7 @@ describe("prepareTriageSession", () => {
     expect(context).toContain("OpenCode (`opencode`): not found");
     expect(context).toContain(`Folder the command ran in: ${f.cwd}`);
     expect(context).toContain("Issue repository: acme/mate");
-    expect(context).toContain(`"cwd": "${f.cwd}"`);
+    expect(context).toContain(`"cwd": ${JSON.stringify(f.cwd)}`);
   });
 
   test("records a failing doctor in place of its report", async () => {

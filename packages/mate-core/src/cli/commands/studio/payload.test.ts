@@ -344,7 +344,7 @@ describe("assembleCompanionPayload", () => {
       }),
     );
 
-    expect(roots).toEqual(["/companions/acme/openspec/specs"]);
+    expect(roots).toEqual([path.normalize("/companions/acme/openspec/specs")]);
   });
 
   test("reads spec scopes with the linked registry IDs", async () => {

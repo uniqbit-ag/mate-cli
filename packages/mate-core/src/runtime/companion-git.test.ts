@@ -170,7 +170,9 @@ interface Harness {
 }
 
 function makeHarness(): Harness {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-companion-git-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "mate-companion-git-")),
+  );
   tempRoots.push(root);
   const bare = path.join(root, "remote.git");
   const seed = path.join(root, "seed");
@@ -359,9 +361,13 @@ describe("companionGit prompt policy", () => {
     const h = makeHarness();
     const marker = path.join(h.root, "prompt-mode");
     const askpass = path.join(h.root, "askpass");
-    fs.writeFileSync(askpass, `#!/bin/sh\nprintf '%s' "$GIT_TERMINAL_PROMPT" > ${marker}\n`, {
-      mode: 0o755,
-    });
+    fs.writeFileSync(
+      askpass,
+      `#!/bin/sh\nprintf '%s' "$GIT_TERMINAL_PROMPT" > ${shellQuoted(marker)}\n`,
+      {
+        mode: 0o755,
+      },
+    );
     const env = h.env("ok", { GIT_SSH_COMMAND: `${shellQuoted(askpass)}`, GIT_SSH_VARIANT: "ssh" });
 
     await companionGit(h.work, { prompt: "never", env }, noTerminal).fetch(["origin"]);

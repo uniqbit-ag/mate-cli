@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function wrappedRepo(companionConfig: string | null = "allowedAgents:\n  - claude\n") {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-")));
   tempRoots.push(root);
   const repoRoot = path.join(root, "acme-app");
   const companionPath = path.join(root, "acme");

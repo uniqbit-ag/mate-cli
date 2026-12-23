@@ -15,7 +15,9 @@ export type AccessFn = (target: string, mode: number) => Promise<void>;
  */
 function profileEntry(target: string, homedir: string): string {
   const home = homedir.endsWith(path.sep) ? homedir : `${homedir}${path.sep}`;
-  return target.startsWith(home) ? `$HOME/${target.slice(home.length)}` : target;
+  return target.startsWith(home)
+    ? `$HOME/${target.slice(home.length).replaceAll(path.sep, "/")}`
+    : target;
 }
 
 /**

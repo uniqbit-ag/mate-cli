@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
+import { writeExecutable } from "../../../../../../test/executable";
 import {
+  claudeAbsolutePathRule,
+  claudeRulePath,
   createClaudePlugin,
   getCompanionClaudeMcpConfigPath,
   getCompanionClaudeSettingsPath,
@@ -10,6 +13,7 @@ import {
   syncCompanionClaudeSettings,
 } from "./claude";
 import type { FrameworkConfig } from "../../../lib/orchestrator/types";
+import { FRAMEWORK_NAME } from "../../../framework";
 import { companionFrameworkConfigPath } from "../../../runtime/policy";
 import { getReactDoctorBinPath, getWrapperBinPath } from "../../../lib/package-paths";
 import { createContextModePlugin } from "../capabilities/context-mode";
@@ -87,10 +91,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 async function makeExecutable(dir: string, name: string): Promise<string> {
-  const filePath = path.join(dir, name);
-  await fs.writeFile(filePath, "#!/bin/sh\nexit 0\n", "utf8");
-  await fs.chmod(filePath, 0o755);
-  return filePath;
+  return writeExecutable(dir, name, "process.exit(0);\n");
 }
 
 afterEach(async () => {
@@ -157,6 +158,24 @@ function hasPostToolHook(
     (group.hooks ?? []).some((hook) => hook.command === command),
   );
 }
+
+describe("claudeRulePath", () => {
+  test("spells a Windows path as Claude Code matches it, and leaves others alone", () => {
+    expect(claudeRulePath("C:\\acme\\.mate\\config", "win32")).toBe("/c/acme/.mate/config");
+    expect(claudeRulePath("/acme/.mate/config", "linux")).toBe("/acme/.mate/config");
+  });
+});
+
+describe("claudeAbsolutePathRule", () => {
+  test("names an absolute path with Claude's `//` prefix, in POSIX form on Windows", () => {
+    expect(claudeAbsolutePathRule("Read", "/acme/companion", "/**", "darwin")).toBe(
+      "Read(//acme/companion/**)",
+    );
+    expect(claudeAbsolutePathRule("Edit", "C:\\acme\\companion", "/**", "win32")).toBe(
+      "Edit(//c/acme/companion/**)",
+    );
+  });
+});
 
 describe("syncCompanionClaudeSettings", () => {
   test("writes no mate hook groups by default (plugin-delivered)", async () => {
@@ -447,8 +466,9 @@ describe("syncCompanionClaudeSettings", () => {
     });
 
     const settings = await readCompanionSettings(companionPath);
-    expect(settings.permissions?.allow).toContain(`Read(${companionPath}/**)`);
-    expect(settings.permissions?.allow).toContain(`Edit(${companionPath}/**)`);
+    expect(settings.permissions?.allow).toContain(`Read(/${claudeRulePath(companionPath)}/**)`);
+    expect(settings.permissions?.allow).toContain(`Edit(/${claudeRulePath(companionPath)}/**)`);
+    expect(settings.permissions?.allow).not.toContain(`Read(${companionPath}/**)`);
     expect(settings.permissions?.allow).not.toContain(`Glob(${companionPath}/**)`);
   });
 
@@ -463,17 +483,22 @@ describe("syncCompanionClaudeSettings", () => {
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.ask).toEqual([
       "Bash(git push:*)",
-      `Edit(/${companionPath}/.mate/config/framework.yaml)`,
-      `Edit(/${companionPath}/.mate/config/mcp.yaml)`,
+      `Edit(/${claudeRulePath(companionPath)}/.mate/config/framework.yaml)`,
+      `Edit(/${claudeRulePath(companionPath)}/.mate/config/mcp.yaml)`,
     ]);
-    expect(settings.permissions?.allow).toContain(`Edit(${companionPath}/**)`);
+    expect(settings.permissions?.allow).toContain(`Edit(/${claudeRulePath(companionPath)}/**)`);
   });
 
-  test("resync removes the legacy Glob companion permission entry", async () => {
+  test("resync replaces the legacy companion rules, which Claude read as relative to the project", async () => {
     const companionPath = await makeTempDir("mate-companion-glob-migrate-");
     await seedSettings(companionPath, {
       permissions: {
-        allow: ["Bash(ls:*)", `Read(${companionPath}/**)`, `Glob(${companionPath}/**)`],
+        allow: [
+          "Bash(ls:*)",
+          `Read(${companionPath}/**)`,
+          `Edit(${companionPath}/**)`,
+          `Glob(${companionPath}/**)`,
+        ],
       },
     });
 
@@ -483,10 +508,12 @@ describe("syncCompanionClaudeSettings", () => {
     });
 
     const settings = await readCompanionSettings(companionPath);
-    expect(settings.permissions?.allow).toContain("Bash(ls:*)");
-    expect(settings.permissions?.allow).toContain(`Read(${companionPath}/**)`);
-    expect(settings.permissions?.allow).toContain(`Edit(${companionPath}/**)`);
-    expect(settings.permissions?.allow).not.toContain(`Glob(${companionPath}/**)`);
+    expect(settings.permissions?.allow).toEqual([
+      "Bash(ls:*)",
+      `Bash(${FRAMEWORK_NAME}:*)`,
+      `Read(/${claudeRulePath(companionPath)}/**)`,
+      `Edit(/${claudeRulePath(companionPath)}/**)`,
+    ]);
   });
 
   test("resync strips the legacy managed banner and preserves user-authored SessionStart hooks", async () => {
@@ -705,7 +732,7 @@ describe("syncCompanionClaudeSettings", () => {
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(openspec:*)");
     expect(settings.permissions?.allow).toContain(
-      `Bash(${path.join(getWrapperBinPath(), "openspec")}:*)`,
+      `Bash(${getWrapperBinPath().replaceAll(path.sep, "/")}/openspec:*)`,
     );
   });
 
@@ -736,7 +763,7 @@ describe("syncCompanionClaudeSettings", () => {
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(ls:*)");
     expect(settings.permissions?.allow).toContain(
-      `Bash(${path.join(getWrapperBinPath(), "openspec")}:*)`,
+      `Bash(${getWrapperBinPath().replaceAll(path.sep, "/")}/openspec:*)`,
     );
     expect(settings.permissions?.allow).not.toContain(graphifyWrapper);
     expect(settings.permissions?.allow).not.toContain("Skill(graphify)");

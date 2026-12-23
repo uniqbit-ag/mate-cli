@@ -28,14 +28,18 @@ describe("the chat credential", () => {
     expect(store.status()).toEqual({ kind: "api-key", source: "startup", setAt: null });
   });
 
-  test("is kept user-only under Mate's home and leaves the environment in place", async () => {
-    const env = { ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN };
-    await credentials(env).set({ name: "ANTHROPIC_API_KEY", value: KEY });
-    const file = chatCredentialFile(home);
-    expect(file).toBe(path.join(home, "studio-chat", "credential.env"));
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
-    expect(env).toEqual({ ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN });
-  });
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(process.platform === "win32")(
+    "is kept user-only under Mate's home and leaves the environment in place",
+    async () => {
+      const env = { ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN };
+      await credentials(env).set({ name: "ANTHROPIC_API_KEY", value: KEY });
+      const file = chatCredentialFile(home);
+      expect(file).toBe(path.join(home, "studio-chat", "credential.env"));
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+      expect(env).toEqual({ ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN });
+    },
+  );
 
   test("the environment's API key comes before its subscription token", () => {
     const store = credentials({ ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN }, true);

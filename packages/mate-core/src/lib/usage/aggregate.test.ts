@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test } from "bun:test";
 
 import { aggregateUsage } from "./aggregate";
@@ -10,12 +11,12 @@ const repository = (id: string, available = true) => ({
   id,
   kind: "working" as const,
   label: `acme/${id}`,
-  path: `/acme/${id}`,
-  aliases: [`/acme/${id}`],
+  path: path.resolve(`/acme/${id}`),
+  aliases: [path.resolve(`/acme/${id}`)],
   available,
 });
 const scope: UsageScope = {
-  companionPath: "/acme/companion",
+  companionPath: path.resolve("/acme/companion"),
   companionId: "companion",
   capabilities: [],
   fingerprint: "acme",
@@ -41,7 +42,10 @@ test("unattributed records keep each row's detail and empty status", () => {
     scope,
     "claude",
     "ok",
-    [observation("acme-web", "/acme/web"), observation("acme-lost", "acme-project", "/other")],
+    [
+      observation("acme-web", path.resolve("/acme/web")),
+      observation("acme-lost", "acme-project", "/other"),
+    ],
     "Pricing note.",
   );
   const snapshot = aggregateUsage(scope, window, [collection], window.start);
@@ -57,7 +61,7 @@ test("unattributed records keep each row's detail and empty status", () => {
 
 test("never infers dollar savings from priced or unpriced provider input", () => {
   const spend = (key: string, model: string, input: number): UsageObservation => ({
-    ...observation(key, "/acme/web"),
+    ...observation(key, path.resolve("/acme/web")),
     model,
     tokens: { input, output: 0, cacheRead: 0, cacheWrite: 0 },
   });
@@ -80,8 +84,8 @@ test("never infers dollar savings from priced or unpriced provider input", () =>
         spend("acme-unpriced", "acme-model", 9_000_000),
       ]),
       sourceResult(savingScope, "rtk", "ok", [
-        saved("acme-web-saved", "/acme/web", 2_000_000),
-        saved("acme-api-saved", "/acme/api", 1_000_000),
+        saved("acme-web-saved", path.resolve("/acme/web"), 2_000_000),
+        saved("acme-api-saved", path.resolve("/acme/api"), 1_000_000),
       ]),
     ],
     window.start,
@@ -107,7 +111,7 @@ test("preserves source-provided savings value and currency without repricing or 
     [
       sourceResult(scope, "claude", "ok", [
         {
-          ...observation("acme-priced", "/acme/web"),
+          ...observation("acme-priced", path.resolve("/acme/web")),
           model: "claude-sonnet-4-6",
           cost: { amount: 0.5, currency: "USD", basis: "reported" },
         },
@@ -116,7 +120,7 @@ test("preserves source-provided savings value and currency without repricing or 
         {
           key: "acme-saved",
           source: "rtk",
-          directory: "/acme/web",
+          directory: path.resolve("/acme/web"),
           timestamp: "2026-11-07T02:00:00Z",
           model: "savings",
           savings: { tokens: 1_000_000, calls: 1, cost: monetary },

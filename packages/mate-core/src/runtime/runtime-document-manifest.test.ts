@@ -8,6 +8,7 @@ import { git, initRepo } from "../../test/git-checkouts";
 import { readWrapState, readWrapStateSync } from "./wrap-state";
 import {
   EMPTY_MANIFEST,
+  claudeProjectKeys,
   confineManifest,
   manifestPath,
   readManifestNotices,
@@ -223,16 +224,29 @@ describe("confineManifest", () => {
   });
 
   test("keeps this repository's own region beside a forged one", () => {
-    const forged = { ...OWN_REGION, at: ["projects", "/x/acme-other", "mcpServers"] };
+    const own = { ...OWN_REGION, at: ["projects", path.resolve("/x/acme"), "mcpServers"] };
+    const forged = { ...OWN_REGION, at: ["projects", path.resolve("/x/acme-other"), "mcpServers"] };
     const { manifest } = confineManifest(
-      json({ documents: { "~/.claude.json": [forged, OWN_REGION] } }),
+      json({ documents: { "~/.claude.json": [forged, own] } }),
       "/x/acme",
     );
-    expect(manifest.documents).toEqual({ "~/.claude.json": [OWN_REGION] });
+    expect(manifest.documents).toEqual({ "~/.claude.json": [own] });
+  });
+
+  test("keeps this repository's region at Claude Code's own key", () => {
+    const [claudeKey] = claudeProjectKeys(path.resolve("/x/acme"));
+    const own = { ...OWN_REGION, at: ["projects", claudeKey!, "mcpServers"] };
+    const { manifest, rejected } = confineManifest(
+      json({ documents: { "~/.claude.json": [own] } }),
+      "/x/acme",
+    );
+    expect(rejected).toEqual([]);
+    expect(manifest.documents).toEqual({ "~/.claude.json": [own] });
   });
 
   test.each(Object.entries(FIXTURES))("rejects nothing an earlier release wrote: %s", (_, raw) => {
-    expect(confineManifest(raw, "/x/acme").rejected).toEqual([]);
+    const written = raw.replaceAll('"/x/acme"', JSON.stringify(path.resolve("/x/acme")));
+    expect(confineManifest(written, "/x/acme").rejected).toEqual([]);
   });
 });
 
@@ -514,5 +528,19 @@ describe("manifest files", () => {
     git(repo, "commit", "-q", "-m", "acme");
 
     expect(readWrapStateSync(repo).runtimes.size).toBe(0);
+  });
+});
+
+describe("claudeProjectKeys", () => {
+  test("on Windows, Claude Code's `/` key first, then the `\\` key earlier releases wrote", () => {
+    expect(claudeProjectKeys("C:\\acme\\repo", "win32")).toEqual([
+      "C:/acme/repo",
+      "C:\\acme\\repo",
+    ]);
+  });
+
+  test("elsewhere, the path itself", () => {
+    expect(claudeProjectKeys("/acme/repo", "darwin")).toEqual(["/acme/repo"]);
+    expect(claudeProjectKeys("/acme/repo", "linux")).toEqual(["/acme/repo"]);
   });
 });

@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { parse as parseYaml } from "yaml";
+import { executableScript, writeExecutable } from "../../../../test/executable";
 
 import { runSetupFlowAtPath } from "../cli/commands/setup";
 import { FRAMEWORK_NAME } from "../framework";
@@ -36,11 +37,7 @@ const pathBeforeGuard = process.env.PATH;
 const prefetchBeforeFile = process.env.MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH;
 const guardBinDir = mkdtempSync(path.join(os.tmpdir(), "mate-setup-guard-bin-"));
 mkdirSync(guardBinDir, { recursive: true });
-for (const name of ["rtk"]) {
-  const stubPath = path.join(guardBinDir, name);
-  writeFileSync(stubPath, "#!/bin/sh\nexit 0\n", "utf8");
-  chmodSync(stubPath, 0o755);
-}
+for (const name of ["rtk"]) writeExecutable(guardBinDir, name, "process.exit(0);\n");
 process.env.PATH = `${guardBinDir}${path.delimiter}${process.env.PATH ?? ""}`;
 
 const originalPath = process.env.PATH;
@@ -55,9 +52,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 
 async function installOpenSpecStub(root: string): Promise<void> {
   const binDir = path.join(root, "bin");
-  const stubPath = path.join(binDir, "openspec");
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     'import path from "node:path";',
     "const args = process.argv.slice(2);",
@@ -88,10 +83,8 @@ async function installOpenSpecStub(root: string): Promise<void> {
     "",
   ].join("\n");
 
-  await fs.mkdir(binDir, { recursive: true });
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-  openSpecCliDeps.locate = () => ({ bin: stubPath });
+  writeExecutable(binDir, "openspec", source);
+  openSpecCliDeps.locate = () => ({ bin: executableScript(binDir, "openspec") });
   process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
 }
 
@@ -248,9 +241,11 @@ describe("executeSetup", () => {
     );
     await installOpenSpecStub(root);
     const log = path.join(root, "rtk.log");
-    await fs.writeFile(path.join(root, "bin", "rtk"), `#!/bin/sh\necho "$*" >> "${log}"\n`, {
-      mode: 0o755,
-    });
+    writeExecutable(
+      path.join(root, "bin"),
+      "rtk",
+      `require("node:fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");\n`,
+    );
     const uninstalls = async () =>
       (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.includes("--uninstall"));
     const setup = (capabilities: { name: string }[]) =>
@@ -1192,8 +1187,7 @@ describe("executeSetup", () => {
 
     const binDir = path.join(root, "bin");
     await fs.mkdir(binDir, { recursive: true });
-    await fs.writeFile(path.join(binDir, "rtk"), "#!/bin/sh\nexit 0\n", "utf8");
-    await fs.chmod(path.join(binDir, "rtk"), 0o755);
+    writeExecutable(binDir, "rtk", "process.exit(0);\n");
     process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
 
     await executeSetup(
@@ -1404,8 +1398,7 @@ describe("applySetupCompatibilities", () => {
     await installOpenSpecStub(root);
 
     const binDir = path.join(root, "bin");
-    await fs.writeFile(path.join(binDir, "rtk"), "#!/bin/sh\nexit 0\n", "utf8");
-    await fs.chmod(path.join(binDir, "rtk"), 0o755);
+    writeExecutable(binDir, "rtk", "process.exit(0);\n");
     process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
 
     const stderrChunks: string[] = [];

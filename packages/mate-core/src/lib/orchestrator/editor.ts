@@ -6,6 +6,7 @@ import { launcherInvocation } from "../../runtime/session-prepare-runner";
 import { workspaceDocumentPath } from "./projection-entries";
 import { project } from "./working-repo-projection";
 import { errorMessage } from "../../runtime/error-message";
+import { withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 
 type SpawnLike = typeof spawn;
 
@@ -147,12 +148,13 @@ export async function openEditorWorkspace(
 
   const warnNotStarted = (spawnError: unknown) =>
     warn(`failed to open the workspace in ${cli}: ${errorMessage(spawnError)}`);
-  const invocation = launcherInvocation(resolved.binary, [workspacePath]);
   let child: ReturnType<SpawnLike>;
   try {
+    const invocation = launcherInvocation(resolved.binary, [workspacePath]);
     child = spawnProcess(invocation.command, invocation.args, {
       stdio: "ignore",
       detached: true,
+      env: withoutCurrentFolderGuard(process.env),
       windowsHide: true,
       windowsVerbatimArguments: invocation.verbatim,
     });

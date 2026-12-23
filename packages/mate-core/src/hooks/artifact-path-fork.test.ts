@@ -30,6 +30,12 @@ const CASE_INSENSITIVE_FS = (() => {
 const REGISTRY_CONTENT = "companions: []\n";
 const ARTIFACT = "openspec/changes/acme/proposal.md";
 let originalHome: string | undefined;
+let originalUserProfile: string | undefined;
+
+function useHome(home: string): void {
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+}
 
 function git(cwd: string, ...args: string[]): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -126,6 +132,7 @@ function unmanagedEnv(fixture: Fixture): HookEnv {
 function managedEnv(fixture: Fixture): HookEnv {
   return {
     HOME: fixture.home,
+    USERPROFILE: fixture.home,
     MATE_ARTIFACT_PATH: fixture.companion,
     MATE_REPO_PATH: fixture.repo,
   };
@@ -141,11 +148,14 @@ async function writeVerdict(fixture: Fixture, target: string, env: HookEnv): Pro
 
 beforeEach(() => {
   originalHome = process.env.HOME;
+  originalUserProfile = process.env.USERPROFILE;
 });
 
 afterEach(() => {
   if (originalHome === undefined) delete process.env.HOME;
   else process.env.HOME = originalHome;
+  if (originalUserProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = originalUserProfile;
   for (const root of tempRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -153,7 +163,7 @@ describe("the Claude guard and a forked companion", () => {
   test("denies an artifact write, naming the fork and the recovery command", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     const outcome = await writeVerdict(
       fixture,
@@ -169,7 +179,7 @@ describe("the Claude guard and a forked companion", () => {
   test("allows the write when the companion is only ahead", async () => {
     const fixture = makeFixture();
     aheadOnly(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     expect(
       (await writeVerdict(fixture, path.join(fixture.companion, ARTIFACT), unmanagedEnv(fixture)))
@@ -180,7 +190,7 @@ describe("the Claude guard and a forked companion", () => {
   test("allows the write when the companion is only behind", async () => {
     const fixture = makeFixture();
     behindOnly(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     expect(
       (await writeVerdict(fixture, path.join(fixture.companion, ARTIFACT), unmanagedEnv(fixture)))
@@ -191,7 +201,7 @@ describe("the Claude guard and a forked companion", () => {
   test("allows a non-artifact write while the history has forked", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     expect(
       (
@@ -207,7 +217,7 @@ describe("the Claude guard and a forked companion", () => {
   test("allows the write in a managed session, so a launch's Git decision stands", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     expect(
       (await writeVerdict(fixture, path.join(fixture.companion, ARTIFACT), managedEnv(fixture)))
@@ -218,7 +228,7 @@ describe("the Claude guard and a forked companion", () => {
   test("keeps the working-repository path refusal's message when both reasons apply", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     const outcome = await writeVerdict(
       fixture,
@@ -237,7 +247,7 @@ describe("the Claude guard and a forked companion", () => {
     git(fixture.companion, "branch", "--unset-upstream");
     git(fixture.companion, "remote", "remove", "origin");
     git(fixture.companion, "update-ref", "-d", "refs/remotes/origin/main");
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     expect(
       (await writeVerdict(fixture, path.join(fixture.companion, ARTIFACT), unmanagedEnv(fixture)))
@@ -248,12 +258,12 @@ describe("the Claude guard and a forked companion", () => {
   test("refuses a Bash redirect into the companion while the history has forked", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     const outcome = await evaluate(
       {
         tool_name: "Bash",
-        tool_input: { command: `echo hi > ${path.join(fixture.companion, ARTIFACT)}` },
+        tool_input: { command: `echo hi > '${path.join(fixture.companion, ARTIFACT)}'` },
       },
       unmanagedEnv(fixture),
       fixture.repo,
@@ -266,7 +276,7 @@ describe("the Claude guard and a forked companion", () => {
   test("computes the verdict at most once per interval rather than per write", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
     const target = path.join(fixture.companion, ARTIFACT);
 
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(2);
@@ -282,14 +292,14 @@ describe("a forked companion's ignored paths", () => {
   test("the Claude guard allows a write and a Bash redirect to an ignored path", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
     const target = path.join(fixture.companion, IGNORED);
 
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(0);
     expect(
       (
         await evaluate(
-          { tool_name: "Bash", tool_input: { command: `echo hi > ${target}` } },
+          { tool_name: "Bash", tool_input: { command: `echo hi > '${target}'` } },
           unmanagedEnv(fixture),
           fixture.repo,
         )
@@ -302,7 +312,7 @@ describe("a forked companion's ignored paths", () => {
     async () => {
       const fixture = makeFixture();
       forkHistory(fixture);
-      process.env.HOME = fixture.home;
+      useHome(fixture.home);
 
       await expectBothRefuse(
         fixture,
@@ -314,7 +324,7 @@ describe("a forked companion's ignored paths", () => {
   test("the middleware permits a write to an ignored path", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     await expect(
       refuseForkedCompanionWrite(
@@ -332,7 +342,7 @@ describe("a forked companion's ignored paths", () => {
     git(fixture.companion, "add", "-f", tracked);
     git(fixture.companion, "commit", "-qm", "track kept");
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
   }
 
   async function expectBothRefuse(fixture: Fixture, target: string): Promise<void> {
@@ -385,7 +395,7 @@ describe("both runtimes return the same verdict", () => {
     test(`${name}`, async () => {
       const fixture = makeFixture();
       prepare(fixture);
-      process.env.HOME = fixture.home;
+      useHome(fixture.home);
       const target = path.join(fixture.companion, ARTIFACT);
 
       const claudeRefused =
@@ -409,7 +419,7 @@ describe("both runtimes return the same verdict", () => {
   test("the middleware permits a managed session with a forked history", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     await expect(
       refuseForkedCompanionWrite(
@@ -423,7 +433,7 @@ describe("both runtimes return the same verdict", () => {
   test("the middleware permits a non-artifact write while the history has forked", async () => {
     const fixture = makeFixture();
     forkHistory(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     await expect(
       refuseForkedCompanionWrite(
@@ -440,7 +450,7 @@ describe("both runtimes return the same verdict", () => {
     git(fixture.companion, "update-ref", "-d", "refs/remotes/origin/main");
     git(fixture.companion, "branch", "--unset-upstream");
     git(fixture.companion, "remote", "remove", "origin");
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     await expect(
       refuseForkedCompanionWrite(
@@ -461,7 +471,7 @@ describe("a forked-companion refusal is recorded as friction", () => {
     const fixture = makeFixture();
     forkHistory(fixture);
     selectFriction(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
 
     const outcome = await writeVerdict(
       fixture,
@@ -479,7 +489,7 @@ describe("a forked-companion refusal is recorded as friction", () => {
     const fixture = makeFixture();
     forkHistory(fixture);
     selectFriction(fixture);
-    process.env.HOME = fixture.home;
+    useHome(fixture.home);
     let before: ((event: Record<string, unknown>) => Promise<void>) | undefined;
     const api = {
       location: { directory: fixture.repo },

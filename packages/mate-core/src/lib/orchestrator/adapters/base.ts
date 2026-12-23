@@ -10,6 +10,9 @@ import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import type { MateGuidanceFile } from "../../../runtime/guidance";
 import { policyDocument, resolveSecretPolicy } from "../../../runtime/policy";
 import { OPENSPEC_ENABLED } from "../../../runtime/session-variables";
+import { withoutCurrentFolderGuard } from "../../../runtime/windows-programs";
+import { commandInvocation } from "../../command-invocation";
+import { invocationEnv } from "../../../runtime/session-prepare-runner";
 import { getWrapperBinPath } from "../../package-paths";
 import { buildOpenCodeGuidance } from "../opencode-guidance";
 import { buildProjection, companionEnvironment, projectionEnvironment } from "../projection-record";
@@ -158,7 +161,7 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
   environment(context: AdapterContext): NodeJS.ProcessEnv {
     const session = mateSessionEnvironment(context);
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
+      ...withoutCurrentFolderGuard(process.env),
       ...session,
       PATH: prependPathEntry(process.env.PATH, session[MATE_ENV.wrapperBinPath] ?? ""),
     };
@@ -222,10 +225,12 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
       };
 
       try {
-        child = spawn(launch.command, launch.args, {
+        const invocation = commandInvocation(launch.command, launch.args, launch.env.PATH ?? "");
+        child = spawn(invocation.command, invocation.args, {
           cwd: context.launchWorkingDirectory,
-          env: launch.env,
+          env: invocationEnv(invocation, launch.env),
           stdio: this.interactive ? "inherit" : "pipe",
+          windowsVerbatimArguments: invocation.verbatim,
         });
       } catch (error) {
         removeHandlers();

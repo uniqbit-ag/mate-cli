@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import { FRAMEWORK_NAME } from "./framework";
 import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
@@ -156,6 +154,19 @@ export function hasRtkCapability(capabilities: GuidanceCapability[] = []): boole
 /** Claude only: no other runtime isolates a session it moved into a worktree. */
 const ENTERED_WORKTREE_GIT_RULE = `    <rule id="entered-worktree-git" severity="critical">After EnterWorktree moves this session into a linked worktree, run every git command as RTK_DISABLED=1 git ... (for example RTK_DISABLED=1 git status): Claude Code's worktree guard refuses git run through RTK there. Run other commands as usual.</rule>`;
 
+/**
+ * The wrapper `name` in `wrapperBinPath` as an agent's shell runs it. On Windows every `\`
+ * becomes `/`: Git Bash drops an unquoted backslash, and Windows reads either separator.
+ */
+export function wrapperCommand(
+  wrapperBinPath: string,
+  name: string,
+  platform: NodeJS.Platform = typeof process === "undefined" ? "linux" : process.platform,
+): string {
+  const folder = platform === "win32" ? wrapperBinPath.replaceAll("\\", "/") : wrapperBinPath;
+  return `${folder}/${name}`;
+}
+
 /** `enteredWorktreeGit` adds the `entered-worktree-git` rule only with the `rtk` capability. */
 export function buildCompanionPolicyXml(
   context: GuidanceContext,
@@ -164,7 +175,7 @@ export function buildCompanionPolicyXml(
   const { wrapperBinPath } = options;
   const openspec = hasOpenspecCapability(context.capabilities);
   const example = openspec
-    ? `Correct: ${path.join(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... .`
+    ? `Correct: ${wrapperCommand(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... .`
     : "Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name.";
   const bareRule = openspec
     ? "Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions."
@@ -186,7 +197,7 @@ export function buildCompanionPolicyXml(
     "    <cli-tools>",
     ...(openspec
       ? [
-          `      <cli name="openspec" type="wrapper" invokeAs="${path.join(wrapperBinPath, "openspec")}" />`,
+          `      <cli name="openspec" type="wrapper" invokeAs="${wrapperCommand(wrapperBinPath, "openspec")}" />`,
         ]
       : []),
     `      <cli name="${FRAMEWORK_NAME}" type="global" invokeAs="${FRAMEWORK_NAME}" />`,

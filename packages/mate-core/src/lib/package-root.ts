@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { errnoCode } from "../runtime/errno";
+import { realpathSync } from "../runtime/real-path";
 
 /**
  * Resolve the distribution package containing a CLI entrypoint.
@@ -16,7 +17,7 @@ export function resolvePackageRoot(
 
   let current: string;
   try {
-    current = path.dirname(fs.realpathSync(entrypoint));
+    current = path.dirname(realpathSync(entrypoint));
   } catch {
     return undefined;
   }

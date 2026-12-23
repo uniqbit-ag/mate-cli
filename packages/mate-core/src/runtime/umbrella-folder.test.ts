@@ -13,7 +13,7 @@ let root: string;
 let umbrella: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-umbrella-ids-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-umbrella-ids-")));
   umbrella = path.join(root, "acme");
   fs.mkdirSync(umbrella);
 });

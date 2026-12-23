@@ -1,0 +1,428 @@
+name: Integration
+
+# Tests the CLI on Linux, macOS and Windows: the packed npm packages from every
+# supported shell, and the test suites of every package. A release workflow may
+# call it for its commit, so it keeps a release's rules: SHA-pinned actions,
+# read-only token, no secrets.
+on:
+  schedule:
+    - cron: "0 0 * * *"
+      timezone: "Europe/Berlin"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to test
+        required: true
+        type: string
+  # A workflow can be dispatched only once it is on the default branch.
+  pull_request:
+    paths:
+      - ".github/workflows/integration.yml"
+      - ".github/scripts/install-wsl-tools.sh"
+      - ".github/scripts/annotate-failures.sh"
+      - "apps/mate-cli/src/test/installed-cli*.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Tests that commit inside the checkout must not fire its lefthook hooks.
+  LEFTHOOK: "0"
+
+jobs:
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Pack the published npm packages
+        run: |
+          mkdir packs
+          npm pack --pack-destination packs \
+            --workspace @uniqbit/mate-core --workspace @uniqbit/mate --workspace @uniqbit/mate-mcp
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packs
+          path: packs/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  installed:
+    name: Installed CLI (${{ matrix.os }})
+    needs: [pack]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            shells: bash,zsh,fish,pwsh
+          - os: macos-latest
+            shells: bash,zsh,pwsh
+          - os: windows-latest
+            shells: bash,pwsh,powershell,cmd
+    defaults:
+      run:
+        # On Windows this puts Git Bash before the WSL launcher, also named bash.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Install zsh and fish
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes zsh fish
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packs
+          path: ${{ runner.temp }}/packs
+
+      # mate-mcp can pin an older mate-core than the one packed; the override gives it the packed one.
+      - name: Install the packed packages in an empty project
+        run: |
+          mkdir "$RUNNER_TEMP/installed"
+          cd "$RUNNER_TEMP/installed"
+          npm init --yes
+          npm install --no-audit --no-fund ../packs/uniqbit-mate-core-*.tgz ../packs/uniqbit-mate-[0-9]*.tgz
+          npm pkg set 'overrides.@uniqbit/mate-core=$@uniqbit/mate-core'
+          npm install --no-audit --no-fund ../packs/uniqbit-mate-mcp-*.tgz
+          npm ls @uniqbit/mate-core
+
+      - name: Test the installed CLI
+        working-directory: apps/mate-cli
+        env:
+          MATE_TEST_INSTALLED_BIN: ${{ runner.temp }}/installed/node_modules/.bin
+          TEST_REQUIRED_SHELLS: ${{ matrix.shells }}
+        run: bash ../../.github/scripts/annotate-failures.sh bun run test -- src/test/installed-cli.test.ts
+
+  suites:
+    name: Suites (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          # The macOS runner has three cores; with a worker per core, Git-heavy tests outlast their timeout.
+          - os: macos-latest
+            workers: 2
+    env:
+      TEST_WORKERS: ${{ matrix.workers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test mate-core
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-core test
+
+      - name: Typecheck mate-studio
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio typecheck
+
+      # Also builds the Studio app that the mate-cli tests serve.
+      - name: Test mate-studio
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio test
+
+      - name: Test mate-cli
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd apps/mate-cli test
+
+      - name: Test mate-mcp
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-mcp test
+
+      - name: Test mate-vscode
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-vscode test
+
+
+  # The complete suites, natively on Windows. Tests written for macOS and Linux fail here until
+  # they are made portable or the Windows bug they find is fixed.
+  # The complete suites, natively on Windows.
+  suites-windows:
+    name: Suites (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        # Puts Git Bash before the WSL launcher, also named bash.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test mate-core
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-core test
+
+      - name: Typecheck mate-studio
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio typecheck
+
+      # Also builds the Studio app that the mate-cli tests serve.
+      - name: Test mate-studio
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio test
+
+      - name: Test mate-cli
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd apps/mate-cli test
+
+      - name: Test mate-mcp
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-mcp test
+
+      - name: Test mate-vscode
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-vscode test
+
+  # mate inside WSL, as a Windows user runs it: a normal user, with the sample project in the Linux
+  # home folder or on the Windows drive.
+  wsl:
+    name: WSL (${{ matrix.location }})
+    needs: [pack]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        location: [linux-home, windows-drive]
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packs
+          path: ${{ runner.temp }}/packs
+
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: git curl unzip xz-utils ca-certificates zsh fish
+          wsl-shell-user: acme
+
+      # As in a person's own distribution: their user is the default one and owns the Windows drive.
+      - name: Make acme the default user
+        shell: wsl-bash -u root {0}
+        run: |
+          printf '[boot]\nsystemd=true\n\n[user]\ndefault=acme\n\n[automount]\noptions = "uid=%s,gid=%s"\n' \
+            "$(id -u acme)" "$(id -g acme)" > /etc/wsl.conf
+
+      - name: Restart the distribution with its new settings
+        shell: pwsh
+        run: wsl --terminate Ubuntu-24.04
+
+      - name: Install Node.js and Bun
+        shell: wsl-bash -u root {0}
+        run: bash "$(wslpath '${{ github.workspace }}')/.github/scripts/install-wsl-tools.sh" 24 1.4.4
+
+      - name: Copy the checkout into the distribution
+        run: |
+          git config --global --add safe.directory '*'
+          git clone --quiet "file://$(wslpath '${{ github.workspace }}')" ~/mate-cli
+          cd ~/mate-cli
+          LEFTHOOK=0 bun install --frozen-lockfile
+
+      - name: Install the packed packages in an empty project
+        run: |
+          mkdir ~/installed
+          cd ~/installed
+          npm init --yes > /dev/null
+          packs="$(wslpath '${{ runner.temp }}')/packs"
+          npm install --no-audit --no-fund "$packs"/uniqbit-mate-core-*.tgz "$packs"/uniqbit-mate-[0-9]*.tgz
+          npm pkg set 'overrides.@uniqbit/mate-core=$@uniqbit/mate-core'
+          npm install --no-audit --no-fund "$packs"/uniqbit-mate-mcp-*.tgz
+          npm ls @uniqbit/mate-core
+
+      - name: Test the installed CLI
+        run: |
+          cd ~/mate-cli/apps/mate-cli
+          if [ "${{ matrix.location }}" = windows-drive ]; then
+            export MATE_TEST_SAMPLE_PARENT=/mnt/c/mate-integration
+          fi
+          LEFTHOOK=0 MATE_TEST_INSTALLED_BIN="$HOME/installed/node_modules/.bin" TEST_REQUIRED_SHELLS=bash,zsh,fish \
+            bash ../../.github/scripts/annotate-failures.sh bun run test -- src/test/installed-cli.test.ts
+
+      - name: Test every package
+        if: ${{ !cancelled() && matrix.location == 'linux-home' }}
+        run: |
+          cd ~/mate-cli
+          export LEFTHOOK=0
+          status=0
+          bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-core test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio typecheck || status=1
+          bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --cwd apps/mate-cli test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-mcp test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-vscode test || status=1
+          exit "$status"
+
+  # The appliance on every runner that can start containers: its test suite, then the real image,
+  # built and checked as the release does. macOS is not among them: GitHub's Apple Silicon runners
+  # cannot start the Linux VM that Docker and Podman need, and its Intel runners are going away.
+  containers:
+    name: Containers (${{ matrix.os }}, ${{ matrix.runtime }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, runtime: docker, arch: amd64 }
+          - { os: ubuntu-latest, runtime: podman, arch: amd64 }
+          - { os: ubuntu-24.04-arm, runtime: docker, arch: arm64 }
+          - { os: ubuntu-24.04-arm, runtime: podman, arch: arm64 }
+    env:
+      MATE_CONTAINER_RUNTIME: ${{ matrix.runtime }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Check the container runtime
+        run: ${{ matrix.runtime }} info
+
+      - name: Install dependencies
+        id: install
+        run: bun install --frozen-lockfile
+
+      - name: Test mate-container
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-container test
+
+      - name: Build the appliance image
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: apps/mate-container
+        run: bash ../../.github/scripts/annotate-failures.sh bun scripts/build.ts --tag mate-appliance:integration
+
+      - name: Verify the appliance image
+        working-directory: apps/mate-container
+        run: |
+          version="$(bun --print 'require("./src/image-inputs").readImageInputs().mate.version')"
+          bash ../../.github/scripts/annotate-failures.sh bun scripts/verify-image.ts --image mate-appliance:integration --mate-version "$version" --arch ${{ matrix.arch }}
+
+  # The appliance on Windows: Docker Desktop and Podman run their engine in WSL2, and so does this job.
+  containers-wsl:
+    name: Containers (windows-latest, ${{ matrix.runtime }} in WSL2)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [docker, podman]
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: git curl unzip xz-utils ca-certificates docker.io docker-buildx podman
+
+      - name: Install Node.js and Bun
+        run: bash "$(wslpath '${{ github.workspace }}')/.github/scripts/install-wsl-tools.sh" 24 1.4.4
+
+      - name: Copy the checkout into the distribution
+        run: |
+          git config --global --add safe.directory '*'
+          git clone --quiet "file://$(wslpath '${{ github.workspace }}')" ~/mate-cli
+          cd ~/mate-cli
+          LEFTHOOK=0 bun install --frozen-lockfile
+
+      # One step, so the Docker daemon it starts lives while the tests use it.
+      - name: Test, build and verify the appliance
+        run: |
+          export MATE_CONTAINER_RUNTIME=${{ matrix.runtime }}
+          # The appliance recipe reads TARGETARCH, which only BuildKit sets.
+          export DOCKER_BUILDKIT=1
+          if [ "$MATE_CONTAINER_RUNTIME" = docker ]; then
+            dockerd > /tmp/dockerd.log 2>&1 &
+            for _ in $(seq 60); do docker info > /dev/null 2>&1 && break; sleep 2; done
+          fi
+          "$MATE_CONTAINER_RUNTIME" info
+          cd ~/mate-cli
+          LEFTHOOK=0 bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-container test
+          cd apps/mate-container
+          bash ../../.github/scripts/annotate-failures.sh bun scripts/build.ts --tag mate-appliance:integration
+          version="$(bun --print 'require("./src/image-inputs").readImageInputs().mate.version')"
+          bash ../../.github/scripts/annotate-failures.sh bun scripts/verify-image.ts --image mate-appliance:integration --mate-version "$version" --arch amd64

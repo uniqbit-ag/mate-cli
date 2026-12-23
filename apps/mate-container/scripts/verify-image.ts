@@ -291,10 +291,21 @@ export function runLayerScan(runtime: string, image: string, workDir: string): C
 const FORBIDDEN_PATH =
   /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ecdsa|id_ed25519|auth\.json|\.?credentials(\.json)?|\.docker\/config\.json|update-(?:state|notice)-[^/]*\.yaml)$/;
 
+/** npm's own default config, which the npm package of the digest-pinned Node base image ships. */
+const BASE_IMAGE_FILES = new Set(["usr/local/lib/node_modules/npm/.npmrc"]);
+
+const NPM_CREDENTIAL =
+  /^\s*(?:[^#;=\n]*:)?(?:_auth|_authToken|_password|username|password|cert|key|certfile|keyfile)\s*=/im;
+
 const LISTING_BUFFER = 1024 * 1024 * 1024;
 
 function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): string {
   return result.error?.message ?? (result.stderr?.trim() || fallback);
+}
+
+/** Names the archive without its folder: GNU tar takes `C:` in a path for a remote host. */
+function tarArgs(mode: string, archive: string, ...members: string[]): [string[], { cwd: string }] {
+  return [[mode, path.basename(archive), ...members], { cwd: path.dirname(archive) }];
 }
 
 function scanLayers(
@@ -308,7 +319,8 @@ function scanLayers(
     return { ok: false, detail: `could not export the image: ${spawnFailure(saved, "no output")}` };
   }
 
-  const manifest = spawnSync("tar", ["-xOf", archive, "manifest.json"], { encoding: "utf8" });
+  const [args, options] = tarArgs("-xOf", archive, "manifest.json");
+  const manifest = spawnSync("tar", args, { ...options, encoding: "utf8" });
   const layers = manifest.status === 0 ? manifestLayers(manifest.stdout) : null;
   if (layers === null) {
     return {
@@ -323,8 +335,11 @@ function scanLayers(
     if (typeof listing === "string") {
       return { ok: false, detail: `could not list layer ${layer}: ${listing}` };
     }
-    for (const entry of listing) {
-      if (FORBIDDEN_PATH.test(entry)) offenders.push(`${layer}: ${entry.replace(/^\.\//, "")}`);
+    for (const entry of listing.entries) {
+      const entryPath = entry.replace(/^\.\//, "");
+      if (!FORBIDDEN_PATH.test(entryPath)) continue;
+      if (BASE_IMAGE_FILES.has(entryPath) && listing.harmless.has(entry)) continue;
+      offenders.push(`${layer}: ${entryPath}`);
     }
   }
   return { ok: offenders.length === 0, detail: offenders.join("\n") || "none" };
@@ -347,10 +362,24 @@ function manifestLayers(text: string): string[] | null {
   return layers.length === 0 ? null : [...new Set(layers)];
 }
 
-function listLayer(archive: string, layer: string, layerFile: string): string[] | string {
+interface LayerListing {
+  entries: string[];
+  /** The base image's own files that hold no credential. */
+  harmless: Set<string>;
+}
+
+function holdsNoCredential(layerFile: string, entry: string): boolean {
+  const [args, options] = tarArgs("-xOf", layerFile, entry);
+  const read = spawnSync("tar", args, { ...options, encoding: "utf8" });
+  return read.status === 0 && !NPM_CREDENTIAL.test(read.stdout);
+}
+
+function listLayer(archive: string, layer: string, layerFile: string): LayerListing | string {
   const out = fs.openSync(layerFile, "w");
   try {
-    const extracted = spawnSync("tar", ["-xOf", archive, layer], {
+    const [args, options] = tarArgs("-xOf", archive, layer);
+    const extracted = spawnSync("tar", args, {
+      ...options,
       stdio: ["ignore", out, "pipe"],
       encoding: "utf8",
     });
@@ -359,13 +388,20 @@ function listLayer(archive: string, layer: string, layerFile: string): string[] 
     fs.closeSync(out);
   }
   try {
-    const listed = spawnSync("tar", ["-tf", layerFile], {
+    const [args, options] = tarArgs("-tf", layerFile);
+    const listed = spawnSync("tar", args, {
+      ...options,
       encoding: "utf8",
       maxBuffer: LISTING_BUFFER,
     });
     if (listed.error || listed.status !== 0)
       return spawnFailure(listed, "not a readable tar archive");
-    return listed.stdout.split("\n").filter(Boolean);
+    const entries = listed.stdout.split("\n").filter(Boolean);
+    const harmless = entries.filter(
+      (entry) =>
+        BASE_IMAGE_FILES.has(entry.replace(/^\.\//, "")) && holdsNoCredential(layerFile, entry),
+    );
+    return { entries, harmless: new Set(harmless) };
   } finally {
     fs.rmSync(layerFile, { force: true });
   }

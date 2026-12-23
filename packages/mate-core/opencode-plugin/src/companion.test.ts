@@ -116,7 +116,7 @@ describe("OpenCode companion registration", () => {
         expect(shell.env.MATE_WRAPPER_BIN_PATH).toBe("/package/wrappers/bin");
         expect(shell.env.MATE_VERSION).toBe("0.14.0-test");
         expect(shell.env.MATE_NAME).toBe("mate");
-        expect(shell.env.PATH).toBe("/package/wrappers/bin:/usr/bin");
+        expect(shell.env.PATH).toBe(["/package/wrappers/bin", "/usr/bin"].join(path.delimiter));
         expect(shell.env.MATE_GUIDANCE_JSON).toBe("");
 
         const [prompt] = await system("base");
@@ -337,6 +337,7 @@ more content
 describe("wrapper path without a launch environment", () => {
   const launchEnv = (home: string, companion: string, repo: string) => ({
     HOME: home,
+    USERPROFILE: home,
     MATE_ARTIFACT_PATH: companion,
     MATE_REPO_PATH: repo,
     MATE_GUIDANCE_JSON: GUIDANCE_JSON,
@@ -359,7 +360,7 @@ describe("wrapper path without a launch environment", () => {
       const [prompt] = await system("base");
 
       expect(shell.env.MATE_WRAPPER_BIN_PATH).toBe(runtimeWrapperBinPath(root));
-      expect(prompt).toContain(path.join(runtimeWrapperBinPath(root), "openspec"));
+      expect(prompt).toContain(`${runtimeWrapperBinPath(root)}/openspec`);
       expect(prompt).not.toContain("$MATE_WRAPPER_BIN_PATH");
     });
   });

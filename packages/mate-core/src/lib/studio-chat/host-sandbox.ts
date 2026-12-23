@@ -1,5 +1,5 @@
 import { spawn as spawnChild, type ChildProcess } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
@@ -7,12 +7,14 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { HarnessV1NetworkSandboxSession } from "@ai-sdk/harness";
 
-import { freeLoopbackPort, signalProcessGroup, within } from "../../runtime/host-process";
-import { isWithin, physicalPath } from "../../runtime/physical-path";
+import { freeLoopbackPort, within } from "../../runtime/host-process";
+import { fromGitBashPath, isWithin, physicalPath } from "../../runtime/physical-path";
+import { createProcessGroup, type ProcessGroup } from "../../runtime/process-group";
 import { mateHome } from "../../runtime/runtime-directory";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { CHAT_HARNESS_NAMES, type ChatHarness } from "./agent";
 import { harnessVersion } from "./claude-executable";
+import { gitBash, withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 
 type SandboxSession = ReturnType<HarnessV1NetworkSandboxSession["restricted"]>;
 type ProcessOptions = {
@@ -31,6 +33,7 @@ export interface HostSandboxOptions {
   /** Names the default install folder; defaults to the installed harness's version. */
   harnessVersion?: string;
   env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
 }
 
 export interface HostSandbox extends HarnessV1NetworkSandboxSession {
@@ -71,7 +74,7 @@ const BOOTSTRAP_LINK = path.join(".ai-sdk-harness", ".harness-bootstrap");
 const WILDCARD_BIND = 'host: "0.0.0.0"';
 const LOOPBACK_BIND = 'host: "127.0.0.1"';
 const BRIDGE_COMMAND =
-  /^\s*(?:node|bun)\s+'([^']*\/bridge\.mjs)'(?:\s+--[\w-]+\s+'(?:[^']|'\\'')*')*\s*$/;
+  /^\s*(?:node|bun)\s+'([^']*[\\/]bridge\.mjs)'(?:\s+--[\w-]+\s+'(?:[^']|'\\'')*')*\s*$/;
 const SCRIPT_START =
   /(?:^|[;&|(\n"'`]|\$\(|\bexec)\s*(?:node|bunx|npx|deno|tsx|bun(?!\s+install\s))(?:\s|$)/;
 const LOCKFILE_INSTALL =
@@ -80,6 +83,7 @@ const LOCKFILE_INSTALL =
 const STOP_GRACE_MS = 2_000;
 
 const VERSION_CHECK = /^\s*\.\/node_modules\/\.bin\/claude\s+--version\s*$/;
+const SCRIPT_FILE = /\.[cm]?js$/i;
 
 function bootstrapRoot(): string {
   return path.join(mateHome(), "cache", "studio-chat", "harness-bootstrap");
@@ -95,6 +99,31 @@ async function defaultBootstrapCache(version?: string): Promise<string> {
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+const QUOTED = /'((?:[^']|'\\'')*)'/g;
+
+/**
+ * On Windows, the bridge command with each quoted Git Bash drive path (`'/c/acme'`) spelled as
+ * Windows does (`'C:\acme'`): Bun and Claude Code are Windows programs, and Git Bash leaves an
+ * argument as it is under `MSYS_NO_PATHCONV`.
+ */
+export function nativeBridgeCommand(
+  command: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform !== "win32") return command;
+  return command.replace(QUOTED, (quoted, value: string) => {
+    const written = value.replaceAll("'\\''", "'");
+    const native = fromGitBashPath(written, platform);
+    return native === written ? quoted : shellQuote(native);
+  });
+}
+
+/** The command the SDK would start `claude` with: a script runs with the bridge's Bun. */
+function claudeVersionCommand(executable: string): string {
+  const quoted = shellQuote(executable);
+  return SCRIPT_FILE.test(executable) ? `bun ${quoted} --version` : `${quoted} --version`;
 }
 
 /** With `omitOptional`, installs skip Claude's native binaries, which are optional packages. */
@@ -114,9 +143,9 @@ export function loopbackBridge(source: string): string {
 }
 
 const PRE_TOOL_USE = /PreToolUse:\s*\[/;
-const READ_GUARD_MARK = "/* mate-studio-chat: reads stay in the companion, v3 */";
+const READ_GUARD_MARK = "/* mate-studio-chat: reads stay in the companion, v4 */";
 const LEGACY_READ_GUARD =
-  /\/\* mate-studio-chat: reads stay in the companion(?:, v2)? \*\/ \{[\s\S]*?\n {2}\}(?:\)\(\))?\],\n\}, /;
+  /\/\* mate-studio-chat: reads stay in the companion(?:, v[23])? \*\/ \{[\s\S]*?\n {2}\}(?:\)\(\))?\],\n\}, /;
 const READ_GUARD = `${READ_GUARD_MARK} {
   matcher: "Read|Grep|Glob|NotebookRead|LS",
   hooks: [(() => {
@@ -152,8 +181,15 @@ const READ_GUARD = `${READ_GUARD_MARK} {
       return done;
     };
     const root = real(".");
-    const skills = process.env.HOME ? real(nodePath.join(process.env.HOME, ".claude", "skills")) : null;
-    const under = (resolved, dir) => resolved === dir || resolved.startsWith(dir + nodePath.sep);
+    // Claude Code finds its skills under os.homedir(), which Windows takes from USERPROFILE.
+    const windows = process.platform === "win32";
+    const home = windows ? process.env.USERPROFILE : process.env.HOME;
+    const skills = home ? real(nodePath.join(home, ".claude", "skills")) : null;
+    const spelled = (target) => (windows ? target.toLowerCase() : target);
+    const under = (resolved, dir) => {
+      const [target, folder] = [spelled(resolved), spelled(dir)];
+      return target === folder || target.startsWith(folder + nodePath.sep);
+    };
     const inside = (resolved) => under(resolved, root) || (skills !== null && under(resolved, skills));
     const parentLike = (segment) => segment.includes("..") || (segment.includes(".") && /^[.?[\\]()@!+|]*$/.test(segment));
     const fixedPart = (pattern) => {
@@ -228,6 +264,24 @@ export function companionReadGuard(source: string): string {
     .replace(PRE_TOOL_USE, `PreToolUse: [${READ_GUARD}, `);
 }
 
+const PERMISSION_PATHS = /\/\/#region src\/bridge\/permission-paths\.ts\n[\s\S]*?\/\/#endregion/;
+const NATIVE_PATHS_MARK = "/* mate-studio-chat: native permission paths */";
+
+/**
+ * The bridge trusts a file tool's path only as a POSIX path, so on Windows it asks for an approval
+ * nobody gives before each read of the companion. Its check runs with the platform's paths instead,
+ * which outside Windows are the POSIX ones.
+ */
+export function nativePermissionPaths(source: string): string {
+  if (source.includes(NATIVE_PATHS_MARK)) return source;
+  return source.replace(PERMISSION_PATHS, (region) =>
+    `${NATIVE_PATHS_MARK}\n${region}`
+      .replaceAll("path.posix.", "path.")
+      .replaceAll('relative.startsWith("../")', "relative.startsWith(`..${path.sep}`)")
+      .replaceAll('filePath.startsWith("~/")', "/^~[\\\\/]/.test(filePath)"),
+  );
+}
+
 const QUERY_OPTION = "includePartialMessages: true,";
 const USER_SETTINGS_MARK = "/* mate-studio-chat: no companion settings */";
 
@@ -277,12 +331,13 @@ const BRIDGE_GUARDS: Record<
 > = {
   "claude-code": {
     guard: (source, { claudeExecutable }) => {
-      const guarded = companionReadGuard(userSettingsOnly(source));
+      const guarded = nativePermissionPaths(companionReadGuard(userSettingsOnly(source)));
       return claudeExecutable ? systemClaude(guarded, claudeExecutable) : guarded;
     },
     marks: [
       [READ_GUARD_MARK, "the chat bridge must keep reads inside the companion"],
       [USER_SETTINGS_MARK, "the chat bridge must not load the companion's settings"],
+      [NATIVE_PATHS_MARK, "the chat bridge must trust the companion's paths on this platform"],
     ],
     contextMarks: [
       [
@@ -324,48 +379,75 @@ async function claimBridgePort(): Promise<number> {
   throw new HostSandboxError("no free loopback port for the chat bridge");
 }
 
-function groupAlive(pid: number): boolean {
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * Where the chat's temporary home goes. Git Bash names the temporary folder `/tmp`, which maps to
+ * no Windows path, so on Windows the home goes below mate's own folder, which it names by drive.
+ */
+async function homesFolder(platform: NodeJS.Platform): Promise<string> {
+  if (platform !== "win32") return os.tmpdir();
+  const folder = path.join(mateHome(), "cache", "studio-chat", "homes");
+  await mkdir(folder, { recursive: true });
+  return folder;
 }
 
-function inheritedEnv(env: NodeJS.ProcessEnv, home: string): Record<string, string> {
+const HOME_NAMES = new Set(["HOME", "USERPROFILE"]);
+
+/**
+ * `env` without credentials or harness configuration, its home the chat's own. Windows names
+ * variables in any case and gives programs their home from `USERPROFILE`, not `HOME`.
+ */
+export function inheritedEnv(
+  env: NodeJS.ProcessEnv,
+  home: string,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  const windows = platform === "win32";
   const kept: Record<string, string> = {};
-  for (const [name, value] of Object.entries(env)) {
-    if (value === undefined || CREDENTIAL_NAMES.has(name)) continue;
+  for (const [written, value] of Object.entries(env)) {
+    const name = windows ? written.toUpperCase() : written;
+    if (value === undefined || CREDENTIAL_NAMES.has(name) || HOME_NAMES.has(name)) continue;
     if (CONFIG_NAMES.has(name) || name.startsWith(CONFIG_PREFIX)) continue;
-    kept[name] = value;
+    kept[written] = value;
   }
   kept.HOME = home;
+  if (windows) kept.USERPROFILE = home;
   return kept;
 }
 
 export async function createHostSandbox(options: HostSandboxOptions): Promise<HostSandbox> {
+  const platform = options.platform ?? process.platform;
+  const shell = (): string => {
+    if (process.platform !== "win32") return "bash";
+    const bash = gitBash();
+    if (!bash) throw new HostSandboxError("the chat needs the bash of Git for Windows on PATH");
+    return bash;
+  };
   const workDir = path.resolve(options.workDir);
   const prebuilt = options.prebuiltBridges;
-  const cache =
-    prebuilt ?? options.bootstrapCache ?? (await defaultBootstrapCache(options.harnessVersion));
+  const cache = path.resolve(
+    prebuilt ?? options.bootstrapCache ?? (await defaultBootstrapCache(options.harnessVersion)),
+  );
   const context: GuardContext =
     !prebuilt && options.claudeExecutable ? { claudeExecutable: options.claudeExecutable } : {};
   if (!prebuilt) await mkdir(cache, { recursive: true });
-  const home = await mkdtemp(path.join(os.tmpdir(), "mate-studio-chat-"));
-  const { port, realWorkDir, realHome, realCache } = await prepareHome(home, cache, workDir).catch(
-    async (error: unknown) => {
-      await rm(home, { recursive: true, force: true });
-      throw error;
-    },
-  );
-  const env = inheritedEnv(options.env ?? process.env, home);
+  const home = await mkdtemp(path.join(await homesFolder(platform), "mate-studio-chat-"));
+  const { port, realWorkDir, realHome, realCache } = await prepareHome(
+    home,
+    cache,
+    workDir,
+    platform,
+  ).catch(async (error: unknown) => {
+    await removeHome(home);
+    throw error;
+  });
+  const env = inheritedEnv(options.env ?? process.env, home, platform);
+  const hostPath = (target: string) => path.resolve(workDir, fromGitBashPath(target, platform));
   const children = new Map<ChildProcess, Promise<{ exitCode: number }>>();
   let stopped = false;
 
   const state = (real: string) => isWithin(real, realHome) || isWithin(real, realCache);
   const readable = (target: string): string => {
-    const resolved = path.resolve(workDir, target);
+    const resolved = hostPath(target);
     const real = physicalPath(resolved);
     if (state(real) || isWithin(real, realWorkDir)) return resolved;
     throw new HostSandboxError(`${target} is outside the chat's companion and state`);
@@ -378,7 +460,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     );
   };
   const writable = (target: string): string => {
-    const resolved = path.resolve(workDir, target);
+    const resolved = hostPath(target);
     const real = physicalPath(resolved);
     if (prebuilt && isWithin(real, realCache)) throw incompleteBridge(real);
     if (isWithin(resolved, home) && state(real) && !isWithin(real, realWorkDir)) return resolved;
@@ -386,10 +468,10 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
   };
 
   /** A group id is not reused while a member lives. */
-  const groups = new Set<number>();
+  const groups = new Map<ChildProcess, ProcessGroup>();
 
   const killGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
-    if (child.pid !== undefined && groups.has(child.pid)) signalProcessGroup(child.pid, signal);
+    groups.get(child)?.signal(signal);
   };
 
   const end = async (child: ChildProcess, exited: Promise<{ exitCode: number }>) => {
@@ -407,9 +489,10 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     request.abortSignal?.throwIfAborted();
     const cwd = readable(request.workingDirectory ?? workDir);
     const command = bunCommand(request.command, { omitOptional: !!context.claudeExecutable });
-    const child = spawnChild("bash", ["-c", command], {
+    const group = createProcessGroup();
+    const child = spawnChild(shell(), ["-c", command], {
       cwd,
-      env: { ...env, ...request.env },
+      env: withoutCurrentFolderGuard({ ...env, ...request.env }),
       detached: true,
       stdio: [stdin ? "pipe" : "ignore", "pipe", "pipe"],
     });
@@ -418,13 +501,19 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
       const done = (exitCode: number) => {
         children.delete(child);
         request.abortSignal?.removeEventListener("abort", onAbort);
-        if (child.pid !== undefined && !groupAlive(child.pid)) groups.delete(child.pid);
+        if (!group.alive()) {
+          group.release();
+          groups.delete(child);
+        }
         resolve({ exitCode });
       };
       child.once("close", (code) => done(code ?? 137));
       child.once("error", () => done(127));
     });
-    if (child.pid !== undefined) groups.add(child.pid);
+    if (child.pid !== undefined) {
+      group.lead(child.pid);
+      groups.set(child, group);
+    }
     children.set(child, exited);
     request.abortSignal?.addEventListener("abort", onAbort, { once: true });
     return { child, exited };
@@ -439,7 +528,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     }
     // A harness that finds no installed bridge creates its bootstrap directory, then installs.
     if (prebuilt && request.env?.BOOTSTRAP_DIR !== undefined) {
-      throw incompleteBridge(physicalPath(path.resolve(request.env.BOOTSTRAP_DIR)));
+      throw incompleteBridge(physicalPath(hostPath(request.env.BOOTSTRAP_DIR)));
     }
     if (prebuilt && LOCKFILE_INSTALL.test(request.command.trimStart())) {
       throw incompleteBridge(physicalPath(readable(request.workingDirectory ?? workDir)));
@@ -447,7 +536,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     // The install check runs the claude the bridge will run, not the omitted native binary.
     const checked =
       context.claudeExecutable && VERSION_CHECK.test(request.command)
-        ? { ...request, command: `${shellQuote(context.claudeExecutable)} --version` }
+        ? { ...request, command: claudeVersionCommand(context.claudeExecutable) }
         : request;
     const { child, exited } = start(checked, false);
     let stdout = "";
@@ -491,7 +580,11 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
       }
     }
     const { child, exited } = start(
-      { ...request, env: { ...request.env, ...guardEnv } },
+      {
+        ...request,
+        command: bridge ? nativeBridgeCommand(request.command, platform) : request.command,
+        env: { ...request.env, ...guardEnv },
+      },
       request.stdin === true,
     );
     const handle = {
@@ -593,17 +686,19 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
 
   const stop = async () => {
     stopped = true;
-    const leaders = new Set([...children.keys()].map((child) => child.pid));
-    const orphaned = [...groups].filter((pid) => !leaders.has(pid) && groupAlive(pid));
-    for (const pid of orphaned) signalProcessGroup(pid, "SIGTERM");
+    const orphaned = [...groups].flatMap(([child, group]) =>
+      !children.has(child) && group.alive() ? [group] : [],
+    );
+    for (const group of orphaned) group.signal("SIGTERM");
     await Promise.all([
       ...[...children].map(([child, exited]) => end(child, exited)),
       ...(orphaned.length > 0 ? [delay(STOP_GRACE_MS)] : []),
     ]);
-    for (const pid of orphaned) signalProcessGroup(pid, "SIGKILL");
+    for (const group of orphaned) group.signal("SIGKILL");
+    for (const group of groups.values()) group.release();
     groups.clear();
     claimedPorts.delete(port);
-    await rm(home, { recursive: true, force: true });
+    await removeHome(home);
   };
 
   return {
@@ -622,9 +717,25 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
   } as unknown as HostSandbox;
 }
 
-async function prepareHome(home: string, cache: string, workDir: string) {
+/** The link goes first, so that no removal reaches through it into the bridges it leads to. */
+async function removeHome(home: string): Promise<void> {
+  await unlink(path.join(home, BOOTSTRAP_LINK)).catch(() => {});
+  await rm(home, { recursive: true, force: true });
+}
+
+/** A Windows symbolic link needs an administrator or Developer Mode; a junction does not. */
+export function folderLinkType(platform: NodeJS.Platform = process.platform): "junction" | "dir" {
+  return platform === "win32" ? "junction" : "dir";
+}
+
+async function prepareHome(
+  home: string,
+  cache: string,
+  workDir: string,
+  platform: NodeJS.Platform,
+) {
   await mkdir(path.join(home, path.dirname(BOOTSTRAP_LINK)), { recursive: true });
-  await symlink(cache, path.join(home, BOOTSTRAP_LINK));
+  await symlink(cache, path.join(home, BOOTSTRAP_LINK), folderLinkType(platform));
   await mkdir(path.join(home, ".claude"));
   await writeFile(
     path.join(home, ".claude", "settings.json"),

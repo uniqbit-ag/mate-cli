@@ -6,6 +6,8 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import YAML from "yaml";
 
+const maintainerScriptsUnsupported = process.platform === "win32";
+
 const tempDirs: string[] = [];
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const workspacePackageJsonPath = path.join(repoRoot, "package.json");
@@ -17,6 +19,7 @@ const publishScriptPath = path.join(repoRoot, "publish.sh");
 const readmePath = path.join(repoRoot, "README.md");
 const packageJsonPath = path.join(repoRoot, "apps/mate-cli/package.json");
 const releaseWorkflowPath = path.join(repoRoot, ".github/workflows/release.yml");
+const integrationWorkflowPath = path.join(repoRoot, ".github/workflows/integration.yml");
 const codeownersPath = path.join(repoRoot, ".github/CODEOWNERS");
 const allowedSignersPath = path.join(repoRoot, ".github/allowed_signers");
 const PUBLISHED_PACKAGES = [
@@ -176,13 +179,10 @@ async function createPublishFixture(
   const extensionPackage = path.join(tempDir, "extension-pack", "package");
   await fs.mkdir(extensionPackage, { recursive: true });
   await fs.writeFile(path.join(extensionPackage, "mate-vscode.vsix"), FIXTURE_VSIX, "utf8");
-  execFileSync("tar", [
-    "-czf",
-    path.join(tempDir, "extension.tgz"),
-    "-C",
-    path.dirname(extensionPackage),
-    "package",
-  ]);
+  // Relative names: Git Bash's tar reads the `C:` of a Windows path as a remote host.
+  execFileSync("tar", ["-czf", "extension.tgz", "-C", "extension-pack", "package"], {
+    cwd: tempDir,
+  });
   await fs.mkdir(path.dirname(path.join(tempDir, RELEASE_VSIX_RECORD)), { recursive: true });
   const fixture = { binDir, callsPath, registryDir, rootDir: tempDir, scriptPath, version };
   await writeReleaseVsixRecord(fixture, { version, sha512: packIntegrity(FIXTURE_VSIX) });
@@ -535,139 +535,142 @@ describe("sync-release-versions", () => {
     }
   });
 
-  test("propagates the bumped CLI version to core, the CLI's core pin and the mod manifest", async () => {
-    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-sync-versions-"));
-    tempDirs.push(workspaceDir);
+  test.skipIf(maintainerScriptsUnsupported)(
+    "propagates the bumped CLI version to core, the CLI's core pin and the mod manifest",
+    async () => {
+      const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-sync-versions-"));
+      tempDirs.push(workspaceDir);
 
-    execFileSync("git", ["init"], { cwd: workspaceDir, stdio: "ignore" });
-    await fs.writeFile(
-      path.join(workspaceDir, "package.json"),
-      `${JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*", "packages/*"] })}\n`,
-      "utf8",
-    );
-    const fixturePackages = [
-      [
-        "apps/mate-cli",
-        {
-          name: "@uniqbit/mate",
-          version: "1.4.0",
-          dependencies: { "@uniqbit/mate-core": "1.4.0" },
-        },
-      ],
-      ["packages/mate-core", { name: "@uniqbit/mate-core", version: "1.4.0" }],
-      [
-        "apps/mate-mcp",
-        {
-          name: "@uniqbit/mate-mcp",
-          version: "1.4.0",
-          dependencies: { "@uniqbit/mate-core": "1.4.0" },
-        },
-      ],
-      ["apps/mate-vscode", { name: "@uniqbit/mate-vscode", version: "1.4.0" }],
-      ["apps/acme-tool", { name: "acme-tool", version: "1.4.0" }],
-    ] as const;
-    for (const [dir, contents] of fixturePackages) {
-      await fs.mkdir(path.join(workspaceDir, dir), { recursive: true });
+      execFileSync("git", ["init"], { cwd: workspaceDir, stdio: "ignore" });
       await fs.writeFile(
-        path.join(workspaceDir, dir, "package.json"),
-        `${JSON.stringify(contents)}\n`,
+        path.join(workspaceDir, "package.json"),
+        `${JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*", "packages/*"] })}\n`,
         "utf8",
       );
-    }
-    const manifestPath = path.join(workspaceDir, MOD_MANIFEST);
-    await fs.mkdir(path.dirname(manifestPath), { recursive: true });
-    await fs.writeFile(
-      manifestPath,
-      `${JSON.stringify({ name: "acme", version: "1.4.0", author: { name: "Acme" } }, null, 2)}\n`,
-      "utf8",
-    );
+      const fixturePackages = [
+        [
+          "apps/mate-cli",
+          {
+            name: "@uniqbit/mate",
+            version: "1.4.0",
+            dependencies: { "@uniqbit/mate-core": "1.4.0" },
+          },
+        ],
+        ["packages/mate-core", { name: "@uniqbit/mate-core", version: "1.4.0" }],
+        [
+          "apps/mate-mcp",
+          {
+            name: "@uniqbit/mate-mcp",
+            version: "1.4.0",
+            dependencies: { "@uniqbit/mate-core": "1.4.0" },
+          },
+        ],
+        ["apps/mate-vscode", { name: "@uniqbit/mate-vscode", version: "1.4.0" }],
+        ["apps/acme-tool", { name: "acme-tool", version: "1.4.0" }],
+      ] as const;
+      for (const [dir, contents] of fixturePackages) {
+        await fs.mkdir(path.join(workspaceDir, dir), { recursive: true });
+        await fs.writeFile(
+          path.join(workspaceDir, dir, "package.json"),
+          `${JSON.stringify(contents)}\n`,
+          "utf8",
+        );
+      }
+      const manifestPath = path.join(workspaceDir, MOD_MANIFEST);
+      await fs.mkdir(path.dirname(manifestPath), { recursive: true });
+      await fs.writeFile(
+        manifestPath,
+        `${JSON.stringify({ name: "acme", version: "1.4.0", author: { name: "Acme" } }, null, 2)}\n`,
+        "utf8",
+      );
 
-    execFileSync(process.execPath, ["install"], { cwd: workspaceDir, stdio: "ignore" });
-    const cliPath = path.join(workspaceDir, "apps/mate-cli/package.json");
-    const cliBefore = JSON.parse(await fs.readFile(cliPath, "utf8"));
-    cliBefore.version = "1.5.0-canary.2";
-    await fs.writeFile(cliPath, JSON.stringify(cliBefore));
-    const binDir = path.join(workspaceDir, "bin");
-    const callsPath = path.join(workspaceDir, "bun-calls");
-    await fs.mkdir(binDir);
-    await fs.writeFile(
-      path.join(binDir, "bun"),
-      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$BUN_CALLS"\nexec "$REAL_BUN" "$@"\n',
-      { mode: 0o755 },
-    );
-    const result = spawnSync(process.execPath, [syncScriptPath, workspaceDir], {
-      cwd: workspaceDir,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
-        BUN_CALLS: callsPath,
-        REAL_BUN: process.execPath,
-      },
-    });
-    expect(result.stderr).not.toContain("failed");
-    expect(result.status).toBe(0);
-    expect(await fs.readFile(callsPath, "utf8")).toBe("install --frozen-lockfile\n");
-    const lock = JSON.parse(
-      (await fs.readFile(path.join(workspaceDir, "bun.lock"), "utf8")).replace(
-        /,\s*([}\]])/g,
-        "$1",
-      ),
-    );
-    for (const workspace of [
-      "apps/mate-cli",
-      "apps/mate-vscode",
-      "packages/mate-core",
-      "apps/mate-mcp",
-    ]) {
-      expect(lock.workspaces[workspace].version).toBe("1.5.0-canary.2");
-    }
-    expect(lock.workspaces["apps/mate-mcp"].dependencies["@uniqbit/mate-core"]).toBe(
-      "1.5.0-canary.2",
-    );
-    expect(lock.workspaces["apps/mate-cli"].dependencies["@uniqbit/mate-core"]).toBe(
-      "1.5.0-canary.2",
-    );
-    expect(lock.workspaces["apps/acme-tool"].version).toBe("1.4.0");
+      execFileSync(process.execPath, ["install"], { cwd: workspaceDir, stdio: "ignore" });
+      const cliPath = path.join(workspaceDir, "apps/mate-cli/package.json");
+      const cliBefore = JSON.parse(await fs.readFile(cliPath, "utf8"));
+      cliBefore.version = "1.5.0-canary.2";
+      await fs.writeFile(cliPath, JSON.stringify(cliBefore));
+      const binDir = path.join(workspaceDir, "bin");
+      const callsPath = path.join(workspaceDir, "bun-calls");
+      await fs.mkdir(binDir);
+      await fs.writeFile(
+        path.join(binDir, "bun"),
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$BUN_CALLS"\nexec "$REAL_BUN" "$@"\n',
+        { mode: 0o755 },
+      );
+      const result = spawnSync(process.execPath, [syncScriptPath, workspaceDir], {
+        cwd: workspaceDir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+          BUN_CALLS: callsPath,
+          REAL_BUN: process.execPath,
+        },
+      });
+      expect(result.stderr).not.toContain("failed");
+      expect(result.status).toBe(0);
+      expect(await fs.readFile(callsPath, "utf8")).toBe("install --frozen-lockfile\n");
+      const lock = JSON.parse(
+        (await fs.readFile(path.join(workspaceDir, "bun.lock"), "utf8")).replace(
+          /,\s*([}\]])/g,
+          "$1",
+        ),
+      );
+      for (const workspace of [
+        "apps/mate-cli",
+        "apps/mate-vscode",
+        "packages/mate-core",
+        "apps/mate-mcp",
+      ]) {
+        expect(lock.workspaces[workspace].version).toBe("1.5.0-canary.2");
+      }
+      expect(lock.workspaces["apps/mate-mcp"].dependencies["@uniqbit/mate-core"]).toBe(
+        "1.5.0-canary.2",
+      );
+      expect(lock.workspaces["apps/mate-cli"].dependencies["@uniqbit/mate-core"]).toBe(
+        "1.5.0-canary.2",
+      );
+      expect(lock.workspaces["apps/acme-tool"].version).toBe("1.4.0");
 
-    const cli = JSON.parse(
-      await fs.readFile(path.join(workspaceDir, "apps/mate-cli/package.json"), "utf8"),
-    );
-    const core = JSON.parse(
-      await fs.readFile(path.join(workspaceDir, "packages/mate-core/package.json"), "utf8"),
-    );
+      const cli = JSON.parse(
+        await fs.readFile(path.join(workspaceDir, "apps/mate-cli/package.json"), "utf8"),
+      );
+      const core = JSON.parse(
+        await fs.readFile(path.join(workspaceDir, "packages/mate-core/package.json"), "utf8"),
+      );
 
-    const vscodeExtension = JSON.parse(
-      await fs.readFile(path.join(workspaceDir, "apps/mate-vscode/package.json"), "utf8"),
-    );
+      const vscodeExtension = JSON.parse(
+        await fs.readFile(path.join(workspaceDir, "apps/mate-vscode/package.json"), "utf8"),
+      );
 
-    expect(core.version).toBe("1.5.0-canary.2");
-    const mcp = JSON.parse(
-      await fs.readFile(path.join(workspaceDir, "apps/mate-mcp/package.json"), "utf8"),
-    );
-    expect(mcp.version).toBe("1.5.0-canary.2");
-    expect(mcp.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
-    expect(cli.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
-    expect(vscodeExtension.version).toBe("1.5.0-canary.2");
-    expect(cli.dependencies["@uniqbit/mate-vscode"]).toBeUndefined();
-    expect(core.dependencies?.["@uniqbit/mate-vscode"]).toBeUndefined();
-    expect(JSON.parse(await fs.readFile(manifestPath, "utf8"))).toEqual({
-      name: "acme",
-      version: "1.5.0-canary.2",
-      author: { name: "Acme" },
-    });
+      expect(core.version).toBe("1.5.0-canary.2");
+      const mcp = JSON.parse(
+        await fs.readFile(path.join(workspaceDir, "apps/mate-mcp/package.json"), "utf8"),
+      );
+      expect(mcp.version).toBe("1.5.0-canary.2");
+      expect(mcp.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
+      expect(cli.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
+      expect(vscodeExtension.version).toBe("1.5.0-canary.2");
+      expect(cli.dependencies["@uniqbit/mate-vscode"]).toBeUndefined();
+      expect(core.dependencies?.["@uniqbit/mate-vscode"]).toBeUndefined();
+      expect(JSON.parse(await fs.readFile(manifestPath, "utf8"))).toEqual({
+        name: "acme",
+        version: "1.5.0-canary.2",
+        author: { name: "Acme" },
+      });
 
-    const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {
-      cwd: workspaceDir,
-      encoding: "utf8",
-    });
-    expect(staged).toContain("apps/mate-cli/package.json");
-    expect(staged).toContain("packages/mate-core/package.json");
-    expect(staged).toContain("apps/mate-vscode/package.json");
-    expect(staged).toContain("apps/mate-mcp/package.json");
-    expect(staged).toContain(MOD_MANIFEST);
-    expect(staged).toContain("bun.lock");
-  });
+      const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {
+        cwd: workspaceDir,
+        encoding: "utf8",
+      });
+      expect(staged).toContain("apps/mate-cli/package.json");
+      expect(staged).toContain("packages/mate-core/package.json");
+      expect(staged).toContain("apps/mate-vscode/package.json");
+      expect(staged).toContain("apps/mate-mcp/package.json");
+      expect(staged).toContain(MOD_MANIFEST);
+      expect(staged).toContain("bun.lock");
+    },
+  );
 });
 
 const RELEASES = [
@@ -684,7 +687,7 @@ async function publishRelease(version: string, tag: string) {
   return { fixture, calls: await fs.readFile(fixture.callsPath, "utf8") };
 }
 
-describe("publish.sh", () => {
+describe.skipIf(maintainerScriptsUnsupported)("publish.sh", () => {
   test("publishes stable and canary versions with provenance through npmjs.org without a real registry", async () => {
     for (const [version, tag] of RELEASES) {
       const { fixture, calls } = await publishRelease(version, tag);
@@ -917,7 +920,12 @@ describe("publish.sh", () => {
   });
 });
 
-type WorkflowStep = { uses?: string; run?: string; env?: Record<string, string> };
+type WorkflowStep = {
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  with?: Record<string, unknown>;
+};
 type WorkflowJob = {
   needs?: string | string[];
   environment?: string | { name?: string };
@@ -926,7 +934,13 @@ type WorkflowJob = {
   steps?: WorkflowStep[];
 };
 type Workflow = {
-  on?: { push?: { tags?: string[] }; workflow_dispatch?: { inputs?: Record<string, unknown> } };
+  on?: {
+    push?: { tags?: string[] };
+    workflow_dispatch?: { inputs?: Record<string, unknown> } | null;
+    workflow_call?: { inputs?: Record<string, { required?: boolean }> };
+    schedule?: { cron?: string; timezone?: string }[];
+    pull_request?: { paths?: string[] };
+  };
   permissions?: Record<string, string>;
   concurrency?: { group?: string; "cancel-in-progress"?: boolean };
   jobs?: Record<string, WorkflowJob>;
@@ -1009,6 +1023,65 @@ describe("release workflow", () => {
   });
 });
 
+describe("integration workflow", () => {
+  async function readWorkflow(): Promise<{ source: string; workflow: Workflow }> {
+    const source = await fs.readFile(integrationWorkflowPath, "utf8");
+    return { source, workflow: YAML.parse(source) as Workflow };
+  }
+
+  async function readSteps(): Promise<WorkflowStep[]> {
+    const { workflow } = await readWorkflow();
+    return Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
+  }
+
+  test("runs daily at midnight in Berlin, by hand, for a caller, and when it changes", async () => {
+    const { workflow } = await readWorkflow();
+
+    expect(workflow.on?.schedule).toEqual([{ cron: "0 0 * * *", timezone: "Europe/Berlin" }]);
+    expect(workflow.on).toHaveProperty("workflow_dispatch");
+    expect(workflow.on?.workflow_call?.inputs?.ref?.required).toBe(true);
+    expect(workflow.on?.pull_request?.paths).toEqual([
+      ".github/workflows/integration.yml",
+      ".github/scripts/install-wsl-tools.sh",
+      ".github/scripts/annotate-failures.sh",
+      "apps/mate-cli/src/test/installed-cli*.ts",
+    ]);
+  });
+
+  test("checks out the commit of the caller, without credentials, in every job", async () => {
+    const { workflow } = await readWorkflow();
+    const jobs = Object.values(workflow.jobs ?? {});
+
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) {
+      const checkout = job.steps?.find((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkout?.with).toEqual({
+        "persist-credentials": false,
+        ref: "${{ inputs.ref || github.sha }}",
+      });
+    }
+  });
+
+  test("pins every action to a full commit SHA", async () => {
+    const uses = (await readSteps()).flatMap((step) => (step.uses ? [step.uses] : []));
+
+    expect(uses.length).toBeGreaterThan(0);
+    for (const action of uses) {
+      expect(action).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+    }
+  });
+
+  test("has read access only and references no secret", async () => {
+    const { source, workflow } = await readWorkflow();
+
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      expect(job.permissions).toBeUndefined();
+    }
+    expect(source).not.toMatch(/\$\{\{[^}]*\bsecrets\b/);
+  });
+});
+
 describe("release trust anchors", () => {
   test("lists at least one SSH signing key with an email principal", async () => {
     const signers = (await fs.readFile(allowedSignersPath, "utf8"))
@@ -1026,6 +1099,9 @@ describe("release trust anchors", () => {
 
     for (const file of [
       "/.github/workflows/release.yml",
+      "/.github/workflows/integration.yml",
+      "/.github/scripts/install-wsl-tools.sh",
+      "/.github/scripts/annotate-failures.sh",
       "/.github/allowed_signers",
       "/publish.sh",
     ]) {

@@ -5,6 +5,7 @@ import path from "node:path";
 
 import type { SetupContext } from "../plugin";
 import { createRtkPlugin, rtkInstallPlan } from "./rtk";
+import { writeExecutable } from "../../../../../../test/executable";
 
 const originalPath = process.env.PATH;
 
@@ -48,6 +49,7 @@ describe("createRtkPlugin", () => {
       const plugin = createRtkPlugin({
         confirm: confirmMock,
         isRtkOnPath: () => false,
+        platform: "darwin",
       });
 
       await plugin.apply(makeCtx());
@@ -208,7 +210,10 @@ describe("RTK install requirement", () => {
     const [requirement] = createRtkPlugin({
       installDir,
       runRtkInstallCmd: async () => {
-        fs.writeFileSync(path.join(installDir, "rtk"), "#!/bin/sh\n", { mode: 0o755 });
+        writeExecutable(installDir, "rtk", "");
+      },
+      runRtkProgram: async () => {
+        writeExecutable(installDir, "rtk", "");
       },
     }).getInstallRequirements!({ config: { allowedAgents: [] } });
 
@@ -236,6 +241,7 @@ describe("RTK version check", () => {
         runRtkCommandSilently: run,
         rtkBinaryPath: () => "/opt/homebrew/bin/rtk",
         installedRtkVersion: async () => installed,
+        platform: "darwin",
       }).getInstallRequirements!({ config: makeCtx().config });
       await requirement!.update!();
 

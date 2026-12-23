@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { version } from "../../package.json";
+import { bunFolder } from "../../../../test/bun-on-path";
 
 interface RunResult {
   status: number;
@@ -87,7 +88,8 @@ async function runMate(root: string, cwd: string, args: string[]): Promise<RunRe
       env: {
         ...process.env,
         HOME: path.join(root, "home"),
-        PATH: `${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`,
+        USERPROFILE: path.join(root, "home"),
+        PATH: `${bunFolder()}${path.delimiter}/usr/bin${path.delimiter}/bin`,
         MATE_ARTIFACT_PATH: "",
         MATE_VERSION: "",
         MATE_REPO_ID: "",

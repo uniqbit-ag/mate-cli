@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function companion(): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-staging-wt-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-staging-wt-")));
   roots.push(root);
   const repo = initRepo(path.join(root, "acme-companion"));
   fs.writeFileSync(path.join(repo, "acme.md"), "base\n");

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import type { spawn } from "node:child_process";
+import type { spawn, SpawnOptions } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../framework";
+import { launcherInvocation } from "../../runtime/session-prepare-runner";
 import * as editor from "./editor";
 
 afterEach(() => {
@@ -32,6 +33,16 @@ function fakeChild(event: "spawn" | "error"): ReturnType<typeof spawn> {
     event === "spawn" ? child.emit("spawn") : child.emit("error", new Error("spawn acme ENOENT")),
   );
   return child as unknown as ReturnType<typeof spawn>;
+}
+
+function launched(binary: string, file: string): { command: string; args: string[] } {
+  const { command, args } = launcherInvocation(binary, [file]);
+  return { command, args };
+}
+
+function commandLine(binary: string, file: string): string[] {
+  const { command, args } = launched(binary, file);
+  return [command, ...args];
 }
 
 describe("editor helpers", () => {
@@ -88,7 +99,7 @@ describe("editor helpers", () => {
       expect(bytes).toContain("/work/acme-extra");
       expect(bytes).toMatch(/"git.detectWorktrees":\s*false/);
       expect(bytes).toContain('"scm.alwaysShowRepositories": true');
-      expect(bytes).toContain(notes);
+      expect(bytes).toContain(JSON.stringify(notes));
     });
 
     test.each(['{"folders":[', '{"folders":false}', '{"settings":[]}'])(
@@ -195,10 +206,7 @@ describe("editor helpers", () => {
       ).toBe(true);
 
       expect(spawnCalls).toEqual([
-        {
-          command: "/usr/bin/code-insiders",
-          args: [editor.editorWorkspacePath(repoPath)],
-        },
+        launched("/usr/bin/code-insiders", editor.editorWorkspacePath(repoPath)),
       ]);
     });
 
@@ -227,16 +235,46 @@ describe("editor helpers", () => {
       });
       expect(spawnCalls).toEqual([
         {
-          command: "/usr/bin/code",
-          args: [workspacePath],
+          ...launched("/usr/bin/code", workspacePath),
           options: {
             stdio: "ignore",
             detached: true,
+            env: expect.any(Object),
             windowsHide: true,
-            windowsVerbatimArguments: false,
+            windowsVerbatimArguments: process.platform === "win32",
           },
         },
       ]);
+    });
+
+    test("starts the editor without the current-folder guard mate sets for itself", async () => {
+      spyOn(editor, "resolveEditorBinary").mockReturnValue("/usr/bin/code");
+      const guard = "NoDefaultCurrentDirectoryInExePath";
+      const saved = process.env[guard];
+      process.env[guard] = "mate";
+      const envs: NodeJS.ProcessEnv[] = [];
+      const spawnProcess = ((_command: string, _args: string[], options: SpawnOptions) => {
+        envs.push(options.env ?? {});
+        return fakeChild("spawn");
+      }) as typeof spawn;
+      const root = await makeTempDir("editor-guard-");
+      const repoPath = path.join(root, "repo");
+      const companionPath = path.join(root, "companion");
+      await fs.mkdir(repoPath, { recursive: true });
+      await fs.mkdir(companionPath, { recursive: true });
+
+      try {
+        expect(
+          await editor.openEditorWorkspace([companionPath], repoPath, "code", spawnProcess),
+        ).toBe(true);
+      } finally {
+        if (saved === undefined) delete process.env[guard];
+        else process.env[guard] = saved;
+      }
+
+      expect(envs).toHaveLength(1);
+      expect(envs[0]![guard]).toBeUndefined();
+      expect(envs[0]!.PATH).toBe(process.env.PATH);
     });
 
     test("writes every companion folder after the repository", async () => {
@@ -262,7 +300,9 @@ describe("editor helpers", () => {
         folders: [{ path: repoPath }, { path: companionB }, { path: companionA }],
         settings: managedSettings,
       });
-      expect(spawnCalls).toEqual([["/usr/bin/code", editor.editorWorkspacePath(repoPath)]]);
+      expect(spawnCalls).toEqual([
+        commandLine("/usr/bin/code", editor.editorWorkspacePath(repoPath)),
+      ]);
     });
 
     test("keeps a developer folder and opens the document again", async () => {
@@ -289,8 +329,8 @@ describe("editor helpers", () => {
 
       expect(await fs.readFile(workspacePath, "utf8")).toBe(JSON.stringify(document));
       expect(spawnCalls).toEqual([
-        ["/usr/bin/code", workspacePath],
-        ["/usr/bin/code", workspacePath],
+        commandLine("/usr/bin/code", workspacePath),
+        commandLine("/usr/bin/code", workspacePath),
       ]);
     });
 

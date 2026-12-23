@@ -57,7 +57,7 @@ function mockClone(opts: { status: number; stderr?: string; stdout?: string }) {
 }
 
 async function makeTempDir(prefix: string): Promise<string> {
-  return fs.mkdtemp(path.join(process.env.TMPDIR ?? "/tmp", prefix));
+  return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
 async function runLinkWithShadowScan(
@@ -517,10 +517,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
     const originalIsTTY = process.stdin.isTTY;
     Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
 
-    const localCompanionPath = path.join(
-      process.env.TMPDIR ?? "/tmp",
-      "mate-companion-from-local-path",
-    );
+    const localCompanionPath = path.join(os.tmpdir(), "mate-companion-from-local-path");
     const registerRepository = mock(async (repository: LinkedRepository) => repository);
 
     try {
@@ -677,7 +674,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "registry.yaml"),
         "utf8",
       );
-      const resolvedWorkingPath = await fs.realpath(workingPath);
+      const resolvedWorkingPath = process.cwd();
 
       expect(workspaceRegistry).toContain("repository:");
       expect(workspaceRegistry).toContain("id: working");
@@ -731,7 +728,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "registry.yaml"),
         "utf8",
       );
-      const resolvedWorkingPath = await fs.realpath(workingPath);
+      const resolvedWorkingPath = process.cwd();
 
       expect(companionRegistry).toContain("id: working");
       expect(companionRegistry).toContain(`path: ${resolvedWorkingPath}`);
@@ -839,15 +836,18 @@ describe("companion link choice", () => {
     let offered: CompanionLinkWizardOptions["existingCompanions"];
     await runLinkIn(null, {
       ...quietLinkDeps,
-      listCompanions: async () => ["/work/acme-companion", "/work/gone-companion"],
-      stat: directoryStat(["/work/acme-companion"]),
+      listCompanions: async () => [
+        path.resolve("/work/acme-companion"),
+        path.resolve("/work/gone-companion"),
+      ],
+      stat: directoryStat([path.resolve("/work/acme-companion")]),
       selectCompanionLinkInputs: async (options) => {
         offered = options.existingCompanions;
         return null;
       },
     });
 
-    expect(offered).toEqual([{ path: "/work/acme-companion", registered: true }]);
+    expect(offered).toEqual([{ path: path.resolve("/work/acme-companion"), registered: true }]);
   });
 
   test("offers an unregistered companion next to the working repositories and registers it when chosen", async () => {
@@ -891,21 +891,21 @@ describe("companion link choice", () => {
 
     await runLinkIn(null, {
       ...quietLinkDeps,
-      detectCompanionFolders: async () => ["/work/acme-companion"],
-      stat: directoryStat(["/work/acme-companion"]),
+      detectCompanionFolders: async () => [path.resolve("/work/acme-companion")],
+      stat: directoryStat([path.resolve("/work/acme-companion")]),
       readOrigin: () => "git@example.com:acme/acme-companion.git",
       cloneCompanion: clone,
       registerRepository,
       selectCompanionLinkInputs: async (options) => {
-        expect(options.clonesOf?.(url)).toEqual(["/work/acme-companion"]);
+        expect(options.clonesOf?.(url)).toEqual([path.resolve("/work/acme-companion")]);
         expect(options.clonesOf?.("https://example.com/acme/other.git")).toEqual([]);
-        return { source: "git", gitUrl: url, clonePath: "/work/acme-companion" };
+        return { source: "git", gitUrl: url, clonePath: path.resolve("/work/acme-companion") };
       },
     });
 
     expect(clone).not.toHaveBeenCalled();
     expect(registerRepository).toHaveBeenCalledWith(expect.anything(), {
-      companionPath: "/work/acme-companion",
+      companionPath: path.resolve("/work/acme-companion"),
       companionSource: "local",
     });
   });
@@ -1036,8 +1036,11 @@ describe("companion link choice", () => {
 
     const { logs, errors } = await runLinkIn(null, {
       ...quietLinkDeps,
-      ownCompanionLinks: async () => ["/work/old-companion"],
-      stat: directoryStat(["/work/old-companion", "/work/new-companion"]),
+      ownCompanionLinks: async () => [path.resolve("/work/old-companion")],
+      stat: directoryStat([
+        path.resolve("/work/old-companion"),
+        path.resolve("/work/new-companion"),
+      ]),
       removeRepoLocalPointer,
       removeCompanionRepository: async () => {
         throw new Error("EACCES: permission denied");
@@ -1045,18 +1048,18 @@ describe("companion link choice", () => {
       registerRepository,
       selectCompanionLinkInputs: async () => ({
         source: "existing",
-        companionPaths: ["/work/new-companion"],
+        companionPaths: [path.resolve("/work/new-companion")],
         replace: true,
       }),
     });
 
     expect(removeRepoLocalPointer).toHaveBeenCalledWith(
       path.resolve(process.cwd()),
-      "/work/old-companion",
+      path.resolve("/work/old-companion"),
     );
-    expect(errors.join("\n")).toContain("/work/old-companion");
+    expect(errors.join("\n")).toContain(path.resolve("/work/old-companion"));
     expect(registerRepository).toHaveBeenCalledWith(expect.anything(), {
-      companionPath: "/work/new-companion",
+      companionPath: path.resolve("/work/new-companion"),
       companionSource: "local",
     });
     expect(logs.join("\n")).toContain("Successfully linked companion");

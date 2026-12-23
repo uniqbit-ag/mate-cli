@@ -20,6 +20,7 @@ import {
   withdrawPiExtensionShim,
   writePiExtensionShim,
 } from "./projection-pi-extension";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const tempRoots: string[] = [];
 
@@ -105,11 +106,11 @@ describe("writing the pi extension shim", () => {
     await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
     const moved = "/other/home/.mate/runtime/pi-extension/index.ts";
     const extensions = path.join(repoPath, ".pi", "extensions");
-    await fs.chmod(extensions, 0o555);
+    await makeFolderUnwritable(extensions);
     try {
       await expect(writePiExtensionShim(repoPath, moved)).rejects.toThrow();
     } finally {
-      await fs.chmod(extensions, 0o755);
+      await makeFolderWritable(extensions);
     }
 
     expect(copies(await readManifest(repoPath), "pi")[PI_EXTENSION_SHIM_PATH]?.sha256).toBe(
@@ -124,11 +125,11 @@ describe("writing the pi extension shim", () => {
     const repoPath = await workingRepo();
     const manifestHolder = path.dirname(manifestPath(repoPath));
     await fs.mkdir(manifestHolder, { recursive: true });
-    await fs.chmod(manifestHolder, 0o555);
+    await makeFolderUnwritable(manifestHolder);
     try {
       await expect(writePiExtensionShim(repoPath, RUNTIME_ENTRY)).rejects.toThrow();
     } finally {
-      await fs.chmod(manifestHolder, 0o755);
+      await makeFolderWritable(manifestHolder);
     }
 
     expect(await exists(shimOf(repoPath))).toBe(false);

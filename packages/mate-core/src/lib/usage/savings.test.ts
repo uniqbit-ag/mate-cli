@@ -20,8 +20,8 @@ const scope: UsageScope = {
       id: "web",
       kind: "working",
       label: "acme/web",
-      path: "/acme/web",
-      aliases: ["/acme/web", "/acme/worktree"],
+      path: path.resolve("/acme/web"),
+      aliases: [path.resolve("/acme/web"), path.resolve("/acme/worktree")],
       available: true,
     },
   ],
@@ -40,10 +40,10 @@ test("reads scoped RTK event savings without global totals, pricing or command c
     "CREATE TABLE commands(id INTEGER PRIMARY KEY,timestamp TEXT,project_path TEXT,saved_tokens INTEGER,original_cmd TEXT);",
   );
   for (const [id, dir, date] of [
-    [1, "/acme/web", "2026-11-07"],
-    [2, "/acme/worktree", "2026-11-06"],
-    [3, "/other/web", "2026-11-07"],
-    [4, "/acme/web", "2026-11-08"],
+    [1, path.resolve("/acme/web"), "2026-11-07"],
+    [2, path.resolve("/acme/worktree"), "2026-11-06"],
+    [3, path.resolve("/other/web"), "2026-11-07"],
+    [4, path.resolve("/acme/web"), "2026-11-08"],
   ] as const) {
     db.prepare("INSERT INTO commands VALUES(?,?,?,?,?)").run(
       id,
@@ -395,3 +395,21 @@ test.each([1, 2])(
     expect(calls).toBe(abortAt);
   },
 );
+
+test("a usage command named bare runs from PATH, never from the folder it runs in", async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "acme-usage-"));
+  await writeFile(path.join(root, "acme-planted.exe"), "");
+  await writeFile(path.join(root, "acme-planted"), "#!/bin/sh\necho planted\n", { mode: 0o755 });
+
+  await expect(
+    runUsageCommand("acme-planted", [], root, new AbortController().signal),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+  expect(
+    await runUsageCommand(
+      "node",
+      ["-e", "process.stdout.write('acme')"],
+      root,
+      new AbortController().signal,
+    ),
+  ).toBe("acme");
+});

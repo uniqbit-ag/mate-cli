@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "bun:test";
 
 import type { CompanionSourceResult } from "../../../tools/setup/service";
@@ -107,7 +109,7 @@ describe("adding a companion by Git URL", () => {
 });
 
 describe("adding a companion by local path", () => {
-  const HOME = "/home/dev/acme-companion";
+  const HOME = path.resolve("/home/dev/acme-companion");
 
   it("registers the folder in place and nothing else", async () => {
     const { deps, registered, removed } = fakes();
