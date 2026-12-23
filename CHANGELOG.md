@@ -42,7 +42,7 @@
 - Another tool may keep its workflows in `.mate/config/workflows/`, marked with a top-level `mode` key. Since `1.1.0-canary.0` such a file made every path of the companion invalid, so `mate workflow`, `mate artifact submit` and `mate artifact publish` refused.
 - **A file with `mode: delivery` is a named Delivery Path**, under the rules of every other one. It may also hold `id`, which must equal the file name, and `itemLabel`. After the update such a file shows up as a path. No existing change moves to it, since a change follows only the path it records.
 - mate leaves out a `mode: delivery` file it cannot use, and the other paths keep working. A valid YAML file with any other `mode` is left out too. A file without `mode`, or one that is not valid YAML, still makes every path invalid when it breaks a rule.
-- After the paths, `mate workflow list` names each file it left out, with the reasons for a `mode: delivery` file. `--json` holds them as `leftOut` and `leftOutProblems`.
+- After the paths, `mate workflow list` names each file it left out, with the reasons for a `mode: delivery` file. `--json` holds them as `leftOut` and `leftOutProblems`. In a companion without a workflow it names none.
 
 ### Workflow stages can describe themselves
 
