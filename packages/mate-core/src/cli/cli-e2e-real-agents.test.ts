@@ -1269,7 +1269,7 @@ describe.skipIf(!runRealAgentTests || !hasOpenCode)(
 
         const skills = names(await service.query("skill", scenario.working));
         /** A copied companion skill and one from the companion's `.agents/skills` path. */
-        expect(skills).toContain("openspec-explore");
+        expect(skills).toContain("mate-explore-change");
         expect(skills).toContain("mate-grill-me");
 
         const sources = (await service.query("config", scenario.working)) as Array<{

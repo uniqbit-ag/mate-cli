@@ -29,6 +29,7 @@ import {
   type WorkflowPaths,
 } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
+import { slashPath } from "../../runtime/slash-path";
 
 export interface WorkInput {
   progress: PathProgress;
@@ -177,7 +178,7 @@ export function openWork(
         ...(record?.state ? { state: record.state } : {}),
         ...(plan ? { plan: { valid, ...plan } } : {}),
       };
-      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const folder = slashPath(path.relative(companionPath, dir));
       const deliveries = record?.deliveries.filter((entry) => entry.branch !== undefined) ?? [];
       const awaiting = deliveries.filter(
         (entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true,
@@ -198,7 +199,7 @@ export function openWork(
     ticket: () => declaredTicket(dir),
     async heldAt(ref) {
       if (!isSubmittedName(name)) return null;
-      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const folder = slashPath(path.relative(companionPath, dir));
       const git = companionGit(companionPath, { prompt: "never", budgetMs: HELD_BUDGET_MS });
       const held = await git.run(["cat-file", "-e", `${ref}:${folder}`]);
       if (held.status !== 0) return null;
