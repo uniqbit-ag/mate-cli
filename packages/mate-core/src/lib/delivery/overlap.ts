@@ -48,9 +48,11 @@ export type CountedWarning = {
  *   would, or only against the last fetched refs
  * - `preflight-blocked`: publication will block the group on the stale delta of `change` until it
  *   is resolved on the pending branch
+ * - `preflight-postponed`: publication will refuse the group until the next day, as `change` was
+ *   already published today
  */
 export type PreflightWarning = {
-  kind: "preflight-skipped" | "preflight-blocked";
+  kind: "preflight-skipped" | "preflight-blocked" | "preflight-postponed";
   change: string;
   message: string;
 };

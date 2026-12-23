@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Submit checks a change you publish again
+
+- `mate artifact submit` checks a change that was published before and is submitted again as you submit it now. It took the change for published by its name alone, so a delta that no longer applied was pushed without a word, and with a dependent change in the group the check read the old copy from the inbox and warned `preflight-skipped` about a conflict you had already fixed.
+- **A submit that passed can now fail.** Submitting a published change again with a delta that adds a requirement the default branch already has is refused at submit, not first at publish.
+- A change corrected on the day it was published is still pushed, with a warning of kind `preflight-postponed`: publication refuses it until the next day.
+
 ### Branch naming in the workflow
 
 - `.mate/config/workflow.yaml` takes a `branch` section: `template`, `kinds`, `ticket` and `protected`. It wins over `branchTemplate`, `ticket` and `protectedBranches` on the openspec capability, which still apply for each key `branch` leaves out. `mate artifact link` warns about a capability setting that `branch` overrides. With the openspec capability, the file may hold `branch` alone and keeps the built-in stages.
