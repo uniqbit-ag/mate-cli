@@ -25,6 +25,7 @@ export const MATE_SKILLS = [
   "mate-simplify-code",
   "mate-write-pr",
   "mate-why",
+  "mate-step",
 ] as const;
 
 /** The Mate skills that run OpenSpec, deployed by the openspec capability. */
@@ -34,6 +35,7 @@ export const MATE_OPENSPEC_SKILLS = [
   "mate-apply-change",
   "mate-archive-change",
   "mate-backfill-spec",
+  "mate-step",
 ] as const satisfies readonly (typeof MATE_SKILLS)[number][];
 
 const OPENSPEC_ONLY: ReadonlySet<string> = new Set(MATE_OPENSPEC_SKILLS);

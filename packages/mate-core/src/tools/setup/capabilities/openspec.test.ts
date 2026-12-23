@@ -287,6 +287,7 @@ describe("createOpenspecPlugin", () => {
         "mate-simplify-code": "Preserve Behavior Exactly",
         "mate-write-pr": "## Merge Danger",
         "mate-why": "Walk the git trail",
+        "mate-step": "the user's invocation of this skill is the approval",
       };
       for (const skill of ALL_MATE_SKILLS) {
         await expect(
@@ -503,6 +504,7 @@ describe("createOpenspecPlugin", () => {
       "mate-propose-change",
       "mate-apply-change",
       "mate-archive-change",
+      "mate-step",
     ]) {
       expect(entries).toContain(`Skill(${skill})`);
     }

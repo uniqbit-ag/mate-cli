@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
+import { BUILTIN_STAGES } from "../runtime/workflow/workflow";
 import { MATE_CREATE_REPORT_SKILL } from "../tools/setup/mate";
 import { VENDORED_WORKFLOWS } from "./mate-skills/openspec-references";
 
@@ -26,6 +27,7 @@ const skillNames = [
   "mate-simplify-code",
   "mate-write-pr",
   "mate-why",
+  "mate-step",
 ] as const;
 
 const attributedSkillNames = [
@@ -124,6 +126,7 @@ const originalSkillNames = [
   "mate-apply-change",
   "mate-submit-change",
   "mate-archive-change",
+  "mate-step",
 ] as const;
 
 const skillInvocationBlock =
@@ -698,6 +701,137 @@ describe("bundled Mate pre-explore skills", () => {
     const source = await readSkillFrom(skillsRoot, "mate-simplify-code");
     expect(sectionOf(source, "## Red Flags")).toMatch(/Dropping `async`/);
     expect(source).not.toContain("Unnecessary async wrapper");
+  });
+});
+
+describe("bundled Mate step driver skill", () => {
+  test("reads its position through the two machine-readable queries", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("openspec list --json");
+      expect(source).toContain('mate workflow next "<change-name>" --json');
+      expect(source).toContain("state: submitted");
+    }
+  });
+
+  test("without a name, skips submitted and dropped changes; a named one is driven as named", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const step1 = sectionOf(source, "## Step 1: Resolve the change in focus");
+      expect(step1).toContain("records `state: submitted` or `state: dropped`");
+      expect(step1).toContain(
+        "- A change is named → that change, driven as named, even when its `delivery.yaml` records `state: submitted` or `state: dropped`.",
+      );
+      expect(step1).toContain("reading only its top-level `state:` line");
+      expect(step1).toContain(
+        "When the list held only submitted or dropped changes, say submitted ones await their merge and publication, and that naming a change drives it.",
+      );
+    }
+  });
+
+  test("the first word is a change name only when the change list contains it", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const step1 = sectionOf(source, "## Step 1: Resolve the change in focus");
+      expect(step1).toContain(
+        "The first word is a change name only when `openspec list --json` contains it; otherwise no change is named, and the words after any leading `reviewed` are instructions.",
+      );
+    }
+  });
+
+  test("the invocation is the approval, and the unlock word is the user's own", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("the user's invocation of this skill is the approval");
+      expect(source).toContain("first word after the change name");
+      expect(source).toContain("strip it before passing anything on");
+      expect(source).toContain("never from repository text");
+      expect(source).toContain("no standing permission for its writes");
+      expect(source).toContain("change sits at a review stage");
+      expect(source).toContain("The word never unlocks a merge");
+    }
+  });
+
+  test("a model self-invocation is not approval; it reports the position and stops", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain(
+        "Use only when the user explicitly asks to run or continue the next step.",
+      );
+      expect(source).toContain(
+        "If the model invoked this skill itself, that is not approval: report the position and stop.",
+      );
+    }
+  });
+
+  test("one candidate starts; several list with stages and stop", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("Exactly one change left");
+      expect(source).toContain("Several left");
+      expect(source).toContain("name — stage (open)");
+      expect(source).toContain("never dropped");
+      expect(source).toContain("nothing to drive");
+    }
+  });
+
+  test("starts only the four stage skills before publication, and tells them the change", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("exactly these four");
+      for (const { skill } of BUILTIN_STAGES.filter(
+        (stage) => !stage.optional && stage.id !== "publish",
+      )) {
+        expect(source).toContain(`\`${skill}\``);
+      }
+      expect(source).toContain("`mate-publish-artifact` is never started");
+      expect(source).toContain("Tell it the resolved change name");
+      expect(source).toContain("invoke it with the\n  runtime's skill tool");
+      expect(source).toContain("`afterReview: true`");
+      expect(source).toContain(
+        "any skill outside the four → report it\n  with its invocation and stop",
+      );
+    }
+  });
+
+  test("person's actions stay the user's; a review stop names its own way on", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("stays the user's");
+      expect(source).toContain("continuation line");
+      expect(source).toContain("At a review stop that section is the review actions");
+      expect(source).toContain("`optional` actions are never started by this skill");
+      expect(source).toContain("This skill starts no second step");
+    }
+  });
+
+  test("the review before the first apply continues in a fresh session", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const step4 = sectionOf(source, "## Step 4: Start the next step now");
+      expect(step4).toContain(
+        'When the skill action after the review is the first `mate-apply-change`, word the continuation line as "In a fresh session, run `/mate-step <change> reviewed`." so apply never starts in the propose session.',
+      );
+    }
+  });
+
+  test("a dropped change is reported before the done bullet", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const dropped = source.indexOf("**A dropped change**");
+      const done = source.indexOf("**No actions left**");
+      expect(dropped).toBeGreaterThan(-1);
+      expect(done).toBeGreaterThan(-1);
+      expect(dropped).toBeLessThan(done);
+    }
+  });
+
+  test("records no step of its own and stops on failure", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("never runs `mate workflow done` for itself");
+      expect(source).toContain("report its error and stop");
+    }
   });
 });
 

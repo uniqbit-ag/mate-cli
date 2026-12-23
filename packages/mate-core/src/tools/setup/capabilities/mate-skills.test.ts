@@ -36,7 +36,9 @@ describe("the skill lists", () => {
     expect([...MATE_CORE_SKILLS, ...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
       [...MATE_SKILLS].toSorted(),
     );
-    expect<readonly string[]>(MATE_OPENSPEC_SKILLS).toEqual(OPENSPEC_STAGE_SKILLS);
+    expect<readonly string[]>([...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
+      [...OPENSPEC_STAGE_SKILLS, "mate-step"].toSorted(),
+    );
   });
 });
 

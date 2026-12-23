@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Drive a change one step at a time
+
+- **New `/mate-step` skill drives the Delivery Path one step per invocation.** It reports where a change stands (`mate workflow next`) and immediately starts the next stage skill, the invocation being the approval to start that step. It starts only the required stage skills from explore to submit, names `/mate-publish-artifact` instead of starting it, stops at reviews with `/mate-step <change> reviewed` as the way on, lists active changes with their stages instead of guessing among several, and never settles a merge. It ships with the openspec capability.
+
 ### Ticket keys with underscores
 
 - Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).
