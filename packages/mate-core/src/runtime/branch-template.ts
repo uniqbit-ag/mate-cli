@@ -15,6 +15,19 @@ const SEPARATORS = new Set(["-", "_", "/"]);
 const jiraProject = (letters: string): string => `[${letters}][${letters}0-9_]*[${letters}0-9]`;
 export const JIRA_PROJECT_UPPER = jiraProject("A-Z");
 export const TICKET_KEY = `${jiraProject("A-Za-z")}-\\d+`;
+const AFTER_WORD_SEPARATOR = "(?:(?<![A-Za-z0-9_])|(?<=[a-z0-9]_))";
+const UPPER_CASE_KEY_IN_BRANCH = `${AFTER_WORD_SEPARATOR}${JIRA_PROJECT_UPPER}-\\d+(?!\\d)`;
+const KEY_WITHOUT_UNDERSCORE_IN_BRANCH = "(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\\d+(?!\\d)";
+const JIRA_KEYS = new RegExp(
+  `${UPPER_CASE_KEY_IN_BRANCH}|${KEY_WITHOUT_UNDERSCORE_IN_BRANCH}`,
+  "g",
+);
+
+/** The Jira keys a branch name holds, as written. */
+export function keysInBranch(branch: string): string[] {
+  return branch.match(JIRA_KEYS) ?? [];
+}
+
 const KIND_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** Kind names are lower case, so `--kind Bugfix` means `bugfix`. */
@@ -51,6 +64,10 @@ function brokenKinds(value: unknown): string | null {
   const bad = value.find((kind) => typeof kind !== "string" || !KIND_NAME.test(kind));
   if (bad !== undefined) {
     return `kind ${JSON.stringify(bad)} is not a lower-case name of letters, digits, - or _`;
+  }
+  const keyed = value.find((kind) => keysInBranch(kind).length > 0);
+  if (keyed !== undefined) {
+    return `kind ${JSON.stringify(keyed)} holds ${JSON.stringify(keysInBranch(keyed)[0])}, which reads as a Jira key in a branch name`;
   }
   if (new Set(value).size !== value.length) return "kinds repeats a name";
   return null;
@@ -210,6 +227,34 @@ function matchKinded(
   if (!ticket) return null;
   const trailing = template.indexOf("{ticket}") > template.indexOf("{workset}");
   return trailing && ticket === ticket.toLowerCase() ? null : { ticket };
+}
+
+const WORKSET_NAME = "([a-z0-9]+(?:-[a-z0-9]+)*)";
+
+/**
+ * The id of the Workset whose branch the template names `branch`, under any of `kinds`; null for
+ * another branch. Only an upper-case key counts as a ticket, since a lower-case one may be words
+ * of the id.
+ */
+export function worksetIdInBranch(
+  template: BranchTemplate,
+  branch: string,
+  kinds: readonly string[],
+): string | null {
+  for (const shaped of perKind(template, kinds)) {
+    for (const form of new Set([shaped, withoutTicket(shaped)])) {
+      const source = form
+        .split(/(\{ticket\}|\{workset\})/)
+        .map((part) => {
+          if (part === "{ticket}") return `${JIRA_PROJECT_UPPER}-\\d+`;
+          return part === "{workset}" ? WORKSET_NAME : escape(part);
+        })
+        .join("");
+      const id = new RegExp(`^${source}$`).exec(branch)?.[1];
+      if (id) return id;
+    }
+  }
+  return null;
 }
 
 /**

@@ -4,7 +4,8 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { activeChanges, CHANGES_RELATIVE_DIR } from "../change-layout";
-import { JIRA_PROJECT_UPPER } from "../../runtime/branch-template";
+import { JIRA_PROJECT_UPPER, worksetIdInBranch } from "../../runtime/branch-template";
+import { readOnlyBranchTemplate } from "../delivery/branches";
 import { DELIVERY_FILE, isJiraKey } from "../delivery/record";
 import { readFrontmatter } from "../frontmatter";
 
@@ -32,6 +33,21 @@ export function worksetIdOfBranch(branch: string): string | null {
   return ticket && isJiraKey(ticket[1]!) ? ticket[2]! : rest;
 }
 
+/** The Workset id a branch name holds; null for a branch no template names. */
+export type WorksetIdOf = (branch: string) => string | null;
+
+/**
+ * Reads ids by the companion's branch template, then the openspec capability's template it
+ * replaces, then the default one.
+ */
+export async function configuredWorksetIds(companionPath: string): Promise<WorksetIdOf> {
+  const { template, kinds, replaced } = await readOnlyBranchTemplate(companionPath);
+  return (branch) =>
+    worksetIdInBranch(template, branch, kinds) ??
+    (replaced === undefined ? null : worksetIdInBranch(replaced, branch, [])) ??
+    worksetIdOfBranch(branch);
+}
+
 function disjoint(a: readonly string[], b: readonly string[]): boolean {
   return a.length > 0 && b.length > 0 && !a.some((branch) => b.includes(branch));
 }
@@ -56,6 +72,7 @@ function dependencyOrder(members: readonly string[], links: Map<string, ChangeLi
 export function deriveGroups(
   changes: readonly ChangeLinks[],
   records: ReadonlyMap<string, readonly string[]> = new Map(),
+  idOf: WorksetIdOf = worksetIdOfBranch,
 ): DerivedGroup[] {
   const links = new Map(changes.map((change) => [change.name, change]));
   const parent = new Map(changes.map((change) => [change.name, change.name]));
@@ -108,7 +125,7 @@ export function deriveGroups(
         ...new Set(
           members.flatMap((name) =>
             (links.get(name)?.branches ?? []).flatMap((branch) => {
-              const id = worksetIdOfBranch(branch);
+              const id = idOf(branch);
               return id ? [id] : [];
             }),
           ),

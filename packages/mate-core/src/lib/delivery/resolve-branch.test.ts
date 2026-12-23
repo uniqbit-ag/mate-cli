@@ -21,6 +21,7 @@ import {
 import type { Containment, MergeGit, PatchMatch } from "./merge-git";
 import { newBranchBase, resolveDeliveryBranch, worktreeAddArgs } from "./resolve-branch";
 import { writeWorkflowBranch } from "../../../test/workflow-branch";
+import { WORKFLOW_BRANCH_VERSION } from "../workflow/declaration";
 
 const WEB = "acme/web";
 let companion: string;
@@ -1208,5 +1209,106 @@ describe("newBranchBase", () => {
       "/wt",
       "origin/main",
     ]);
+  });
+});
+
+describe("changes of a declared artifact type, without OpenSpec", () => {
+  const noteDir = (name: string) => path.join(companion, "notes", name);
+
+  async function note(name: string, branch?: string, dependencies: string[] = []): Promise<void> {
+    await fs.mkdir(noteDir(name), { recursive: true });
+    await fs.writeFile(
+      path.join(noteDir(name), "note.md"),
+      `---\ndependsOn: ${JSON.stringify(dependencies)}\n---\n`,
+    );
+    const record = unlinkedRecord(name);
+    if (branch) {
+      await writeDeliveryRecord(
+        noteDir(name),
+        upsertDelivery(record, WEB, { branch, direct: false }),
+      );
+    }
+  }
+
+  async function declare(branch = ""): Promise<void> {
+    const config = path.join(companion, ".mate", "config");
+    await fs.mkdir(config, { recursive: true });
+    await fs.writeFile(
+      path.join(config, "framework.yaml"),
+      `type: companion\nengines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities: []\n`,
+    );
+    await fs.writeFile(
+      path.join(config, "workflow.yaml"),
+      `version: 1
+${branch}artifacts:
+  acme-note:
+    change: notes/{name}/
+    archive: notes-history/{id}/
+    published: [index.md]
+    publish:
+      apply: { run: "acme-note merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-note
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+    );
+  }
+
+  const ofChange = (change: string, checkout: DeliveryCheckout, options = {}) =>
+    resolveDeliveryBranch(checkout, { companionPath: companion, repository: WEB, change }, options);
+
+  test("a kind keeps the recorded branch", async () => {
+    await declare('branch:\n  template: "{kind}/{workset}"\n  kinds: [feature, bugfix]\n');
+    await note("acme-login", "team/custom");
+    const result = await ofChange("acme-login", existing("team/custom"), { kind: "bugfix" });
+    expect(result.branch).toBe("team/custom");
+    expect(result.diagnostics.join()).toContain("Kind bugfix does not name the branch");
+  });
+
+  test("the branch of a dependsOn change is inherited", async () => {
+    await declare();
+    await note("acme-base", "team/base");
+    await note("acme-login", undefined, ["acme-base"]);
+    expect(await ofChange("acme-login", existing("team/base"))).toMatchObject({
+      branch: "team/base",
+      inheritedFrom: ["acme-base"],
+    });
+  });
+
+  test("another active or archived change's branch is not taken", async () => {
+    await declare();
+    await note("login");
+    await note("oauth-2-login");
+    await fs.mkdir(path.join(companion, "notes-history", "2026-01-02-sso-3-login"), {
+      recursive: true,
+    });
+    expect(
+      await ofChange("login", existing("workset/oauth-2-login", "workset/sso-3-login")),
+    ).toMatchObject({ branch: "workset/login", source: "new" });
+  });
+});
+
+describe("a Workset known only by its Delivery Branch", () => {
+  const ofChange = (change: string, repository: string, checkout: DeliveryCheckout, options = {}) =>
+    resolveDeliveryBranch(checkout, { companionPath: companion, repository, change }, options);
+
+  test("a template branch names the Workset in further repositories", async () => {
+    await branchTemplate("{kind}/{ticket}-{workset}", ["feature", "bugfix"]);
+    for (const change of ["acme-a", "acme-b"]) await record(change, { branch: "bugfix/login" });
+    expect(await ofChange("acme-b", "acme/api", existing("origin/bugfix/login"))).toMatchObject({
+      worksetId: "login",
+      branch: "bugfix/login",
+      source: "remote",
+    });
+  });
+
+  test.each(["workset/login", "feature/login"])("a ticket keeps recorded %s", async (branch) => {
+    if (branch.startsWith("feature/")) await branchTemplate("feature/{ticket}-{workset}");
+    await record("acme-a", { branch });
+    const result = await ofChange("acme-a", WEB, existing(branch), { ticket: "ABC-2" });
+    expect(result).toMatchObject({ worksetId: "login", branch });
   });
 });

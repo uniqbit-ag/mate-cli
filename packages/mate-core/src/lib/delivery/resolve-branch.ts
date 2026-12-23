@@ -1,13 +1,13 @@
-import { activeChanges, archiveAnchors, changeNameOf, locateChange } from "../change-layout";
+import { changeNameOf, knownChangeNames, locateAmong, type ChangeLayout } from "../change-layout";
 import { companionBranchTemplate, type ConfiguredBranchTemplate } from "./branches";
 import type { DeliveryCheckout, HasRef, ListRefs } from "./checkout";
 import { declaredDependencies } from "./overlap";
+import { changeLayoutsOf } from "./staging/registry";
 import {
   findWorkset,
   readWorksets,
   resolveWorksetBranch,
   resolveWorksetOf,
-  type WorksetRecord,
 } from "../workset/record";
 import {
   branchTemplatePrefixes,
@@ -70,13 +70,12 @@ interface Member {
 
 async function members(
   companionPath: string,
-  worksetId: string,
-  workset: WorksetRecord | undefined,
+  layouts: readonly ChangeLayout[],
+  changes: readonly string[],
 ): Promise<Member[]> {
-  const changes = workset ? workset.changes : [worksetId];
   const found = await Promise.all(
     changes.map(async (change) => {
-      const location = await locateChange(companionPath, change);
+      const location = await locateAmong(companionPath, layouts, change);
       if (!location) return null;
       return { change, dir: location.dir, record: await readDeliveryRecord(location.dir) };
     }),
@@ -139,19 +138,18 @@ async function ticketedBranches(
 
 async function otherIdentities(
   companionPath: string,
+  layouts: readonly ChangeLayout[],
   worksetId: string,
-  workset: WorksetRecord | undefined,
+  changes: readonly string[],
 ): Promise<string[]> {
-  const own = new Set([worksetId, ...(workset?.changes ?? []).map(changeNameOf)]);
-  const [{ worksets }, active, archived] = await Promise.all([
+  const own = new Set([worksetId, ...changes.map(changeNameOf)]);
+  const [{ worksets }, ...names] = await Promise.all([
     readWorksets(companionPath),
-    activeChanges(companionPath),
-    archiveAnchors(companionPath),
+    ...layouts.map((layout) => knownChangeNames(companionPath, layout)),
   ]);
   return distinct([
     ...worksets.flatMap((record) => [record.id, ...record.changes.map(changeNameOf)]),
-    ...active,
-    ...archived.map(changeNameOf),
+    ...names.flat(),
   ]).filter((id) => !own.has(id));
 }
 
@@ -272,6 +270,7 @@ interface Inherited {
 
 async function inheritedBranches(
   companionPath: string,
+  layouts: readonly ChangeLayout[],
   found: Member[],
   repository: string,
   checkout: DeliveryCheckout | null,
@@ -282,7 +281,7 @@ async function inheritedBranches(
   const names = [...new Set(declared.flat().filter((name) => !own.has(name)))].toSorted();
   const open = await Promise.all(
     names.map(async (name) => {
-      const location = await locateChange(companionPath, name);
+      const location = await locateAmong(companionPath, layouts, name);
       const record = location ? await readDeliveryRecord(location.dir) : null;
       const delivery = record ? findDelivery(record, repository) : undefined;
       if (!delivery?.branch || delivery.direct || SETTLED.has(delivery.merge?.state ?? "")) {
@@ -360,12 +359,19 @@ async function mergedDiagnostic(
 
 async function branchOf(
   repositoryCheckout: DeliveryCheckout | null,
-  { companionPath, repository }: DeliverySubject,
+  subject: DeliverySubject,
   options: DeliveryBranchOptions,
   { template, kinds, replaced }: ConfiguredBranchTemplate,
   worksetId: string,
 ): Promise<DeliveryBranchResolution> {
+  const { companionPath, repository } = subject;
   const workset = await findWorkset(companionPath, worksetId);
+  const known = workset?.changes ?? [worksetId];
+  const askedAlone =
+    "change" in subject &&
+    !known.some((name) => changeNameOf(name) === changeNameOf(subject.change));
+  const consulted = askedAlone ? [...known, subject.change] : known;
+  const layouts = changeLayoutsOf(companionPath);
   const ticket = options.ticket ?? workset?.ticket ?? null;
   const diagnostics: string[] = [];
   const kind = hasKind(template) ? (options.kind ?? null) : null;
@@ -395,13 +401,13 @@ async function branchOf(
     withoutBranches(
       repositoryCheckout,
       new Set(
-        (await otherIdentities(companionPath, worksetId, workset)).flatMap((id) => [
+        (await otherIdentities(companionPath, layouts, worksetId, consulted)).flatMap((id) => [
           ...namesOf(id, null, template, kinds),
           ...previousTemplates.flatMap((name) => namesOf(id, null, name, [])),
         ]),
       ),
     );
-  const found = await members(companionPath, worksetId, workset);
+  const found = await members(companionPath, layouts, consulted);
   const records = found.flatMap((member) => (member.record ? [member.record] : []));
   const changes = found.map((member) => member.change).join(" ") || "<change>";
   const recordedKinds = distinct(
@@ -487,6 +493,7 @@ async function branchOf(
 
     const inherited = await inheritedBranches(
       companionPath,
+      layouts,
       found,
       repository,
       checkout,

@@ -11,7 +11,7 @@ import { scopedRepositories } from "../openspec-scopes";
 import {
   applyBranchTemplate,
   DEFAULT_BRANCH_TEMPLATE,
-  JIRA_PROJECT_UPPER,
+  keysInBranch,
   TICKET_KEY,
   type BranchTemplate,
   NO_KINDS,
@@ -125,13 +125,6 @@ export interface DeliveryRecord {
 }
 
 const JIRA_KEY = new RegExp(`^${TICKET_KEY}$`);
-const AFTER_WORD_SEPARATOR = "(?:(?<![A-Za-z0-9_])|(?<=[a-z0-9]_))";
-const UPPER_CASE_KEY_IN_BRANCH = `${AFTER_WORD_SEPARATOR}${JIRA_PROJECT_UPPER}-\\d+(?!\\d)`;
-const KEY_WITHOUT_UNDERSCORE_IN_BRANCH = "(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\\d+(?!\\d)";
-const JIRA_KEYS = new RegExp(
-  `${UPPER_CASE_KEY_IN_BRANCH}|${KEY_WITHOUT_UNDERSCORE_IN_BRANCH}`,
-  "g",
-);
 
 export const JIRA_KEY_EXAMPLES = "ABC-123 or ABC_X-123";
 
@@ -147,7 +140,7 @@ export function normalizeJiraKey(value: string): string {
 
 /** The distinct Jira keys in a branch name, upper-cased. */
 export function branchTicketKeys(branch: string): string[] {
-  return [...new Set((branch.match(JIRA_KEYS) ?? []).map(normalizeJiraKey))];
+  return [...new Set(keysInBranch(branch).map(normalizeJiraKey))];
 }
 
 /** The single distinct Jira key in a branch name, upper-cased; null for none or several. */

@@ -221,6 +221,13 @@ describe("configuredBranchTemplate", () => {
     expect(unusableKind("bugfix", { kinds: [], fallbackDiagnostic: null })).toContain(floor);
   });
 
+  test("a remedy that adds a branch section names the stages a companion without OpenSpec needs", () => {
+    const stages =
+      "without the openspec capability, .mate/config/workflow.yaml also declares its stages";
+    expect(TICKETS_OFF).toContain(stages);
+    expect(unusableKind("bugfix", { kinds: [], fallbackDiagnostic: null })).toContain(stages);
+  });
+
   test("a declaration invalid elsewhere keeps its branch naming, with a diagnostic", () => {
     const setting = configuredBranchTemplate([], invalidElsewhere(kinded));
     expect(setting).toMatchObject(kinded);

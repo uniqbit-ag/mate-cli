@@ -12,7 +12,7 @@ import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../delivery/reco
 import { describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
-import { activeLinks, deriveGroups } from "./groups";
+import { activeLinks, configuredWorksetIds, deriveGroups } from "./groups";
 import { errnoCode } from "../../runtime/errno";
 
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
@@ -282,7 +282,8 @@ async function derivedWorksetOf(
   const records = new Map(
     worksets.map((record) => [record.id, record.changes.map(changeNameOf)] as const),
   );
-  const group = deriveGroups(links, records).find((candidate) =>
+  const idOf = await configuredWorksetIds(companionPath);
+  const group = deriveGroups(links, records, idOf).find((candidate) =>
     candidate.members.includes(change),
   );
   if (!group) return { id: change, implicit: true };
@@ -484,7 +485,8 @@ export interface NewOutcome {
 
 async function derivedIds(companionPath: string): Promise<string[]> {
   const links = await activeLinks(companionPath).catch(() => []);
-  return [...links.map((change) => change.name), ...deriveGroups(links).map((group) => group.id)];
+  const groups = deriveGroups(links, undefined, await configuredWorksetIds(companionPath));
+  return [...links.map((change) => change.name), ...groups.map((group) => group.id)];
 }
 
 /** Creates a Workset from an outcome text; identifier and title are derived, the repositories default to the only linked one. */

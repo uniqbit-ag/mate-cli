@@ -8,6 +8,7 @@ import {
   NO_KINDS,
   branchSettingProblem,
   parseBranchTemplate,
+  worksetIdInBranch,
 } from "./branch-template";
 
 describe("applyBranchTemplate", () => {
@@ -200,6 +201,7 @@ describe("branchSettingProblem", () => {
   test.each([
     ["{kind}/{ticket}-{workset}", ["feature", "bugfix"]],
     ["acme/{kind}/{workset}", ["feature", "bugfix"]],
+    ["{kind}/{workset}", ["hot-fix", "v2", "2-1"]],
     ["feature/{ticket}-{workset}", undefined],
   ])("%p with kinds %p is valid", (template, kinds) => {
     expect(branchSettingProblem(template, kinds)).toBe(null);
@@ -215,6 +217,8 @@ describe("branchSettingProblem", () => {
     [42, undefined, "template", "not a string"],
     ["{kind}/{workset}", undefined, "kinds", "needs a kinds list"],
     ["{kind}/{workset}", ["Feature/x"], "kinds", "not a lower-case name"],
+    ["{kind}/{workset}", ["feature", "hotfix-2"], "kinds", 'holds "hotfix-2", which reads as'],
+    ["{kind}/{workset}", ["my-sprint-12-fix"], "kinds", 'holds "sprint-12", which reads as'],
     ["{kind}/{workset}", [], "kinds", "not a non-empty list"],
     ["{kind}/{workset}", "feature", "kinds", "not a non-empty list"],
     ["{kind}/{workset}", ["feature", "feature"], "kinds", "repeats a name"],
@@ -223,5 +227,21 @@ describe("branchSettingProblem", () => {
     const problem = branchSettingProblem(template, kinds);
     expect(problem?.key).toBe(key as "template" | "kinds");
     expect(problem?.rule).toContain(rule);
+  });
+});
+
+describe("worksetIdInBranch", () => {
+  test.each([
+    ["{kind}/{ticket}-{workset}", "bugfix/ABC-1-acme-login", "acme-login"],
+    ["{kind}/{ticket}-{workset}", "feature/acme-login", "acme-login"],
+    ["{kind}/{ticket}-{workset}", "other/acme-login", null],
+    ["{kind}/{ticket}-{workset}", "feature/oauth-2-login", "oauth-2-login"],
+    ["team/{workset}-{ticket}", "team/acme-login-ABC_X-12", "acme-login"],
+    ["team/{workset}-{ticket}", "team/acme-login", "acme-login"],
+    ["a.b/{workset}", "axb/acme-login", null],
+    ["feature/{workset}", "feature/ABC-1-login", null],
+    ["feature/{workset}", "feature/acme/login", null],
+  ])("%p reads %p as %p", (template, branch, id) => {
+    expect(worksetIdInBranch(template, branch, ["feature", "bugfix"])).toBe(id);
   });
 });

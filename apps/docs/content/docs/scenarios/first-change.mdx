@@ -291,7 +291,8 @@ branch:
 names `feature/acme-retry` by default and `bugfix/ABC-123-acme-retry` for a bug
 with a ticket. Apply offers a kind with the branch (`1 bugfix ABC-123`), and
 `mate artifact link` and `mate working worktree` take `--kind`. Kinds are lower
-case letters, digits, `-` or `_`; `{kind}` without `kinds`, or `kinds` without
+case letters, digits, `-` or `_`, without a part that reads as a Jira key, such
+as `hotfix-2`; `{kind}` without `kinds`, or `kinds` without
 `{kind}`, is invalid. An existing branch is found under any kind, and a new
 ticket keeps its kind; a given kind looks only under itself, and is refused
 when only a branch under another kind exists.

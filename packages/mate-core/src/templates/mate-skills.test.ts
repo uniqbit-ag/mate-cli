@@ -1587,7 +1587,9 @@ describe("bundled Delivery Path stage skills", () => {
       expect(explore).toContain("write nothing to the tracker, and never ask for a Ticket");
       const apply = flat(await readSkillFrom(root, "mate-apply-change"));
       expect(apply).toContain("When `changeTicket` is set and `defaultBranch` holds no Jira key");
-      expect(apply).toContain("`1` alone then uses it, another key wins, and `1 none` creates");
+      expect(apply).toContain(
+        "`1` (or `1 bugfix`) then uses it, another key wins, and `1 none` (`1 bugfix none`) drops it",
+      );
       expect(apply).toContain("It never selects an option or skips the menu.");
     }
   });

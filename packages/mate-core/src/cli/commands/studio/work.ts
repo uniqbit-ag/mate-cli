@@ -183,7 +183,7 @@ async function readWorkModel(
     inventory.worksets.flatMap((entry) => entry.members.map((member) => member.name)),
   );
   const localIds = new Set(inventory.worksets.map((entry) => entry.id));
-  const remote = remoteOnlyEntries(backlog, local);
+  const remote = remoteOnlyEntries(backlog, local, inventory.idOf);
   const shadowed = new Set(remote.filter((entry) => localIds.has(entry.id)).map((e) => e.id));
   const entries = [
     ...inventory.worksets.map((entry) =>

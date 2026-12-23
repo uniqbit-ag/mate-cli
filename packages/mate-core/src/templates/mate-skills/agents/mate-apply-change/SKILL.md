@@ -202,9 +202,9 @@ mention one. A ticket only names a new branch. With `jira`,
 when nothing is recorded or inherited and `defaultBranch` exists neither locally nor on
 `origin`, options 1 and 2 accept an optional Jira key in the same answer: say so in the
 menu (`1 ABC-123` names the new branch after the ticket; `1` alone creates it without
-one). When `changeTicket` is set and `defaultBranch` holds no Jira key, show it in both
-options: `1` alone then uses it, another key wins, and `1 none` creates the branch without
-one. It never selects an option or skips the menu. Option 4 takes no key in the answer; its name carries it. Never ask a separate
+one). When `changeTicket` is set and `defaultBranch` holds no Jira key, show it in
+both: `1` (or `1 bugfix`) then uses it, another key wins, and `1 none` (`1 bugfix none`)
+drops it. It never selects an option or skips the menu. Option 4 takes no key in the answer; its name carries it. Never ask a separate
 ticket question. An agent without a person to ask passes no
 ticket. On a refused key, name the expected format and ask once more.
 

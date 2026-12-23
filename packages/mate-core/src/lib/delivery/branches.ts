@@ -177,7 +177,7 @@ function legacyTicket(value: unknown): TicketSetting {
   };
 }
 
-const BRANCH_FLOOR = `which needs engines.mate ">=${WORKFLOW_BRANCH_VERSION}" or later in .mate/config/framework.yaml`;
+const BRANCH_FLOOR = `which needs engines.mate ">=${WORKFLOW_BRANCH_VERSION}" or later in .mate/config/framework.yaml; without the openspec capability, ${WORKFLOW_FILE} also declares its stages`;
 
 export const TICKETS_OFF = `tickets are off for this companion; set branch.ticket: jira in ${WORKFLOW_FILE}, ${BRANCH_FLOOR}.`;
 
@@ -277,6 +277,15 @@ export async function companionBranchTemplate(
 ): Promise<ConfiguredBranchTemplate> {
   const config = await readCompanionConfig(companionPath);
   return configuredBranchTemplate(config.capabilities ?? [], readWorkflow(companionPath));
+}
+
+/** {@link companionBranchTemplate} for a command that writes nothing, as {@link readOnlyTicketFormat}. */
+export async function readOnlyBranchTemplate(
+  companionPath: string,
+): Promise<ConfiguredBranchTemplate> {
+  const store = new ConfigStore(frameworkConfigPath(companionPath));
+  const config = await store.loadForSetup().catch(() => null);
+  return configuredBranchTemplate(config?.capabilities ?? [], readWorkflow(companionPath));
 }
 
 /** Read-only local Git queries against a Working Repository. Nothing here touches the network. */
