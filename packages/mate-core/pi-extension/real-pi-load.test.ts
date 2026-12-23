@@ -13,6 +13,7 @@ import {
 } from "../src/lib/runtime-directory-refresh";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../src/runtime/artifact-refusal";
 import { runtimePiExtensionRoot } from "../src/runtime/runtime-directory";
+import { writeCompanionSettings } from "../test/companion-settings";
 
 const REAL_EXTENSION_ROOT = path.resolve(import.meta.dirname);
 const SCRIPTED_MODEL = path.resolve(
@@ -306,6 +307,7 @@ describe("pi's shells in a session switched to another folder", () => {
     for (const folder of [repo, companion, wrapper, other]) {
       await fs.mkdir(folder, { recursive: true });
     }
+    await writeCompanionSettings(companion);
     const sessionFile = path.join(root, "other-session.jsonl");
     await fs.writeFile(
       sessionFile,
@@ -377,6 +379,7 @@ async function scriptedMateSession(replies: ScriptedReply[]) {
   ]) {
     await fs.mkdir(folder, { recursive: true });
   }
+  await writeCompanionSettings(companion);
   const script = path.join(root, "script.json");
   await fs.writeFile(script, JSON.stringify(replies));
   const shim = path.join(wrapper, "mate");

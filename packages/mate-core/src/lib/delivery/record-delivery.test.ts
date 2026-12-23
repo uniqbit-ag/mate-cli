@@ -24,6 +24,7 @@ import {
 import type { LocalMergeAccess } from "./refresh";
 import { parseRemote } from "./remote";
 import type { RepositoryAccess } from "./repository-access";
+import { writeCompanionSettings } from "../../../test/companion-settings";
 
 const APP = "acme/acme-app";
 const LIB = "acme/acme-lib";
@@ -279,6 +280,7 @@ async function link(change: string, branch: string, repository = APP): Promise<v
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "record-delivery-"));
+  await writeCompanionSettings(companion);
   for (const change of ["x", "a", "b"]) await fs.mkdir(changeDir(change), { recursive: true });
 });
 

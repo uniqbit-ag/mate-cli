@@ -307,6 +307,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
             if ((await deps.inspectInstallPreflight()).ok) return undefined;
           } catch {}
         }
+        if (preflight.installCannotFix) return preflight.reason;
         return `${preflight.reason ?? "installation is incomplete"}\nRun \`${FRAMEWORK_NAME} install\` before continuing.`;
       }
     }

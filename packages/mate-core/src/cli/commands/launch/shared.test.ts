@@ -23,6 +23,7 @@ import {
 } from "../../../lib/orchestrator/types";
 
 const originalResolveCompanionMatches = launchAmbiguityDeps.resolveCompanionMatches;
+const originalResolveMissingCompanions = launchAmbiguityDeps.resolveMissingCompanions;
 const originalSelectCompanion = launchAmbiguityDeps.selectCompanion;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalRepoId = process.env.MATE_REPO_ID;
@@ -36,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   launchAmbiguityDeps.resolveCompanionMatches = originalResolveCompanionMatches;
+  launchAmbiguityDeps.resolveMissingCompanions = originalResolveMissingCompanions;
   launchAmbiguityDeps.selectCompanion = originalSelectCompanion;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
@@ -729,6 +731,18 @@ describe("ensureUnambiguousCompanion precedence", () => {
     expect(reason).toContain("does not link this working repo");
     expect(reason).toContain("/tmp/companion-a");
     expect(reason).toContain("/tmp/companion-b");
+    expect(process.env.MATE_ARTIFACT_PATH).toBeUndefined();
+  });
+
+  test("an explicit companion whose linked folder is missing is named as missing", async () => {
+    launchAmbiguityDeps.resolveLinkedCompanions = mock(async () => MATCHES);
+    launchAmbiguityDeps.resolveMissingCompanions = mock(async () => ["/tmp/companion-gone"]);
+
+    const reason = await ensureUnambiguousCompanion("/tmp/repo", {
+      companion: "/tmp/companion-gone",
+    });
+
+    expect(reason).toStartWith("companion folder not found: /tmp/companion-gone");
     expect(process.env.MATE_ARTIFACT_PATH).toBeUndefined();
   });
 

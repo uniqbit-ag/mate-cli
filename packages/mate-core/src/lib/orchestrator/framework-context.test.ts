@@ -12,10 +12,13 @@ import {
   renderProjectionYaml,
   type ProjectionFile,
 } from "../../runtime/projection";
+import { git } from "../../../test/git-checkouts";
+import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import { fileExists } from "../fs-utils";
 import { runtimeWrapperBinPath } from "../../runtime/runtime-directory";
 import { getReactDoctorBinPath } from "../package-paths";
 import { CompanionRegistryStore } from "./companion-registry-store";
+import { CompanionUnavailableError } from "./companion-unavailable";
 import {
   resolveForCapability,
   resolveForLaunch,
@@ -405,6 +408,90 @@ describe("resolveForLaunch", () => {
     expect(error.message).toContain("mate companion list");
     expect(error.message).toContain("mate claude -- --companion");
   });
+
+  async function linkedToMissingFolder(prefix: string, others: string[] = []) {
+    const root = await makeTempDir(prefix);
+    const repoPath = path.join(root, "working");
+    const missing = path.join(root, "acme-companion");
+    await fs.mkdir(repoPath, { recursive: true });
+    for (const companion of [missing, ...others.map((name) => path.join(root, name))]) {
+      await writeRepoLocalRegistryEntry(repoPath, companion, { id: "app", path: repoPath }, "git");
+      if (companion !== missing) await fs.mkdir(companion, { recursive: true });
+    }
+    return {
+      root,
+      repoPath,
+      missing,
+      store: new GlobalConfigStore(path.join(root, "config.yaml")),
+    };
+  }
+
+  test.each([
+    ["resolveForLaunch", resolveForLaunch],
+    ["resolveFrameworkContext", resolveFrameworkContext],
+    ["resolveForCapability", resolveForCapability],
+  ] as const)(
+    "%s names the folder when the only linked companion is missing",
+    async (_name, resolve) => {
+      const { repoPath, missing, store } = await linkedToMissingFolder("context-missing-only-");
+      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+      try {
+        const error = await resolve(repoPath, store).catch((thrown: unknown) => thrown);
+        expect(error).toBeInstanceOf(CompanionUnavailableError);
+        expect(String(error)).toContain(missing);
+        expect(String(error)).toContain("mate companion link");
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
+
+  test("a launch uses the live companion and names the missing one", async () => {
+    const { root, repoPath, missing, store } = await linkedToMissingFolder("launch-missing-", [
+      "other-companion",
+    ]);
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const context = await resolveForLaunch(repoPath, store);
+      expect(context.companionPath).toBe(path.join(root, "other-companion"));
+      expect(
+        errorSpy.mock.calls.flat().filter((line) => String(line).includes(missing)),
+      ).toHaveLength(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test.each([
+    ["resolveForLaunch", resolveForLaunch],
+    ["resolveForCapability", resolveForCapability],
+  ] as const)(
+    "%s keeps the link to a missing companion while another one lists the repository",
+    async (_name, resolve) => {
+      const { root, repoPath, store } = await linkedToMissingFolder("context-stand-in-");
+      git(repoPath, "init", "-q");
+      const other = path.join(root, "other-companion");
+      await new CompanionRegistryStore(path.join(other, ".mate", "config", "registry.yaml")).save({
+        repos: [{ id: "other-id", path: repoPath }],
+      });
+      await store.register(other);
+      const registry = repoLocalRegistryPath(repoPath);
+      const before = await fs.readFile(registry, "utf8");
+      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+      try {
+        const context = await resolve(repoPath, store);
+        expect(context.companionPath).toBe(other);
+        expect(context.repositoryId).toBe("other-id");
+        expect(context.repository?.id).toBe("other-id");
+        expect(await fs.readFile(registry, "utf8")).toBe(before);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
 
   test("throws AmbiguousCompanionError when multiple companions link the same repo", async () => {
     const root = await makeTempDir("launch-ambiguous-");

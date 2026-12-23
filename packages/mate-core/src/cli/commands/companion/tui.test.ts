@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { version } from "../../../../package.json";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
@@ -122,6 +122,30 @@ describe("resolveCompanionPath", () => {
 
       expect(await resolveCompanionPath(repoPath)).toBe(companionPath);
     } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("names the folder when the only linked companion is missing", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "tui-missing-"));
+    const companionPath = path.join(root, "companion");
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      await fs.mkdir(path.join(root, "repo", ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(root, "repo", ".mate", "config", "registry.yaml"),
+        `companions:\n  - path: ${companionPath}\n    repositoryId: test-repo\n`,
+        "utf8",
+      );
+      delete process.env.MATE_ARTIFACT_PATH;
+      delete process.env.MATE_REPO_PATH;
+
+      await expect(resolveCompanionPath(path.join(root, "repo"))).rejects.toThrow(
+        `companion folder not found: ${companionPath}`,
+      );
+    } finally {
+      errorSpy.mockRestore();
       await fs.rm(root, { recursive: true, force: true });
     }
   });

@@ -123,17 +123,16 @@ another repository, the link stops with an error and writes nothing.
 
 When the folder you type is not a companion yet, mate asks whether to set it up
 as one. Yes opens the [setup choices](#setup-choices) for that folder, then links
-it. No ends the command, leaves that folder as it is, and keeps your links to
-companions that still exist. mate refuses the folder you are linking, a hub, and
+it. No ends the command, leaves that folder as it is, and keeps your links. mate refuses the folder you are linking, a hub, and
 a folder that belongs to a linked working repository. A companion in the list
 whose settings file is missing goes through setup again before mate links it.
-When the repository is already linked to that companion, mate writes the file
-with default settings instead.
 
 When the working repository is already linked to another companion, mate asks
 whether to **Replace** it (the default) or **Keep both**. Replace removes the old
 link from the working repository and removes the working repository from the old
-companion's registry, so the new companion is the only one mate uses.
+companion's registry, so the new companion is the only one mate uses. A linked
+companion whose folder is missing counts too: Replace removes that link, and is
+the way to clean it up.
 
 For scripts, `mate working link --companion <path> --yes` links a local clone
 without asking. It writes only the working repository's own link, not the

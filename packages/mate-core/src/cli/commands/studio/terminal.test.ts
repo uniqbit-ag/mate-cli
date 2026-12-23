@@ -263,6 +263,23 @@ describe("createLaunchResolver", () => {
     expect(await resolve("opencode", companionDigest(ACME))).toHaveProperty("reason");
   });
 
+  test("a companion without framework.yaml is refused for that reason", async () => {
+    const companion = fs.mkdtempSync(path.join(os.tmpdir(), "launch-no-settings-"));
+    try {
+      const resolve = createLaunchResolver({
+        collectInventory: async () => ({
+          companions: [{ path: companion, health: "ready" as const, pairings: [] }],
+        }),
+        launchCompanion: companion,
+      });
+      expect(await resolve("claude", null)).toEqual({
+        reason: expect.stringContaining("framework.yaml is missing"),
+      });
+    } finally {
+      fs.rmSync(companion, { recursive: true, force: true });
+    }
+  });
+
   test("a pinned companion overrides the page selection", async () => {
     const resolve = createLaunchResolver({
       collectInventory: inventory,

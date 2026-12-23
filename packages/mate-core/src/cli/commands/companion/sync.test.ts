@@ -295,6 +295,26 @@ describe("mate companion sync", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  test("names a missing framework.yaml instead of the Git policy", async () => {
+    Object.assign(companionSyncDeps, {
+      resolveCompanionPath: async () => "/tmp/acme-companion",
+      resolveRepoPath: async () => "/tmp/acme",
+      readCompanionPolicy: () => policy(false),
+      loadConfig: async () => {
+        throw new Error("framework.yaml is missing");
+      },
+    });
+
+    const captured = captureOutput();
+    try {
+      await expect(runCompanionSyncCommand()).rejects.toThrow("framework.yaml is missing");
+    } finally {
+      captured.restore();
+    }
+
+    expect(captured.err.join("")).not.toContain("Git policy");
+  });
+
   test("refuses with link guidance when no companion resolves", async () => {
     Object.assign(companionSyncDeps, {
       resolveCompanionPath: async () => undefined,

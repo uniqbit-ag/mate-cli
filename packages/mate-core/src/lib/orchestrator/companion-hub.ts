@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { FRAMEWORK_NAME } from "../../framework";
+import { CompanionUnavailableError } from "./companion-unavailable";
 import { ConfigStore, validateHubConfig } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, HubMember, HubMemberSource } from "./types";
@@ -81,7 +83,12 @@ async function assertHubRoot(
 ): Promise<{ config: FrameworkConfig; store: ConfigStore }> {
   const resolved = path.resolve(hubPath);
   const configStore = new ConfigStore(frameworkConfigPath(resolved));
-  const config = await configStore.load();
+  const config = await configStore.load().catch((error) => {
+    if (!(error instanceof CompanionUnavailableError)) throw error;
+    throw new Error(
+      `Not a companion hub: ${configStore.configPath} is missing. Restore it from the hub's Git history, or run \`${FRAMEWORK_NAME} hub init\` in ${resolved} to create a new hub.`,
+    );
+  });
   if (config.type !== "hub") {
     throw new Error(`Not a companion hub: ${resolved}`);
   }

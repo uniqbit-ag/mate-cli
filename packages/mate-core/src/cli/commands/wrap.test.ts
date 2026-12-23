@@ -29,6 +29,7 @@ import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { runWrapCommand } from "./wrap";
 import { channels } from "../print";
+import { writeCompanionSettings } from "../../../test/companion-settings";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -69,7 +70,9 @@ async function makeLinkedRepo(prefix: string): Promise<{
   const otherCompanionPath = path.join(root, "other-companion");
   await fs.mkdir(repoPath, { recursive: true });
   await fs.mkdir(companionPath, { recursive: true });
+  await writeCompanionSettings(companionPath);
   await fs.mkdir(otherCompanionPath, { recursive: true });
+  await writeCompanionSettings(otherCompanionPath);
   const repository: LinkedRepository = { id: "app", path: repoPath };
   await writeRepoLocalRegistryEntry(repoPath, companionPath, repository, "git");
   const store = new GlobalConfigStore(path.join(root, "config.yaml"));

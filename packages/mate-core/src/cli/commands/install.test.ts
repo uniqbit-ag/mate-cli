@@ -65,6 +65,18 @@ describe("runInstallCommand", () => {
     return companion;
   }
 
+  test("a companion without framework.yaml fails the command and stays unchanged", async () => {
+    const companion = path.join(home, "companion");
+    await fs.mkdir(companion);
+    process.env.MATE_ARTIFACT_PATH = companion;
+
+    expect(await runInstallCommand(["--yes"])).toBe(false);
+
+    expect(process.exitCode).toBe(1);
+    expect(stderr.join("")).toContain("mate companion setup");
+    expect(await fs.readdir(companion)).toEqual([]);
+  });
+
   test("a declared plugin that fails to install fails the command before state is recorded", async () => {
     await companionWithPlugin();
     expect(await runInstallCommand(["--yes"])).toBe(false);

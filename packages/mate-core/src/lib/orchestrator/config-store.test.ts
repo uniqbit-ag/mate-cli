@@ -12,6 +12,7 @@ import {
   defaultConfig,
   mergeWithDefaults,
 } from "./config-store";
+import { CompanionUnavailableError } from "./companion-unavailable";
 import { checkEngineRequirement } from "./engine-guard";
 import type { FrameworkConfig } from "./types";
 
@@ -785,18 +786,6 @@ describe("legacy profiles migration", () => {
 });
 
 describe("ConfigStore", () => {
-  test("creates and returns default config when file is missing", async () => {
-    const root = await makeTempDir("config-store-");
-    const configPath = path.join(root, "framework.yaml");
-    const store = new ConfigStore(configPath);
-
-    const config = await store.load();
-
-    expect(config.allowedAgents).toContain("claude");
-    expect(config.packageManagers).toEqual(["bun"]);
-    await fs.access(configPath);
-  });
-
   test("loading an existing configuration leaves the file byte-identical", async () => {
     const root = await makeTempDir("config-store-pure-read-");
     const configPath = path.join(root, "framework.yaml");
@@ -825,17 +814,28 @@ describe("ConfigStore", () => {
     expect(await fs.readFile(configPath, "utf8")).toBe(original);
   });
 
-  test("a missing configuration is created from the defaults, keeping OpenSpec", async () => {
-    const root = await makeTempDir("config-store-missing-defaults-");
-    const configPath = path.join(root, "framework.yaml");
-    const store = new ConfigStore(configPath);
+  test("loading a missing configuration names both remedies and writes nothing", async () => {
+    const root = await makeTempDir("config-store-missing-");
+    const configPath = path.join(root, ".mate", "config", "framework.yaml");
 
-    const config = await store.load();
+    const error = await new ConfigStore(configPath).load().catch((thrown: unknown) => thrown);
 
-    const implied = [{ name: "openspec" }, ...(defaultConfig().capabilities ?? [])];
-    expect(config).toEqual({ ...defaultConfig(), capabilities: implied });
-    const persisted = await new ConfigStore(configPath).load();
-    expect(persisted.capabilities).toEqual(implied);
+    expect(error).toBeInstanceOf(CompanionUnavailableError);
+    const { message } = error as Error;
+    expect(message).toContain(configPath);
+    expect(message).toContain("Git");
+    expect(message).toContain("mate companion setup");
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  test("loading from a missing companion folder names the folder and does not create it", async () => {
+    const root = await makeTempDir("config-store-missing-folder-");
+    const companion = path.join(root, "acme-companion");
+
+    await expect(
+      new ConfigStore(path.join(companion, ".mate", "config", "framework.yaml")).load(),
+    ).rejects.toThrow(`companion folder not found: ${companion}`);
+    expect(await fs.readdir(root)).toEqual([]);
   });
 
   test("setup starts a missing configuration from the defaults, without OpenSpec, writing nothing", async () => {
@@ -1131,7 +1131,7 @@ describe("mcp.yaml", () => {
     const store = new ConfigStore(configPath);
 
     await expect(store.loadForSetup()).rejects.toThrow(/audience "ba" is not declared/);
-    await expect(store.load()).rejects.toThrow(/audience "ba" is not declared/);
+    await expect(store.load()).rejects.toThrow(CompanionUnavailableError);
     expect(await fs.readFile(mcpPath, "utf8")).toBe(mcpYaml);
   });
 

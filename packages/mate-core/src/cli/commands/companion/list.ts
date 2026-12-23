@@ -31,7 +31,7 @@ function withActiveCompanionListed(
     : [activeCompanion, ...linkedCompanions];
 }
 
-/** Read-only: never self-heals the repo-local cache or prunes stale pointers. */
+/** Read-only: never self-heals the repo-local cache. */
 export async function listCompanionContext(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),

@@ -16,6 +16,7 @@ import { activeAudience } from "../../tools/setup/dynamic-plugins/audiences";
 import type { CapabilityPlugin, LaunchPreflightContext } from "../../tools/setup/plugin";
 import type { ClaudePluginFolders } from "../../tools/setup/providers/claude-plugin-folders";
 import { attendedLockOptions, syncCompanionGit } from "./companion-git-sync";
+import { CompanionUnavailableError, requireSettings } from "./companion-unavailable";
 import { readCompanionConfig } from "./config-store";
 import { entryFailureMessage, firstFailure, type ProjectionChangedPaths } from "./projection-types";
 import { reconcileServingClaudeWrap } from "./serving-claude-wrap";
@@ -126,6 +127,7 @@ async function runCapabilityPreflight(context: LaunchPreflightContext): Promise<
 }
 
 export const sessionPrepareDeps = {
+  requireSettings,
   readCompanionConfig,
   syncCompanionGit,
   syncCompanionUnattended,
@@ -476,12 +478,24 @@ export async function prepareSession(input: PrepareSessionInput): Promise<Prepar
       : {}),
   });
 
-  const locked = await deps.withCompanionLock(input.companionPath, lockOptions(input), async () => {
-    if (input.mode === "sync") return runSync(input, run);
+  const prepare = async (): Promise<void> => {
+    if (input.mode === "sync") {
+      deps.requireSettings(input.companionPath);
+      return runSync(input, run);
+    }
     const config = input.config ?? (await deps.readCompanionConfig(input.companionPath));
     return input.mode === "attended"
       ? runAttended(input, config, run)
       : runLocal(input, config, run);
+  };
+
+  const locked = await deps.withCompanionLock(input.companionPath, lockOptions(input), async () => {
+    try {
+      await prepare();
+    } catch (error) {
+      if (input.mode === "attended" || !(error instanceof CompanionUnavailableError)) throw error;
+      run.warnings.push(error.message);
+    }
   });
 
   if (!locked.acquired) {
