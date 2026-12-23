@@ -123,8 +123,8 @@ stages:
 ```
 
 A declaration with `stages` is a custom workflow: it lists every stage and
-takes nothing from the default path. A file that declares only `artifacts`
-keeps the default path's stages while the openspec capability is enabled, so
+takes nothing from the default path. A file without `stages` that declares
+`artifacts` or [`branch`](#name-your-branches) keeps the default path's stages while the openspec capability is enabled, so
 you can add artifact types for [named paths](#several-delivery-paths) without
 copying the default path (mate `1.0.2-canary.11` or later, see
 [work that touches no Working Repository](#work-that-touches-no-working-repository));
@@ -530,20 +530,46 @@ names the missing floor. An older mate reads such a workflow as invalid.
 
 mate names a change's delivery branch `workset/<workset-id>`, or
 `workset/<TICKET>-<workset-id>` with a Jira key. If your team has its own
-convention, set a branch template on the openspec capability in
-`.mate/config/framework.yaml`:
+convention, set a branch template in the `branch` section of
+`.mate/config/workflow.yaml`:
 
 ```yaml
-capabilities:
-  - name: openspec
-    ticket: jira
-    branchTemplate: feature/{ticket}-{workset}
+version: 1
+branch:
+  template: "{kind}/{ticket}-{workset}"
+  kinds: [feature, bugfix]
+  ticket: jira
+  protected: ["release/*"]
 ```
 
-`{workset}` must appear once and `{ticket}` is optional; the template needs a
-fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
-`feature/acme-retry` without a ticket. Existing branches keep working after the
-switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+With the openspec capability, `branch` can be all the file holds: the built-in
+stages stay in place. A companion without it declares its `stages` too.
+
+`{workset}` must appear once; `{ticket}` and `{kind}` are optional; the template
+needs a fixed prefix ending in `/`. `kinds` lists the values `{kind}` may take,
+default first, so this example names `feature/acme-retry` by default and
+`bugfix/ABC-123-acme-retry` for a bug with a ticket. Without `{kind}`, leave
+`kinds` out: `template: feature/{ticket}-{workset}` names
+`feature/ABC-123-acme-retry`. Existing branches keep working after the switch.
+`ticket: jira` lets a change name its branch after a Jira key; `ticket: none`
+turns tickets off. `protected` lists the branches apply does not work on, beside
+the default branch.
+
+**A change can name its ticket.** mate's skills keep a ticket the user names as
+`ticket: ABC-123` in the frontmatter of the change's `proposal.md`, or `tasks.md`
+without one. In a workflow of your own, let the skill that writes the change
+folder add that line to any Markdown file at its root; it works for every
+artifact type. `mate artifact link --json` then reports it as `changeTicket`, and
+`mate workflow branch --json` as `ticket` when no Workset record holds one. That
+`ticket` is `null` when the branch name holds only other keys, or when the
+changes on the branch do not agree on one.
+mate never writes to your tracker. A step of your own after `mate-write-pr`, such
+as `acme-update-ticket`, can take the key from there and do that.
+
+A `branch` section needs mate `1.1.0-canary.6` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.1.0-canary.6`, or validation
+names the missing floor. An older mate reads such a workflow as invalid. See
+[Your First Change](/docs/scenarios/first-change) for the details.
 
 </Step>
 <Step>

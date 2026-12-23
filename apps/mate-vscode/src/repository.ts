@@ -3,7 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { isWorksetBranch, parseWorktrees, type Worktree } from "./worktrees";
+import {
+  parseWorktrees,
+  worksetBranchTest,
+  type IsWorksetBranch,
+  type Worktree,
+} from "./worktrees";
 
 const run = promisify(execFile);
 
@@ -147,13 +152,13 @@ export interface UmbrellaWorktrees {
 
 export async function umbrellaWorktrees(
   repository: Extract<WindowRepository, { kind: "umbrella" }>,
-  worksetBranches?: ReadonlySet<string>,
+  isWorksetBranch: IsWorksetBranch = worksetBranchTest(),
 ): Promise<UmbrellaWorktrees> {
   const [folders, lists] = await Promise.all([
     mirroredWorktrees(repository.root),
     Promise.all(
       repository.children.map((child) =>
-        listWorktrees(child.path, worksetBranches).catch((): Worktree[] => []),
+        listWorktrees(child.path, isWorksetBranch).catch((): Worktree[] => []),
       ),
     ),
   ]);
@@ -169,7 +174,7 @@ export async function umbrellaWorktrees(
     return {
       path: folder,
       ...(branch ? { branch } : {}),
-      workset: isWorksetBranch(branch, worksetBranches),
+      workset: branch !== undefined && isWorksetBranch(branch),
     };
   });
   const children = repository.children.map((child, at) => ({
@@ -183,10 +188,10 @@ export async function umbrellaWorktrees(
 
 export async function listWorktrees(
   repoRoot: string,
-  worksetBranches?: ReadonlySet<string>,
+  isWorksetBranch: IsWorksetBranch = worksetBranchTest(),
 ): Promise<Worktree[]> {
   const { stdout } = await run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
-  return parseWorktrees(stdout, worksetBranches);
+  return parseWorktrees(stdout, isWorksetBranch);
 }
 
 /** `org/repository` from a Git remote URL (SSH or HTTPS), keeping nested groups. */

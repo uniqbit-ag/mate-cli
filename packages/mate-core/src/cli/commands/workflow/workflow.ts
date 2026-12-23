@@ -59,6 +59,8 @@ import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
+import { configuredWorksetBranches } from "../../../lib/workset/groups";
+import { knownWorksetIds } from "../../../lib/workset/record";
 import { isAgentShell } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
@@ -548,6 +550,13 @@ export interface PathSummary {
 export interface PathList {
   ok: true;
   paths: PathSummary[];
+  /**
+   * Regular expression sources; a branch that matches one is a Workset's when the first group
+   * holds one of {@link worksetIds}, else it may be a hand-named one under the team's prefix.
+   */
+  worksetBranches: string[];
+  /** The ids of the Workset records and active changes, which the first group of a match may hold. */
+  worksetIds: string[];
 }
 
 function stageSummary(stage: WorkflowStage): StageSummary {
@@ -580,7 +589,9 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
- *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`).
+ *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
+ *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets,
+ *   and `worksetIds`, the known ids their first group may hold.
  *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
  *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
@@ -589,7 +600,15 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
-  if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
+  if (run.json) {
+    const [worksetBranches, worksetIds] = await Promise.all([
+      configuredWorksetBranches(resolved.companionPath),
+      knownWorksetIds(resolved.companionPath),
+    ]);
+    return run.emitOut(
+      JSON.stringify({ ok: true, paths, worksetBranches, worksetIds } satisfies PathList),
+    );
+  }
   for (const entry of paths) {
     run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);
@@ -661,9 +680,11 @@ async function branchRepository(
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
  *   `workset`, `ticket` and `changes` (each `name`, `state`, `url` and `steps`, each step `stage`,
  *   `skill` and `models`, an empty list for a step without a Step Model).
- * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
- * are null without exactly one Workset record for the changes; the records are local to this
- * machine. The forge of a remote is inferred without a network call: `github.com` and
+ * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` is null
+ * without exactly one Workset record for the changes; the records are local to this machine.
+ * `ticket` is that record's; without one, while tickets are on, it is the key the changes name in
+ * their frontmatter, or null when they disagree, one names several or an invalid one, or the
+ * branch name holds only other keys. The forge of a remote is inferred without a network call: `github.com` and
  * `gitlab.com`, then a label `github` or `gitlab` of the host name, then the checkout's files
  * (`.gitlab-ci.yml` or `.gitlab/` for GitLab, `.github/` for GitHub; both kinds or neither leave
  * it unknown). An SSH host alias, such as `github.com-work` or a host without a dot, leaves it

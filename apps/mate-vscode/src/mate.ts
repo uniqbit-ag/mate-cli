@@ -3,6 +3,7 @@ import os from "node:os";
 
 import type { PendingJson } from "./pending";
 import type { Runtime, Session } from "./sessions";
+import type { WorksetBranchNames } from "./worktrees";
 
 export class MateNotFoundError extends Error {
   constructor() {
@@ -146,6 +147,19 @@ export async function stopOpenCode(id: string, cwd: string, run?: ShellRunner): 
 
 export function pendingArtifacts(cwd: string, run?: ShellRunner): Promise<PendingJson> {
   return runMateJson<PendingJson>(["artifact", "pending", "--json", "--no-merge-check"], cwd, run);
+}
+
+/** How the companion names Worksets' branches; empty for a mate that does not report it. */
+export async function worksetBranchNames(
+  cwd: string,
+  run?: ShellRunner,
+): Promise<WorksetBranchNames> {
+  const list = await runMateJson<{ worksetBranches?: string[]; worksetIds?: string[] }>(
+    ["workflow", "list", "--json"],
+    cwd,
+    run,
+  );
+  return { patterns: list.worksetBranches ?? [], ids: list.worksetIds ?? [] };
 }
 
 function runLogin(command: string, cwd: string, run: ShellRunner = loginShell) {

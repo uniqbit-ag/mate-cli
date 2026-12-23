@@ -1,16 +1,18 @@
 import path from "node:path";
 
 import {
-  configuredProtectedPatterns,
+  configuredProtection,
+  configuredBranchTemplate,
   configuredTicketFormat,
   workingRepoGit,
+  type KindSetting,
   type TicketSetting,
   type WorkingRepoGit,
 } from "./branches";
 import { sameRepository } from "./record";
 import { parseRemote, repositoryPath, type RemoteRepo } from "./remote";
 import type { ArtifactType } from "./staging/artifact-type";
-import type { WorkflowPaths } from "../workflow/declaration";
+import { readWorkflow, type WorkflowPaths } from "../workflow/declaration";
 import type { SubmitType } from "./staging/registry";
 import type { FrameworkContext } from "../orchestrator/framework-context";
 import type { CapabilityConfig, LinkedRepository } from "../orchestrator/types";
@@ -34,8 +36,11 @@ export interface DeliveryEnvironment {
   companionPath: string;
   workingRepo: WorkingRepoInfo | null;
   protectedPatterns: string[];
+  protectionDiagnostic?: string | null;
   /** The companion's ticket setting; absent means `none`. */
   ticket?: TicketSetting;
+  /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
+  branchKinds?: KindSetting;
   /**
    * Path of the repository's checkout linked on this machine: the Working Repository, a
    * Repository Link, or an Umbrella Repository child. The only way a repository is inspected.
@@ -157,11 +162,16 @@ export async function linkedDeliveryEnvironment(
     () => false,
   );
 
+  const workflow = readWorkflow(context.companionPath);
+  const branchTemplate = configuredBranchTemplate(capabilities, workflow);
+  const protection = configuredProtection(capabilities, workflow);
   return {
     companionPath: context.companionPath,
     workingRepo,
-    protectedPatterns: configuredProtectedPatterns(capabilities),
-    ticket: configuredTicketFormat(capabilities),
+    protectedPatterns: protection.patterns,
+    protectionDiagnostic: protection.diagnostic,
+    ticket: configuredTicketFormat(capabilities, workflow),
+    branchKinds: branchTemplate,
     checkoutOf,
     gitAutoMode,
   };

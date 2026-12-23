@@ -203,59 +203,104 @@ and relinking requires your confirmation. Ambiguous membership, identity collisi
 or invalid Workset records suppress unsafe defaults and ask you for a branch name.
 
 On a **protected branch** it does not implement by default. A branch is
-protected when it is the repository's default branch or matches a pattern configured on the
-companion's openspec capability. mate does not ask GitHub, so add a branch only
+protected when it is the repository's default branch or matches a pattern in the
+workflow's `branch.protected`. mate does not ask GitHub, so add a branch only
 GitHub protects to the pattern list:
 
 ```yaml
-# .mate/config/framework.yaml
-capabilities:
-  - name: openspec
-    protectedBranches: ["release/*", "develop"]
+# .mate/config/workflow.yaml
+version: 1
+branch:
+  protected: ["release/*", "develop"]
 ```
 
 Creating or switching to the default branch carries uncommitted edits over.
 Whenever the menu shows, apply names local commits that are not pushed yet and
 never moves them.
 
-Tickets are off by default. Turn them on with `mate companion setup --ticket jira`,
-or the wizard's Tickets step, which writes:
+Tickets are off by default. Turn them on in the workflow's `branch` section:
 
 ```yaml
-# .mate/config/framework.yaml
-capabilities:
-  - name: openspec
-    ticket: jira
+# .mate/config/workflow.yaml
+version: 1
+branch:
+  ticket: jira
 ```
+
+A `branch` section needs the engines floor named under
+[branch templates](#branch-templates).
 
 With Jira on, a ticket only names a new branch: when the default branch does
 not exist yet, you can add an optional key to your menu answer (`1 ABC-123`), and
 the new branch or worktree is named after it; `1` alone creates it without one.
-There is no separate ticket question. mate stores the ticket
-nowhere else; the branch name carries it. Started on a fresh, unprotected branch
+There is no separate ticket question. Started on a fresh, unprotected branch
 whose name holds one key, such as `feature/ABC-123-retry`, `feature/abc-123-retry`
 or `feature/ACME_X-123-retry` (a key with `_` counts only in upper case),
 with no commits beyond `origin/HEAD`, apply records that branch without asking and
 says so. Propose and submit never ask for a ticket.
 
-A team with its own branch convention sets a **branch template** once, on the
-same capability:
+You can name the ticket at the very start instead: `/mate-explore-change ABC-123`.
+Explore reads it when your session has a tool for your tracker, such as an MCP
+server, and says so in one line when it has none. Propose then keeps the key in
+the change, as `ticket: ABC-123` in the frontmatter of `proposal.md` (`tasks.md`
+for a `mate-minimal` change), and apply offers it in its menu: `1` takes it,
+`1 none` creates the branch without it. The pull request body names it too. The
+key only says where the change comes from: it never renames a branch, and submit
+and publish ignore it. mate copies no ticket text and writes nothing to the
+tracker.
+
+#### Branch templates
+
+A team with its own branch convention sets a **branch template** once, in the
+`branch` section of its workflow declaration, `.mate/config/workflow.yaml` (see
+[Design a Team Companion](/docs/scenarios/design-a-team-companion)):
 
 ```yaml
-# .mate/config/framework.yaml
-capabilities:
-  - name: openspec
-    branchTemplate: feature/{ticket}-{workset}
+version: 1
+branch:
+  template: feature/{ticket}-{workset}
 ```
 
 `{workset}` is the Workset id and must appear once; `{ticket}` is optional.
 Without a ticket, `{ticket}` and one separator next to it (`-`, `_`, or `/`) are
 dropped, so the example names `feature/ABC-123-acme-retry` with a ticket and
 `feature/acme-retry` without one. The template needs a fixed prefix ending in
-`/`, such as `feature/`. An invalid template counts as the default
-`workset/{ticket}-{workset}`, and `mate artifact link` reports why. Recorded
-branches are never renamed, and unrecorded branches made under the default
-template are still found after the switch.
+`/`, such as `feature/`. An invalid `branch` section makes the declaration
+invalid: `mate workflow list` names the problem, and `mate artifact link` and
+`mate working worktree` refuse until it is fixed. Recorded branches are never
+renamed, and unrecorded branches made under the default template
+`workset/{ticket}-{workset}` are still found after the switch. A `branchTemplate`
+on the openspec capability names no new branch then, but still finds the ones it
+named: keep it until those are recorded or merged.
+
+With the openspec capability, the file may hold `branch` alone and keeps the
+built-in stages. Without it, the file declares its stages too. The section
+applies to every Delivery Path; a file in `.mate/config/workflows/` may not hold
+one. A `branch` section needs mate `1.1.0-canary.6` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.1.0-canary.6`, or validation
+names the missing floor. An older mate reads such a workflow as invalid.
+
+A team that names branches by type adds `{kind}` with the `kinds` it allows,
+default first:
+
+```yaml
+branch:
+  template: "{kind}/{ticket}-{workset}"
+  kinds: [feature, bugfix]
+```
+
+`{kind}` may appear once and must sit in the prefix before a `/`: the example
+names `feature/acme-retry` by default and `bugfix/ABC-123-acme-retry` for a bug
+with a ticket. Apply offers a kind with the branch (`1 bugfix ABC-123`), and
+`mate artifact link` and `mate working worktree` take `--kind`. Kinds are lower
+case letters, digits, `-` or `_`, without a part that reads as a Jira key, such
+as `hotfix-2`; the template's fixed text may not hold one either, such as
+`team-1/`. `{kind}` without `kinds`, or `kinds` without
+`{kind}`, is invalid. An existing branch is found under any kind, and a new
+ticket keeps its kind; a given kind looks only under itself, and is refused
+when only a branch under another kind exists. In a Workset with several
+repositories, a new branch takes the kind of its branches in the others; when
+those differ, mate warns.
 
 Then apply implements the tasks. Open your PR whenever you
 like; mate does not open, merge, or push anything.

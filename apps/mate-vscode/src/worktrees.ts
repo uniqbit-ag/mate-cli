@@ -5,14 +5,37 @@ export interface Worktree {
   workset: boolean;
 }
 
+/** Tells a Workset's branch from any other. */
+export type IsWorksetBranch = (branch: string) => boolean;
+
+/** `ids` are the known Workset ids; the first group of each of `patterns` holds a branch's. */
+export interface WorksetBranchNames {
+  patterns: readonly string[];
+  ids: readonly string[];
+}
+
+export const NO_WORKSET_BRANCH_NAMES: WorksetBranchNames = { patterns: [], ids: [] };
+
 /**
- * Parses `git worktree list --porcelain`; bare entries are skipped. A worktree is a Workset's
- * when its branch is one of `worksetBranches`, the open changes' Delivery Branches, or follows
- * the default template, as a branch not yet recorded does.
+ * A Workset's branch is a Delivery Branch an open change records, one that matches a pattern of
+ * `mate workflow list --json` with a known id, or one under `workset/`, which also covers a mate that reports none.
  */
+export function worksetBranchTest(
+  recorded: ReadonlySet<string> = new Set(),
+  { patterns, ids }: WorksetBranchNames = NO_WORKSET_BRANCH_NAMES,
+): IsWorksetBranch {
+  const known = new Set(ids);
+  const expressions = patterns.map((pattern) => new RegExp(pattern));
+  return (branch) =>
+    recorded.has(branch) ||
+    branch.startsWith("workset/") ||
+    expressions.some((expression) => known.has(expression.exec(branch)?.[1] ?? ""));
+}
+
+/** Parses `git worktree list --porcelain`; bare entries are skipped. */
 export function parseWorktrees(
   porcelain: string,
-  worksetBranches: ReadonlySet<string> = new Set(),
+  isWorksetBranch: IsWorksetBranch = worksetBranchTest(),
 ): Worktree[] {
   const worktrees: Worktree[] = [];
   for (const block of porcelain.split(/\n\s*\n/)) {
@@ -24,15 +47,8 @@ export function parseWorktrees(
     worktrees.push({
       path: pathLine.slice("worktree ".length),
       ...(branch ? { branch } : {}),
-      workset: isWorksetBranch(branch, worksetBranches),
+      workset: branch !== undefined && isWorksetBranch(branch),
     });
   }
   return worktrees;
-}
-
-export function isWorksetBranch(
-  branch: string | undefined,
-  worksetBranches: ReadonlySet<string> = new Set(),
-): boolean {
-  return branch !== undefined && (worksetBranches.has(branch) || branch.startsWith("workset/"));
 }

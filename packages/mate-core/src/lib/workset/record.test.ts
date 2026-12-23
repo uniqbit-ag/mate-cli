@@ -320,6 +320,21 @@ describe("derived Worksets for branch resolution", () => {
     expect(created.id).not.toBe("acme-login");
     expect(created.id).toStartWith("acme-login");
   });
+
+  test("a captured idea avoids an id that one change's team branch holds", async () => {
+    fs.mkdirSync(path.join(companion, ".mate/config"), { recursive: true });
+    fs.writeFileSync(
+      path.join(companion, ".mate/config/framework.yaml"),
+      'type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: "feature/{ticket}-{workset}"\n',
+    );
+    change("acme-retry");
+    fs.writeFileSync(
+      path.join(companion, "openspec/changes/acme-retry/delivery.yaml"),
+      "deliveries:\n  - repository: acme/web\n    branch: feature/login\n",
+    );
+    const created = await createOutcome(companion, { text: "Login" }, ["acme/web"], fixed);
+    expect(created.id).toBe("login-2");
+  });
 });
 
 describe("the legacy shared folder", () => {

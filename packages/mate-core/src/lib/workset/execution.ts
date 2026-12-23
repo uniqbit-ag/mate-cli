@@ -66,5 +66,5 @@ export function findEntry(
   const changes = new Set(
     inventory.worksets.flatMap((entry) => entry.members.map((member) => member.name)),
   );
-  return remoteOnlyEntries(backlog, changes).find((entry) => entry.id === id);
+  return remoteOnlyEntries(backlog, changes, inventory.idOf).find((entry) => entry.id === id);
 }

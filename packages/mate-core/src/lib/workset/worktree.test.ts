@@ -18,6 +18,7 @@ import { runWrapPass } from "../orchestrator/wrap-pass";
 import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 import { readWorksets } from "./record";
 import { deleteTrash } from "./trash";
 import {
@@ -853,6 +854,114 @@ describe("createChangeWorktrees", () => {
       ticket: "ABC-123",
     });
     expect(result.repositories).toMatchObject([{ branch: "workset/ABC-123-acme-fix" }]);
+  });
+
+  test("a given kind names the new branch", async () => {
+    link(checkout("web"));
+    change("acme-fix", "acme/web");
+    fs.writeFileSync(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "type: companion\ncapabilities:\n  - name: openspec\n",
+    );
+    writeWorkflowBranch(companion, {
+      template: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    });
+    const result = await createChangeWorktrees(companion, "acme-fix", {
+      ...options,
+      kind: "bugfix",
+    });
+    expect(result.repositories).toMatchObject([{ branch: "bugfix/acme-fix" }]);
+  });
+
+  describe("with kinds in the branch template", () => {
+    beforeEach(() => {
+      fs.writeFileSync(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        "type: companion\ncapabilities:\n  - name: openspec\n",
+      );
+      writeWorkflowBranch(companion, {
+        template: "{kind}/{ticket}-{workset}",
+        kinds: ["feature", "bugfix"],
+      });
+    });
+
+    test("a recorded branch not created yet is used though its name holds another id", async () => {
+      link(checkout("web"));
+      change("acme-fix", "acme/web");
+      record(
+        "acme-fix",
+        "deliveries:\n  - repository: acme/web\n    branch: bugfix/ABC-123-acme-retry\n",
+      );
+      const result = await createChangeWorktrees(companion, "acme-fix", options);
+      expect(result.diagnostics).toEqual([]);
+      expect(result.repositories).toMatchObject([
+        { branch: "bugfix/ABC-123-acme-retry", action: "created" },
+      ]);
+    });
+
+    test("a change's worktree is reused though its recorded branch holds another id", async () => {
+      const web = checkout("web");
+      link(web);
+      change("acme-login", "acme/web");
+      record(
+        "acme-login",
+        "deliveries:\n  - repository: acme/web\n    branch: feature/ABC-123-retry\n",
+      );
+      git(web, "worktree", "add", "-b", "feature/ABC-123-retry", `${web}.worktrees/acme-login`);
+      const result = await createChangeWorktrees(companion, "acme-login", options);
+      expect(result.diagnostics).toEqual([]);
+      expect(result.repositories).toMatchObject([
+        { branch: "feature/ABC-123-retry", action: "reused" },
+      ]);
+    });
+
+    test("a new branch takes the kind of the Workset's branch in another repository", async () => {
+      const web = checkout("web");
+      link(web, checkout("api"));
+      git(web, "branch", "bugfix/acme-login");
+      workset("acme-login", "acme/web", "acme/api");
+      const result = await createWorksetWorktrees(companion, "acme-login", options);
+      expect(result.repositories.map((entry) => entry.branch)).toEqual([
+        "bugfix/acme-login",
+        "bugfix/acme-login",
+      ]);
+      expect(result.warnings.join()).not.toContain("different kinds");
+    });
+
+    test("a kind kept under a new ticket reaches the other repositories", async () => {
+      const web = checkout("web");
+      link(web, checkout("api"));
+      git(web, "branch", "bugfix/acme-login");
+      workset("acme-login", "acme/web", "acme/api");
+      const result = await createWorksetWorktrees(companion, "acme-login", {
+        ...options,
+        ticket: "ABC-1",
+      });
+      expect(result.repositories.map((entry) => entry.branch)).toEqual([
+        "bugfix/ABC-1-acme-login",
+        "bugfix/ABC-1-acme-login",
+      ]);
+      expect(result.warnings.join()).not.toContain("different kinds");
+    });
+
+    test("a new branch beside branches of several kinds takes the default, with a warning", async () => {
+      const web = checkout("web");
+      const api = checkout("api");
+      link(web, api, checkout("app"));
+      git(web, "branch", "bugfix/acme-login");
+      git(api, "branch", "feature/acme-login");
+      workset("acme-login", "acme/web", "acme/api", "acme/app");
+      const result = await createWorksetWorktrees(companion, "acme-login", options);
+      expect(result.repositories.map((entry) => entry.branch)).toEqual([
+        "bugfix/acme-login",
+        "feature/acme-login",
+        "feature/acme-login",
+      ]);
+      expect(result.warnings).toContain(
+        "Workset acme-login's branches have different kinds (acme/web: bugfix/acme-login, acme/api: feature/acme-login, acme/app: feature/acme-login).",
+      );
+    });
   });
 
   test("a later slice gets its dependency's open branch", async () => {

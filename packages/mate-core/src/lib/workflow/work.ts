@@ -4,6 +4,7 @@ import { companionGit, LITERAL_PATHSPECS } from "../../runtime/companion-git";
 import { errorMessage } from "../../runtime/error-message";
 import { isSubmittedName } from "../../runtime/pending-records";
 import { changeNames, locate } from "../change-layout";
+import { declaredTicket, type DeclaredTicket } from "../delivery/overlap";
 import {
   fixedPathProblem,
   readDeliveryRecord,
@@ -53,6 +54,8 @@ export interface WorkItem {
   input(options?: WorkInputOptions): Promise<WorkInput>;
   /** Its Delivery Record; null without one. Throws on a record that cannot be read. */
   deliveryRecord(): Promise<DeliveryRecord | null>;
+  /** The Ticket its artifacts name as its origin. */
+  ticket(): Promise<DeclaredTicket>;
   /**
    * Where `ref` of the companion holds it: its folder, companion-relative, and the commit of
    * `ref` that last changed the folder. Null when `ref` does not hold it. Local Git only.
@@ -192,6 +195,7 @@ export function openWork(
       };
     },
     deliveryRecord: () => readDeliveryRecord(dir),
+    ticket: () => declaredTicket(dir),
     async heldAt(ref) {
       if (!isSubmittedName(name)) return null;
       const folder = path.relative(companionPath, dir).split(path.sep).join("/");

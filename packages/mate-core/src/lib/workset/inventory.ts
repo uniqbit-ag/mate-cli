@@ -7,7 +7,13 @@ import {
   parseAnchor,
 } from "../change-layout";
 import { scopedRepositories } from "../openspec-scopes";
-import { activeLinks, type ChangeLinks, deriveGroups } from "./groups";
+import {
+  activeLinks,
+  type ChangeLinks,
+  configuredWorksetIds,
+  deriveGroups,
+  type WorksetIdOf,
+} from "./groups";
 import {
   isRepositoryIdentity,
   isWorksetId,
@@ -29,6 +35,8 @@ export interface InventoryInput {
   activeChanges: ActiveChangeScope[];
   links: ChangeLinks[];
   archiveAnchors: readonly string[];
+  /** The default branch template's ids when absent. */
+  idOf?: WorksetIdOf;
   /** Members a declared artifact type holds, by name. */
   declared?: ReadonlyMap<string, DeclaredChange>;
 }
@@ -48,6 +56,8 @@ export interface WorkInventory {
   diagnostics: string[];
   /** Members a declared artifact type holds, by name, with their facts. */
   declared: ReadonlyMap<string, DeclaredChange>;
+  /** Reads the Workset id from a branch, as the companion names branches. */
+  idOf?: WorksetIdOf;
 }
 
 export function refuseSharedIds(entries: InventoryWorkset[]): InventoryWorkset[] {
@@ -110,6 +120,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   const groups = deriveGroups(
     input.links.filter((links) => active.has(links.name)),
     listedBy,
+    input.idOf,
   );
   const grouped = new Set(
     [...listedBy].filter(([, names]) => names.some((name) => active.has(name))).map(([id]) => id),
@@ -190,6 +201,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     worksets: refuseSharedIds(entries).toSorted((a, b) => a.id.localeCompare(b.id)),
     diagnostics: listing.problems.map((problem) => `${problem.path}: ${problem.reason}`),
     declared: input.declared ?? new Map(),
+    ...(input.idOf ? { idOf: input.idOf } : {}),
   };
 }
 
@@ -197,10 +209,11 @@ export async function readWorkInventory(
   companionPath: string,
   sources: DeclaredChangeSources = {},
 ): Promise<WorkInventory> {
-  const [listing, links, anchors] = await Promise.all([
+  const [listing, links, anchors, idOf] = await Promise.all([
     readWorksets(companionPath),
     activeLinks(companionPath),
     listArchiveAnchors(companionPath),
+    configuredWorksetIds(companionPath),
   ]);
   const activeChanges = await Promise.all(
     links.map(async ({ name }): Promise<ActiveChangeScope> => {
@@ -219,5 +232,5 @@ export async function readWorkInventory(
     ...new Set(listing.worksets.flatMap((record) => record.changes.map(changeNameOf))),
   ].filter((name) => !known.has(name));
   const declared = await declaredChanges(companionPath, unresolved, sources);
-  return buildInventory({ listing, activeChanges, links, archiveAnchors: anchors, declared });
+  return buildInventory({ listing, activeChanges, links, archiveAnchors: anchors, declared, idOf });
 }

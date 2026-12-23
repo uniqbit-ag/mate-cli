@@ -99,10 +99,7 @@ describe("the help of one command", () => {
 
   test.each<[string, string[]]>([
     ["install", ["--yes", "--with", "--without", "--frozen-plugins"]],
-    [
-      "companion setup",
-      ["--allowed-agent", "--package-manager", "--capability", "--git-mode", "--ticket"],
-    ],
+    ["companion setup", ["--allowed-agent", "--package-manager", "--capability", "--git-mode"]],
     ["companion list", ["--json"]],
     ["companion open", ["--no-open", "--json"]],
     ["companion update", ["--yes"]],

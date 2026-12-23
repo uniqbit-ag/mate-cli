@@ -175,13 +175,15 @@ next to the main checkout linked to the companion, at
 `<checkout>.worktrees/<workset-id>`; for a checkout at `~/src/web` that is
 `~/src/web.worktrees/acme-login`. The worktree is on the Workset's Delivery
 Branch, resolved as `mate artifact link` resolves `defaultBranch` (by default
-`workset/<workset-id>`; a team sets its own with the openspec capability's
-`branchTemplate`, see [Your First Change](/docs/scenarios/first-change)): the local branch, else a new
+`workset/<workset-id>`; a team sets its own in the workflow's `branch.template`,
+see [Your First Change](/docs/scenarios/first-change)): the local branch, else a new
 branch tracking `origin/<branch>`, else a new branch from `origin/HEAD`.
 `--ticket <KEY>` puts the key into the branch name (by default
 `workset/<TICKET>-<workset-id>`); it never renames a recorded or
-inherited branch, and is refused unless the openspec capability sets
-`ticket: jira`. Later runs without `--ticket` find that branch again. A branch
+inherited branch, and is refused unless the workflow's `branch.ticket` is `jira`. Later runs without `--ticket` find that branch again.
+`--kind <kind>` uses only a branch under that kind, else
+names a new one with it, as on `mate artifact link`, with the same refusals. An
+invalid workflow declaration stops the command and names its problems. A branch
 inherited from a `dependsOn` change reuses the worktree it is checked out in,
 with a warning. It fetches
 `origin` first and warns when that fails. It checks every repository before it
@@ -1546,9 +1548,12 @@ named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
 with `name`, `label`, `description`, `default`, `source` (`default` when the
 path runs the built-in stages, even from a `workflow.yaml` that declares only
-`artifacts`), `file`, `stages`, `artifact` (the type its submit stage names) and
+`artifacts` or `branch`), `file`, `stages`, `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
-`branch`). `stages` holds one object per stage, in path order, with
+`branch`). Beside `paths`, `worksetBranches` holds regular expressions for the
+branch names the branch template gives Worksets, and `worksetIds` the ids of the
+Workset records and active changes: a match is a Workset's branch when its first
+group is one of them. `stages` holds one object per stage, in path order, with
 `id`, `label`, `kind` (`skill` or `review`) and `optional`. A skill stage adds
 `steps` and `entry`, as `mate workflow steps --json` prints them; a review stage
 adds `review`: `schema`, or the artifact ids it declares. A stage's
@@ -1566,7 +1571,9 @@ path, or `default`. An unknown name exits 1 and lists the paths.
 `mate workflow branch [<branch>]` prints the work one branch of the session's
 working repository delivers, writing nothing: the active and submitted changes
 whose `delivery.yaml` names the branch for that repository, the Workset that
-names them with its Ticket, and each change's recorded steps in the order of
+names them with its Ticket (without a record, the one Ticket the changes name in
+their frontmatter while tickets are on; none when they disagree, one names
+several or an invalid one, or the branch name holds only other keys), and each change's recorded steps in the order of
 the Delivery Path it follows. Without `<branch>` it takes the branch the
 checkout is on. The
 `mate-write-pr` skill reads its facts from it. With `--json` it prints `ok`,
@@ -1953,12 +1960,12 @@ that file, for active and archived changes. Options:
   has no `origin`, the default is the change's only scoped repository among its
   children; with several or none, an edit exits non-zero, names them, and asks
   for `--repository`. A protected branch — the default branch or a
-  pattern in the openspec capability's `protectedBranches`; mate does not ask
+  pattern in the workflow's `branch.protected`; mate does not ask
   GitHub — is refused unless `--direct` records an explicit direct
   delivery. `--direct` works on any branch: no PR is looked up for it, and only
   your answer settles it. A change whose artifact type sets `delivery: none`
-  takes no branch: `--branch`, `--direct`, `--ticket` and `--pr` exit non-zero, write
-  nothing, and name its type.
+  takes no branch: `--branch`, `--direct`, `--ticket`, `--kind` and `--pr` exit
+  non-zero, write nothing, and name its type.
 - `--not-applicable <reason>` records that no branch delivers the change.
 - `--pr <url>` records the PR. A refresh keeps it over one it finds, and uses
   its head ref to recover the head of a deleted branch.
@@ -1972,8 +1979,18 @@ that file, for active and archived changes. Options:
   (`git branch -m`) and relink its changes with `--branch`; the diagnostic names
   both commands. It excludes `--branch` and
   `--not-applicable`, is refused when the repository's delivery is direct or not
-  applicable, and is refused unless the companion's openspec
-  capability sets `ticket: jira`; see [Your First Change](/docs/scenarios/first-change).
+  applicable, and is refused unless the workflow's `branch.ticket` is `jira`; see [Your First Change](/docs/scenarios/first-change).
+- `--kind <kind>` records the Delivery Branch resolved with this kind in the
+  template's `{kind}`, such as `bugfix/acme-fix`; without it, a new branch takes
+  the kind the Workset's records use, else the first of `kinds`. Like a ticket, the kind is not stored and never renames a
+  recorded or inherited branch. An existing branch under another kind leaves no
+  branch: a diagnostic names it and `--branch` to record one, plus the
+  `git branch -m` that changes its kind when it is the only such branch and is
+  not pushed. An existing branch under the default template is not used; a diagnostic
+  names it. With `--ticket` and no `--kind`, a new branch keeps
+  the kind of the Workset's existing branch. It excludes `--branch` and `--not-applicable`, and
+  is refused when the template has no `{kind}` or `kinds` does not list it; the
+  refusal names the kinds.
 - `--refresh` checks each recorded branch in the repository's checkout linked
   on this machine: a merge commit, or a default-branch commit containing the
   branch's head (squash or rebase), records it merged with source `git`, and the
@@ -1996,8 +2013,9 @@ that file, for active and archived changes. Options:
   answer, with source `user`.
 - `--json` prints one result per named change; several changes on one branch
   can be linked in one call. Each result includes `defaultBranch`,
-  `inheritedFrom`, `diagnostics`, `ticketFormat` (`none` or `jira`), and
-  `ticketCandidate`. A standalone change uses its change name as the implicit
+  `inheritedFrom`, `diagnostics`, `ticketFormat` (`none` or `jira`),
+  `ticketCandidate`, and `kinds` (the template's kinds, default first; empty
+  without `{kind}`). A standalone change uses its change name as the implicit
   Workset id. `defaultBranch` is the Workset's Delivery Branch: the branch its
   changes record when they agree, else the branch a direct `dependsOn` change
   records when it is not merged or dropped and still exists (`inheritedFrom`
@@ -2005,15 +2023,17 @@ that file, for active and archived changes. Options:
   the local checkout decides, without a fetch: a merge commit on the default
   branch, or its commits found there as after a squash merge, means the branch
   is not inherited, with a diagnostic. Without a checkout a diagnostic asks for a
-  `--refresh` instead. The rest follows the openspec capability's
-  `branchTemplate`, by default `workset/{ticket}-{workset}`. With `--ticket`, it
+  `--refresh` instead. The rest follows the workflow's `branch.template`, by default
+  `workset/{ticket}-{workset}`. With `--ticket`, it
   is the template with the key, such as `workset/<TICKET>-<workset-id>`, even
   when an unrecorded branch without a ticket exists (a diagnostic names it).
   Without a ticket it is an existing branch the template names without one
   (`workset/<workset-id>`), else the single existing one with any ticket, so a
-  branch created with a ticket is found again without it. With a template other
-  than the default, an existing branch under the default template comes next,
-  with a diagnostic, so branches made before the switch keep resolving. Else it
+  branch created with a ticket is found again without it. With `{kind}`, every
+  kind is searched, or only the one `--kind` gives; a branch under another kind
+  is found again, and branches under several kinds are ambiguous. With a template other
+  than the default and no `--kind`, an existing branch under the default template
+  comes next, with a diagnostic, so branches made before the switch keep resolving. Else it
   is the template without a ticket. It is `null`
   when the changes record different branches or several ticket branches exist,
   and ambiguous membership, identity collisions, or invalid records also
@@ -2023,7 +2043,10 @@ that file, for active and archived changes. Options:
   single Jira key in the recorded branch, else the current branch, matched in
   any case and reported upper-case. A key holding `_` counts only when the
   branch writes it upper-case (`feature/ACME_X-123-retry` gives `ACME_X-123`);
-  elsewhere `_` separates words, so `feature/acme-fix_ABC-123` gives `ABC-123`. Each result also carries
+  elsewhere `_` separates words, so `feature/acme-fix_ABC-123` gives `ABC-123`.
+  `changeTicket` is the key the change itself names as `ticket` in the frontmatter
+  of a Markdown file at the root of its folder, `null` without one, with several,
+  or with tickets off. It never decides `defaultBranch`. Each result also carries
   `session.isolated`: `true` in a Claude Code background session
   (`CLAUDE_JOB_DIR` is set, or `CLAUDE_CODE_SESSION_KIND` is `bg`) whose
   isolation is not `none`, when the Working Repository (else the current
