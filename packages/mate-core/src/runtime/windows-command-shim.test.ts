@@ -162,6 +162,26 @@ describe("starting an npm command shim on Windows", () => {
     }
   });
 
+  test("a relative PATH entry never finds a program in the current folder", async () => {
+    const folder = await createTempDir("acme-npm-");
+    const cwd = process.cwd();
+    try {
+      fs.writeFileSync(path.join(folder, "acme.cmd"), NODE_SCRIPT_SHIM);
+      process.chdir(folder);
+      const invocation = commandInvocation(
+        "acme",
+        [prompt],
+        `.;node_modules\\.bin`,
+        "win32",
+        (shim) => npmShimTarget(shim, reader(NODE_SCRIPT_SHIM)),
+      );
+      expect(invocation).toEqual({ command: "acme", args: [prompt], verbatim: false });
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   test("outside Windows the command runs as named", () => {
     expect(commandInvocation("acme", [prompt], "/usr/bin", "darwin")).toEqual({
       command: "acme",
