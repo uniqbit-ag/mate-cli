@@ -756,8 +756,14 @@ const parseYaml = (source: string) =>
   });
 
 function hasModeKey(source: string): boolean {
-  const { contents, errors } = parseYaml(source);
-  return errors.length === 0 && isMap(contents) && contents.has("mode");
+  const document = parseYaml(source);
+  if (document.errors.length > 0) return false;
+  try {
+    const value: unknown = document.toJS();
+    return isRecord(value) && Object.hasOwn(value, "mode");
+  } catch {
+    return false;
+  }
 }
 
 /** Parses and validates the declaration text; `file` is its companion-relative path. */

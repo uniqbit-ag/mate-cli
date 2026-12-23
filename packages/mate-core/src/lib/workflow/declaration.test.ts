@@ -1318,10 +1318,12 @@ describe("named Delivery Paths", () => {
         "workflows/case-review.yaml": FOREIGN,
         "workflows/bugfix.yaml": BUGFIX,
         "workflows/acme-delivery.yaml": `${BUGFIX}id: acme-delivery\nmode: delivery\n`,
+        "workflows/acme-alias.yaml": "key: &key mode\n*key : workspace\n",
         "workflows/Acme Later.yaml": "mode:\n",
       });
       const leftOut = [
         ".mate/config/workflows/Acme Later.yaml",
+        ".mate/config/workflows/acme-alias.yaml",
         ".mate/config/workflows/acme-delivery.yaml",
         ".mate/config/workflows/case-review.yaml",
       ];
@@ -1340,6 +1342,15 @@ describe("named Delivery Paths", () => {
       });
     });
 
+    test("raise no engines.mate floor", async () => {
+      const described = BUGFIX.replace("- id: apply\n", "- id: apply\n    description: Code it.\n");
+      expect(
+        (await loadWorkflows(await companion({ "workflows/bugfix.yaml": described }))).ok,
+      ).toBe(false);
+      const dir = await companion({ "workflows/bugfix.yaml": `${described}mode: delivery\n` });
+      expect((await loadWorkflows(dir)).ok).toBe(true);
+    });
+
     test("need no default path", async () => {
       const dir = await companion(
         { "workflows/case-review.yaml": FOREIGN },
@@ -1351,6 +1362,7 @@ describe("named Delivery Paths", () => {
     test.each([
       ["broken syntax", `${FOREIGN}steps: [\n`],
       ["mode twice", `${FOREIGN}mode: delivery\n`],
+      ["an undefined alias", `${FOREIGN}steps: *missing\n`],
     ])("stay an error when damaged: %s", async (_name, text) => {
       const dir = await companion({ "workflows/case-review.yaml": text });
       expect(await loadWorkflows(dir)).toMatchObject({

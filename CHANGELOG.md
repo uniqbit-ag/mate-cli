@@ -34,7 +34,7 @@
 ### Workflow files of another tool are left out
 
 - A valid YAML file in `.mate/config/workflows/` with a top-level `mode` key is not a named Delivery Path, and mate leaves it out. Since `1.1.0-canary.0` such a file made every path of the companion invalid, so `mate workflow`, `mate artifact submit` and `mate artifact publish` refused. A file that is not valid YAML is still an error.
-- `mate workflow list` names each file it left out, with `--json` as `leftOut`.
+- After the paths, `mate workflow list` names each file it left out, with `--json` as `leftOut`.
 
 ### Workflow stages can describe themselves
 
