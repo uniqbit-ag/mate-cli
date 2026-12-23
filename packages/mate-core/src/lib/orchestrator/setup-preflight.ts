@@ -141,12 +141,16 @@ async function isRegisteredCompanionNotWorkingRepo(
 export async function inspectSetupPreflight(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
+  options: { write?: boolean } = {},
 ): Promise<SetupPreflightResult> {
   if (await isRegisteredCompanionNotWorkingRepo(path.resolve(cwd), globalConfigStore)) {
     return { kind: "existing-companion" };
   }
 
-  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd);
+  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(
+    cwd,
+    options,
+  );
   if (resolution.match) {
     return {
       kind: "linked-working-repo",
