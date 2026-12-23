@@ -47,6 +47,11 @@ export function isWithin(target: string, root: string): boolean {
   );
 }
 
+/** {@link isWithin}, except that `root` itself is not inside. */
+export function isStrictlyWithin(target: string, root: string): boolean {
+  return isWithin(target, root) && path.relative(root, target) !== "";
+}
+
 function onDiskSpelling(walked: string): string {
   const missing: string[] = [];
   for (let existing = walked; ; existing = path.dirname(existing)) {

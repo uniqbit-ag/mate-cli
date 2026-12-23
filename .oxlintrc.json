@@ -98,6 +98,17 @@
       }
     },
     {
+      "files": [
+        "packages/mate-core/src/**/*.ts",
+        "packages/mate-core/src/**/*.tsx",
+        "packages/mate-core/opencode-plugin/src/**/*.ts"
+      ],
+      "excludeFiles": ["packages/mate-core/src/runtime/physical-path.ts"],
+      "rules": {
+        "mate/no-inline-containment": "error"
+      }
+    },
+    {
       "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
       "rules": {
         "typescript/no-restricted-types": [

@@ -152,9 +152,7 @@ export function validateHubConfig(config: FrameworkConfig): void {
       typeof member.path !== "string" ||
       member.path.trim() === "" ||
       path.isAbsolute(member.path) ||
-      path.normalize(member.path) === "." ||
-      path.normalize(member.path) === ".." ||
-      path.normalize(member.path).startsWith(`..${path.sep}`)
+      [".", ".."].includes(path.normalize(member.path).split(path.sep)[0]!)
     ) {
       throw new ConfigError(`Hub member "${member.id}" path must be a relative child path.`);
     }

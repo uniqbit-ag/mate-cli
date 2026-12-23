@@ -5,6 +5,7 @@ import path from "node:path";
 import { errorMessage } from "../../runtime/error-message";
 import type { GitRunner } from "./worktree";
 import { errnoCode } from "../../runtime/errno";
+import { isStrictlyWithin } from "../../runtime/physical-path";
 
 /** Shared with tools that read the same file (Claude Code, Conductor). */
 const INCLUDE_FILE = ".worktreeinclude";
@@ -84,16 +85,6 @@ export async function selectIncludedFiles(
   return { sources, paths: entries(checked.stdout).toSorted(), warnings };
 }
 
-function inside(parent: string, child: string): boolean {
-  const relative = path.relative(parent, child);
-  return (
-    relative !== "" &&
-    relative !== ".." &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  );
-}
-
 async function realpathExisting(candidate: string): Promise<string> {
   try {
     return await fs.realpath(candidate);
@@ -113,7 +104,9 @@ async function resolveTargetInside(
 ): Promise<string | null> {
   const target = path.join(worktree, entry);
   const realTarget = path.join(await realpathExisting(path.dirname(target)), path.basename(target));
-  return inside(worktree, target) && inside(realWorktree, realTarget) ? target : null;
+  return isStrictlyWithin(target, worktree) && isStrictlyWithin(realTarget, realWorktree)
+    ? target
+    : null;
 }
 
 async function copyOne(

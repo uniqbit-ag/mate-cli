@@ -134,3 +134,30 @@ export const slashed = (file: string) => file.split(path.sep).join("/");
     },
   );
 });
+
+describe("mate/no-inline-containment", () => {
+  const rule = "no-inline-containment";
+  const check = (argument: string) => `import path from "node:path";
+export const inside = (root: string, target: string) =>
+  !path.relative(root, target).startsWith(${argument});
+`;
+
+  test.each([
+    ["bare dots", `".."`],
+    ["a template with the separator", "`..${path.sep}`"],
+    ["a concatenated separator", `".." + path.sep`],
+  ])("refuses a check for %s", (_form, argument) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, check(argument))).toBe(1);
+  });
+
+  test("accepts a relative import specifier check", () => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, check(`"../"`))).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/physical-path.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, check(`".."`))).toBe(0);
+    },
+  );
+});
