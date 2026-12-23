@@ -10,6 +10,7 @@ import { initRepo } from "../../test/git-checkouts";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../runtime/artifact-refusal";
 import { MATE_ENV } from "../runtime/env-names";
 import { physicalPath } from "../runtime/physical-path";
+import { companionFrameworkConfigPath } from "../runtime/policy";
 import { writeProjectionPair, type MateProjection } from "../runtime/projection";
 import { companionLinkPath, repoLocalRegistryPath } from "../runtime/repo-local";
 import { artifactLikePath, evaluate } from "./validate-artifact-path";
@@ -215,6 +216,32 @@ describe("validate-artifact-path hook module", () => {
     },
     20000,
   );
+
+  test("refuses the same writes when the companion's writePolicy allows docs/**", async () => {
+    const repo = await makeTempDir("mate-hook-write-policy-");
+    const companion = await makeTempDir("mate-hook-write-policy-companion-");
+    await initGitRepo(repo);
+    const plan = path.join(repo, "docs", "plans", "acme.md");
+    const calls = [
+      { tool_name: "Write", tool_input: { file_path: plan } },
+      { tool_name: "Write", tool_input: { file_path: "docs/specs/acme.ts" } },
+      { tool_name: "Bash", tool_input: { command: `echo acme > "${plan}"` } },
+    ];
+    const judge = () =>
+      Promise.all(
+        calls.map((call) =>
+          evaluate(call, { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo }, repo),
+        ),
+      );
+
+    const without = await judge();
+    const configPath = companionFrameworkConfigPath(companion);
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(configPath, 'writePolicy:\n  allowWorkingRepoPaths: ["docs/**"]\n', "utf8");
+
+    expect(without.map((result) => result.exitCode)).toEqual([2, 2, 2]);
+    expect(await judge()).toEqual(without);
+  });
 
   test("allows non-artifact source writes to the working repo", async () => {
     const repo = await makeTempDir("mate-hook-source-");
