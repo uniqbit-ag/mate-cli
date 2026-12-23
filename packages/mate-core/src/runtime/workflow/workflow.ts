@@ -219,6 +219,8 @@ export interface Workflow {
   /** A named path's `label` and `description`; the default path has neither. */
   label?: string;
   description?: string;
+  /** What a `mode: delivery` file calls one piece of work on its path; mate prints it nowhere. */
+  itemLabel?: string;
 }
 
 /** A problem at a key path such as `stages[3].steps[1].skill`, prefixed by a named path's file. */
@@ -250,10 +252,16 @@ export interface WorkflowPaths {
 /**
  * One verdict over `WORKFLOW_FILE` and every named path file. `paths: null`: the companion has no
  * workflow. `file` names the first invalid file. `leftOut` lists, sorted, the companion-relative
- * files beside the named paths that are none, for their top-level `mode` key.
+ * files beside the named paths that are none: those whose top-level `mode` is not `delivery`, and
+ * unusable `mode: delivery` files, whose reasons `leftOutProblems` holds.
  */
 export type WorkflowPathsVerdict =
-  | { ok: true; paths: WorkflowPaths | null; leftOut: string[] }
+  | {
+      ok: true;
+      paths: WorkflowPaths | null;
+      leftOut: string[];
+      leftOutProblems: WorkflowProblem[];
+    }
   | {
       ok: false;
       file: string;

@@ -453,10 +453,18 @@ of one artifact type: submit refuses a group whose changes have several, so give
 the changes of each type their own delivery branch. `mate workflow list` shows
 every path.
 
-Another tool may keep its own workflows in the same folder. mate leaves out
-every valid YAML file there with a top-level `mode` key, a key no path of mate
-has, and does not run its stages. After the paths, `mate workflow list` names
-those files, so look there when a path you expect is missing.
+Another tool may keep its own workflows in the same folder, marked with a
+top-level `mode` key. A file with `mode: delivery` is a named path under the
+rules above. It may also hold `id`, which must equal the file name without
+`.yaml`, and `itemLabel`; a file without `mode` may hold neither. mate leaves out
+every valid YAML file with another `mode`, and does not run its stages.
+
+mate also leaves out a `mode: delivery` file it cannot use, for example one that
+declares `artifacts`. The other paths keep working, while a mistake in a file
+without `mode` makes every path invalid. After the paths, `mate workflow list`
+names the left-out files, with the reasons for each `mode: delivery` file, so
+look there when a path you expect is missing. In a companion without a default
+path it prints nothing.
 
 A change records its path in its `delivery-path.yaml` as `path: bugfix`, when
 `/mate-propose-change --workflow bugfix` creates it. From then on that path is

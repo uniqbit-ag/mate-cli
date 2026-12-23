@@ -1313,26 +1313,25 @@ describe("named Delivery Paths", () => {
     const FOREIGN =
       "version: 1\nid: case-review\nlabel: Case review\nitemLabel: Case\nmode: workspace\nartifact: { folder: cases }\nstages: []\n";
 
-    test("are left out beside a named path, whatever the value", async () => {
+    test("are left out beside a named path, whatever the value but delivery", async () => {
       const dir = await companion({
         "workflows/case-review.yaml": FOREIGN,
         "workflows/bugfix.yaml": BUGFIX,
-        "workflows/acme-delivery.yaml": `${BUGFIX}id: acme-delivery\nmode: delivery\n`,
         "workflows/acme-alias.yaml": "key: &key mode\n*key : workspace\n",
-        "workflows/acme-aliases.yaml": `mode: &mode delivery\nlist:\n${"  - *mode\n".repeat(150)}`,
+        "workflows/acme-aliases.yaml": `mode: &mode workspace\nlist:\n${"  - *mode\n".repeat(150)}`,
         "workflows/Acme Later.yaml": "mode:\n",
       });
       const leftOut = [
         ".mate/config/workflows/Acme Later.yaml",
         ".mate/config/workflows/acme-alias.yaml",
         ".mate/config/workflows/acme-aliases.yaml",
-        ".mate/config/workflows/acme-delivery.yaml",
         ".mate/config/workflows/case-review.yaml",
       ];
       for (const verdict of [await loadWorkflows(dir), readWorkflows(dir)]) {
         if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
         expect([...verdict.paths.named.keys()]).toEqual(["bugfix"]);
         expect(verdict.leftOut).toEqual(leftOut);
+        expect(verdict.leftOutProblems).toEqual([]);
       }
     });
 
@@ -1379,6 +1378,229 @@ describe("named Delivery Paths", () => {
       });
       expect((await problemsIn(dir)).map((problem) => problem.path)).toEqual([
         "workflows/bugfix.yaml: itemLabel",
+      ]);
+    });
+  });
+
+  describe("mode: delivery files", () => {
+    const FILE = "workflows/code-delivery.yaml";
+    const OPENSPEC = "capabilities:\n  - name: openspec\n";
+    const STAGES = `stages:\n  - id: apply\n    steps: [{ skill: mate-apply-change }]\n${TAIL}`;
+    const DELIVERY = `version: 1\nid: code-delivery\nitemLabel: Change\nmode: delivery\n${STAGES}`;
+    const DESCRIBED = DELIVERY.replace("- id: apply\n", "- id: apply\n    description: Code it.\n");
+
+    async function readable(files: Record<string, string>, framework?: string) {
+      const dir = await companion(files, framework);
+      const verdict = await loadWorkflows(dir);
+      if (!verdict.ok) throw new Error(JSON.stringify(verdict));
+      expect(readWorkflows(dir)).toMatchObject({
+        ok: true,
+        leftOut: verdict.leftOut,
+        leftOutProblems: verdict.leftOutProblems,
+      });
+      return { ...verdict, names: [...(verdict.paths?.named.keys() ?? [])] };
+    }
+
+    test("are named paths, with their itemLabel", async () => {
+      const verdict = await readable({ [FILE]: DELIVERY, "workflows/bugfix.yaml": BUGFIX });
+      expect(verdict.names).toEqual(["bugfix", "code-delivery"]);
+      expect(verdict).toMatchObject({ leftOut: [], leftOutProblems: [] });
+      const workflow = verdict.paths!.named.get("code-delivery")!;
+      expect(workflow.stages.map((stage) => stage.id)).toEqual(["apply", "submit", "publish"]);
+      expect(workflow).toMatchObject({
+        file: `.mate/config/${FILE}`,
+        submitArtifact: "openspec",
+        itemLabel: "Change",
+      });
+    });
+
+    test("need neither id nor itemLabel", async () => {
+      const { names } = await readable({ [FILE]: `version: 1\nmode: delivery\n${STAGES}` });
+      expect(names).toEqual(["code-delivery"]);
+    });
+
+    test("may submit a type declared in the default file", async () => {
+      const verdict = await readable({
+        "workflow.yaml": `version: 1\n${NOTES}stages:\n${TAIL}`,
+        [FILE]: DELIVERY.replace("artifact: openspec", "artifact: acme-notes"),
+      });
+      expect(verdict.paths!.named.get("code-delivery")).toMatchObject({
+        submitArtifact: "acme-notes",
+      });
+    });
+
+    test.each([
+      ["own artifact types", `${DELIVERY}${NOTES}`, [": artifacts"]],
+      ["another id", DELIVERY.replace("id: code-delivery", "id: acme-delivery"), [": id"]],
+      ["an id that is not text", DELIVERY.replace("id: code-delivery", "id:"), [": id"]],
+      ["an itemLabel that is not text", DELIVERY.replace("Change", "3"), [": itemLabel"]],
+      ["an unknown key", `${DELIVERY}acme: true\n`, [": acme"]],
+      ["a newer version", DELIVERY.replace("version: 1", "version: 2"), [": version"]],
+      ["an anchor", DELIVERY.replace("mode: ", "mode: &mode "), [": mode"]],
+      [
+        "several broken rules",
+        `${DELIVERY.replace("Change", "3")}branch: {}\n`,
+        [": branch", ": itemLabel"],
+      ],
+    ])("are left out with their problems: %s", async (_name, text, paths) => {
+      const verdict = await readable({ [FILE]: text, "workflows/bugfix.yaml": BUGFIX });
+      expect(verdict.names).toEqual(["bugfix"]);
+      expect(verdict.leftOut).toEqual([`.mate/config/${FILE}`]);
+      expect(verdict.leftOutProblems.map((problem) => problem.path)).toEqual(
+        paths.map((at) => `${FILE}${at}`),
+      );
+    });
+
+    test.each([
+      ["default", "`default` names the path of `.mate/config/workflow.yaml`"],
+      ["Bad_Name", "a path name uses lower-case letters, digits and hyphens"],
+    ])("are left out under the refused name %s", async (name, message) => {
+      const file = `workflows/${name}.yaml`;
+      const verdict = await readable({
+        [file]: DELIVERY.replace("code-delivery", name),
+        "workflows/case-review.yaml": "mode: workspace\n",
+      });
+      expect(verdict.names).toEqual([]);
+      expect(verdict.leftOut).toEqual(
+        [`.mate/config/${file}`, ".mate/config/workflows/case-review.yaml"].toSorted(),
+      );
+      expect(verdict.leftOutProblems).toEqual([{ path: file, message }]);
+    });
+
+    test("are checked for their engines.mate floor alone", async () => {
+      const below = await readable({
+        [FILE]: DESCRIBED,
+        "workflows/acme-delivery.yaml": DELIVERY.replace("code-delivery", "acme-delivery"),
+      });
+      expect(below.names).toEqual(["acme-delivery"]);
+      expect(below.leftOut).toEqual([`.mate/config/${FILE}`]);
+      expect(below.leftOutProblems).toEqual([
+        {
+          path: `${FILE}: framework.yaml: engines.mate`,
+          message: expect.stringContaining(`engines.mate: ">=${STAGE_TEXTS_VERSION}"`),
+        },
+      ]);
+
+      const raised = await readable(
+        { [FILE]: DESCRIBED },
+        `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\n${OPENSPEC}`,
+      );
+      expect(raised.names).toEqual(["code-delivery"]);
+    });
+
+    test("are not named in the floor problem of mate's own files", async () => {
+      const problems = await problemsIn(
+        await companion({
+          [FILE]: DESCRIBED,
+          "workflows/bugfix.yaml": BUGFIX.replace(
+            "- id: apply\n",
+            "- id: apply\n    when: Now.\n    optional: true\n",
+          ),
+        }),
+      );
+      expect(problems.map((problem) => problem.path)).toEqual(["framework.yaml: engines.mate"]);
+      expect(problems[0]!.message).toContain("workflows/bugfix.yaml");
+      expect(problems[0]!.message).not.toContain(FILE);
+    });
+
+    test("are left out in a companion without a default path", async () => {
+      const verdict = await readable({ [FILE]: DELIVERY }, "capabilities:\n  - name: rtk\n");
+      expect(verdict.paths).toBeNull();
+      expect(verdict.leftOut).toEqual([`.mate/config/${FILE}`]);
+      expect(verdict.leftOutProblems).toContainEqual({
+        path: FILE,
+        message: "named paths need `.mate/config/workflow.yaml` or the openspec capability",
+      });
+    });
+
+    test.each([
+      ["toString", "{ toString: x }"],
+      ["valueOf and toString", "{ valueOf: x, toString: y }"],
+      ["__proto__", "{ __proto__: { toString: x } }"],
+      ["a number", "3"],
+      ["a list", "[{ toString: x }]"],
+    ])("are left out for an artifact that is not text: %s", async (_name, artifact) => {
+      const verdict = await readable({
+        [FILE]: DELIVERY.replace("artifact: openspec", `artifact: ${artifact}`),
+        "workflows/bugfix.yaml": BUGFIX,
+      });
+      expect(verdict.names).toEqual(["bugfix"]);
+      expect(verdict.leftOut).toEqual([`.mate/config/${FILE}`]);
+      expect(verdict.leftOutProblems).toEqual([
+        { path: `${FILE}: stages[1].artifact`, message: "`artifact` must be text" },
+      ]);
+    });
+
+    test("never break the verdict with a value of an unexpected type", async () => {
+      const odd = "{ toString: x, valueOf: y, __proto__: { a: b }, length: z }";
+      const lines = [...DELIVERY.matchAll(/^.*$/gm)].map(([line]) => line).filter(Boolean);
+      const texts = lines
+        .filter((line) => line !== "mode: delivery" && /: \S/.test(line))
+        .map((line) => DELIVERY.replace(line, line.replace(/: \S.*$/, `: ${odd}`)));
+      texts.push(
+        ...["label", "description", "branch", "artifacts", "__proto__", "toString"].map(
+          (key) => `${DELIVERY}${key}: ${odd}\n`,
+        ),
+        ...["label", "description", "when", "outputs", "optional", "review", "__proto__"].map(
+          (key) => DELIVERY.replace("- id: apply\n", `- id: apply\n    ${key}: ${odd}\n`),
+        ),
+        DELIVERY.replace(STAGES, `stages: ${odd}\n`),
+        DELIVERY.replace("{ skill: mate-apply-change }", `{ skill: ${odd} }`),
+        DELIVERY.replace("{ skill: mate-apply-change }", odd),
+        `${DELIVERY}? ${odd}\n: acme\n`,
+        `${DELIVERY}acme: ${"[".repeat(5000)}${"]".repeat(5000)}\n`,
+      );
+      for (const text of texts) {
+        const verdict = await readable({ [FILE]: text, "workflows/bugfix.yaml": BUGFIX });
+        expect(verdict.names).toEqual(["bugfix"]);
+        expect(verdict.leftOut).toEqual([`.mate/config/${FILE}`]);
+        expect(verdict.leftOutProblems.length).toBeGreaterThan(0);
+      }
+    });
+
+    test("are left out when converting them throws", async () => {
+      const verdict = await readable({
+        [FILE]: `${DELIVERY}!!merge <<: 3\n`,
+        "workflows/bugfix.yaml": BUGFIX,
+      });
+      expect(verdict.names).toEqual(["bugfix"]);
+      expect(verdict.leftOut).toEqual([`.mate/config/${FILE}`]);
+      expect(verdict.leftOutProblems).toEqual([
+        { path: FILE, message: expect.stringContaining("mate cannot read this file: ") },
+      ]);
+    });
+
+    test("without the mode, a file whose conversion throws is named by the verdict", async () => {
+      const dir = await companion({ "workflows/bugfix.yaml": `${BUGFIX}!!merge <<: 3\n` });
+      for (const verdict of [await loadWorkflows(dir), readWorkflows(dir)]) {
+        expect(verdict).toMatchObject({
+          ok: false,
+          file: ".mate/config/workflows/bugfix.yaml",
+          problems: [{ path: "workflows/bugfix.yaml" }],
+        });
+      }
+    });
+
+    test("do not make up for an invalid default file", async () => {
+      const dir = await companion({
+        "workflow.yaml": "version: 1\nstages: []\n",
+        [FILE]: DELIVERY,
+      });
+      expect(await loadWorkflows(dir)).toMatchObject({ ok: false, file: WORKFLOW_FILE });
+    });
+
+    test("their keys stay unknown without the mode, and in the default file", async () => {
+      const keys = "id: bugfix\nitemLabel: Defect\n";
+      const named = await companion({ "workflows/bugfix.yaml": `${BUGFIX}${keys}` });
+      expect((await problemsIn(named)).map((problem) => problem.path)).toEqual([
+        "workflows/bugfix.yaml: id",
+        "workflows/bugfix.yaml: itemLabel",
+      ]);
+      const main = await companion({ "workflow.yaml": `${DELIVERY}` });
+      expect((await problemsIn(main)).map((problem) => problem.path)).toEqual([
+        "id",
+        "itemLabel",
+        "mode",
       ]);
     });
   });
@@ -1482,6 +1704,7 @@ describe("named Delivery Paths", () => {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
       leftOut: [],
+      leftOutProblems: [],
     });
   });
 });

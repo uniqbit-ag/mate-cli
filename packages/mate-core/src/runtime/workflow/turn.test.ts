@@ -48,6 +48,7 @@ function finish(
     ok: true,
     paths: { default: workflow, named: new Map() },
     leftOut: [],
+    leftOutProblems: [],
   },
 ) {
   const queries: HandoffQuery[] = [];
@@ -189,7 +190,7 @@ describe("finishTurn", () => {
       applied(),
       "Done.",
       {},
-      { ok: true, paths: null, leftOut: [] },
+      { ok: true, paths: null, leftOut: [], leftOutProblems: [] },
     );
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
@@ -344,6 +345,7 @@ describe("finishTurn", () => {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
       leftOut: [],
+      leftOutProblems: [],
     };
     const whole = [
       "## Next steps",
@@ -365,6 +367,7 @@ describe("finishTurn", () => {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
       leftOut: [],
+      leftOutProblems: [],
     };
     const submitted = noteShell(
       startTurn("/mate-submit-change acme-fix"),
@@ -426,6 +429,7 @@ describe("finishTurn", () => {
       ok: true,
       paths: { default: builtinWorkflow(), named: new Map() },
       leftOut: [],
+      leftOutProblems: [],
     };
     const { verdict, queries } = finish(
       startTurn("/mate-write-pr acme-login"),

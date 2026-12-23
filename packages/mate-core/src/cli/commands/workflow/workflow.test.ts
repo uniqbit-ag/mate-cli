@@ -1785,24 +1785,23 @@ ${TAIL}`;
     beforeEach(async () => {
       await fs.writeFile(
         path.join(companion, FILE),
-        `${BUGFIX}id: acme-delivery\nmode: delivery\n`,
+        `${BUGFIX}id: acme-delivery\nmode: workspace\n`,
       );
     });
 
     test("is named by list --json as left out", async () => {
-      const { paths, leftOut } = await json<PathList>("list");
+      const { paths, leftOut, leftOutProblems } = await json<PathList>("list");
 
       expect(paths.map((entry) => entry.name)).toEqual(["default", "bugfix"]);
       expect(leftOut).toEqual([FILE]);
+      expect(leftOutProblems).toEqual([]);
     });
 
     test("is named by list after the paths", async () => {
       await runWorkflowCommand("list", [], deps());
 
       expect(out).toHaveLength(3);
-      expect(out[2]).toBe(
-        `${FILE}: left out, since a file with a \`mode\` key is not a Delivery Path`,
-      );
+      expect(out[2]).toBe(`${FILE}: left out, since its \`mode\` is not \`delivery\``);
     });
 
     test("is no path for a change that records it", async () => {
@@ -1826,6 +1825,92 @@ ${TAIL}`;
       );
 
       expect(await json<NoWorkflow>("list")).toEqual({ ok: true, workflow: null });
+    });
+  });
+
+  describe("a mode: delivery file", () => {
+    const FILE = ".mate/config/workflows/code-delivery.yaml";
+    const DELIVERY = `version: 1
+id: code-delivery
+itemLabel: Change
+mode: delivery
+stages:
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+${TAIL}`;
+    const write = (text: string) => fs.writeFile(path.join(companion, FILE), text);
+    const follows = async (name: string) => {
+      const dir = await change(name, "xx");
+      await fs.writeFile(path.join(dir, "delivery-path.yaml"), "path: code-delivery\n");
+    };
+
+    test("is listed as a path when it is usable", async () => {
+      await write(DELIVERY);
+
+      const { paths, leftOut, leftOutProblems } = await json<PathList>("list");
+
+      expect(paths.map((entry) => entry.name)).toEqual(["default", "bugfix", "code-delivery"]);
+      expect(paths[2]!.stages.map((stage) => stage.id)).toEqual(["apply", "submit", "publish"]);
+      expect(paths[2]).toMatchObject({ file: FILE, artifact: "openspec" });
+      expect(paths[2]).not.toHaveProperty("itemLabel");
+      expect({ leftOut, leftOutProblems }).toEqual({ leftOut: [], leftOutProblems: [] });
+    });
+
+    test("is followed only by a change that records it", async () => {
+      await change("acme-login", "xx");
+      const before = await json<ChangeNext>("next", "acme-login");
+      await write(DELIVERY);
+      await follows("acme-fix");
+
+      expect(await json<ChangeNext>("next", "acme-fix")).toMatchObject({
+        workflow: "code-delivery",
+      });
+      expect(before.workflow).toBe("default");
+      expect(await json<ChangeNext>("next", "acme-login")).toEqual(before);
+    });
+
+    test("is listed with each reason when it is unusable", async () => {
+      await write(`${DELIVERY.replace("id: code-delivery", "id: acme")}artifacts: {}\n`);
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "workflows", "default.yaml"),
+        "mode: delivery\n",
+      );
+
+      const { paths, leftOut, leftOutProblems } = await json<PathList>("list");
+      expect(process.exitCode ?? 0).toBe(0);
+      expect(paths.map((entry) => entry.name)).toEqual(["default", "bugfix"]);
+      expect(leftOut).toEqual([FILE, ".mate/config/workflows/default.yaml"]);
+      expect(leftOutProblems).toEqual([
+        { path: "workflows/code-delivery.yaml: id", message: expect.any(String) },
+        { path: "workflows/code-delivery.yaml: artifacts", message: expect.any(String) },
+        { path: "workflows/default.yaml", message: expect.any(String) },
+      ]);
+
+      out = [];
+      await runWorkflowCommand("list", [], deps());
+      expect(out.slice(2)).toEqual([
+        `${FILE}: id: left out, \`id\` must be the file's name, \`code-delivery\``,
+        `${FILE}: artifacts: left out, artifact types are declared in \`${WORKFLOW_FILE}\``,
+        `.mate/config/workflows/default.yaml: left out, \`default\` names the path of \`${WORKFLOW_FILE}\``,
+      ]);
+    });
+
+    test("is no path for a change that records it while it is unusable", async () => {
+      await write(`${DELIVERY}artifacts: {}\n`);
+      await follows("acme-fix");
+
+      const failure = await json<WorkflowFailure>("next", "acme-fix");
+
+      expect(failure).toMatchObject({
+        ok: false,
+        problems: [
+          {
+            message:
+              "acme-fix follows code-delivery, which the companion does not declare; the paths are default, bugfix.",
+          },
+        ],
+      });
+      expect(process.exitCode).toBe(1);
     });
   });
 

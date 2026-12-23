@@ -31,6 +31,7 @@ import {
   unknownPath,
   WORKFLOW_FILE,
   workflowOf,
+  shortName,
   type NextStage,
   type StageTexts,
   type Workflow,
@@ -159,6 +160,7 @@ async function resolvePaths(
   companionPath: string;
   paths: WorkflowPaths;
   leftOut: string[];
+  leftOutProblems: WorkflowProblem[];
 } | null> {
   let companionPath: string;
   try {
@@ -178,7 +180,8 @@ async function resolvePaths(
     if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
-  return { companionPath, paths: verdict.paths, leftOut: verdict.leftOut };
+  const { paths, leftOut, leftOutProblems } = verdict;
+  return { companionPath, paths, leftOut, leftOutProblems };
 }
 
 function askedPath(run: Run, options: Options, paths: WorkflowPaths): { asked?: string } | null {
@@ -558,8 +561,22 @@ export interface PathList {
   worksetBranches: string[];
   /** The ids of the Workset records and active changes, which the first group of a match may hold. */
   worksetIds: string[];
-  /** Files in `.mate/config/workflows/` that are no path, for their top-level `mode` key. */
+  /**
+   * Sorted companion-relative files in `.mate/config/workflows/` that are no path: those whose
+   * top-level `mode` is not `delivery`, and unusable `mode: delivery` files.
+   */
   leftOut: string[];
+  /** Why each unusable `mode: delivery` file is left out, such as `workflows/a.yaml: artifacts`. */
+  leftOutProblems: WorkflowProblem[];
+}
+
+function leftOutLines(file: string, problems: readonly WorkflowProblem[]): string[] {
+  const short = shortName(file);
+  const own = problems.filter(({ path: at }) => at === short || at.startsWith(`${short}: `));
+  if (own.length === 0) return [`${file}: left out, since its \`mode\` is not \`delivery\``];
+  return own.map(
+    ({ path: at, message }) => `${file}${at.slice(short.length)}: left out, ${message}`,
+  );
 }
 
 function stageSummary(stage: WorkflowStage): StageSummary {
@@ -590,13 +607,14 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * @command mate workflow list
  * @description Lists the Session Companion's Delivery Paths, writing nothing: `default` first,
  * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages, then
- * each file there that is no path, for its top-level `mode` key.
+ * each file there that is no path: one line when its `mode` is not `delivery`, else one per problem.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
  *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
  *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets,
  *   and `worksetIds`, the known ids their first group may hold, and `leftOut`, the sorted
- *   companion-relative files that are no path for their `mode` key.
+ *   companion-relative files that are no path for their `mode` key, and `leftOutProblems`, the
+ *   `path` and `message` of each problem that makes a `mode: delivery` file unusable.
  *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
  *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
@@ -605,14 +623,21 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
-  const { leftOut } = resolved;
+  const { leftOut, leftOutProblems } = resolved;
   if (run.json) {
     const [worksetBranches, worksetIds] = await Promise.all([
       configuredWorksetBranches(resolved.companionPath),
       knownWorksetIds(resolved.companionPath),
     ]);
     return run.emitOut(
-      JSON.stringify({ ok: true, paths, worksetBranches, worksetIds, leftOut } satisfies PathList),
+      JSON.stringify({
+        ok: true,
+        paths,
+        worksetBranches,
+        worksetIds,
+        leftOut,
+        leftOutProblems,
+      } satisfies PathList),
     );
   }
   for (const entry of paths) {
@@ -620,7 +645,7 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
     if (entry.description) run.emitOut(`  ${entry.description}`);
   }
   for (const file of leftOut) {
-    run.emitOut(`${file}: left out, since a file with a \`mode\` key is not a Delivery Path`);
+    for (const line of leftOutLines(file, leftOutProblems)) run.emitOut(line);
   }
 }
 
