@@ -4,8 +4,8 @@
 
 ### OpenCode asks again before companion-related tool calls
 
-- The mate OpenCode plugin now approves only access to the companion folder (`external_directory`), only when OpenCode would ask, and only when every path is inside the companion by real path. A link inside the companion that points outside does not count.
-- Before, it approved any permission prompt (shell, web fetch, MCP tools, read, edit) when one argument started with the companion path, and every prompt in a session that runs in the companion. Sessions with OpenCode `ask` rules see those prompts again.
+- The mate OpenCode plugin now approves only access to the companion folder (`external_directory`), only when OpenCode would ask, and only when every path is inside the companion by real path. The plugin no longer approves a link inside the companion that points outside. The `external_directory` rules mate writes into the OpenCode config are unchanged and still match such a link by its spelling.
+- Before, it approved any permission prompt (shell, web fetch, MCP tools, read, edit) when one argument started with the companion path, and nearly every shell, web fetch and MCP prompt in a session that runs in the companion. Sessions with OpenCode `ask` rules see those prompts again.
 
 ### Links and settings survive a missing folder or file
 

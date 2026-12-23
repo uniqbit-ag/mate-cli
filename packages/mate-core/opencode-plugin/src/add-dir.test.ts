@@ -158,6 +158,19 @@ describe("companion access registration", () => {
   );
 
   test.skipIf(process.platform === "win32")(
+    "approves the real path of a companion configured through a link",
+    async () => {
+      const companion = tempDir("mate-add-dir-real-");
+      const linked = path.join(tempDir("mate-add-dir-alias-"), "acme-companion");
+      fs.symlinkSync(companion, linked);
+
+      const event = await evaluation(linked, "external_directory", [path.join(companion, "*")]);
+
+      expect(event.effect).toBe("allow");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
     "does not follow a trailing glob segment as a file",
     async () => {
       const companion = tempDir("mate-add-dir-glob-");
