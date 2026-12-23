@@ -15,6 +15,7 @@ import {
   openCodeToolsOff,
   systemClaude,
   userSettingsOnly,
+  nativePermissionPaths,
   type HostSandbox,
 } from "./host-sandbox";
 
@@ -375,6 +376,62 @@ describe("companionReadGuard", () => {
   });
 });
 
+describe("nativePermissionPaths", () => {
+  async function trustCheck(patch: (source: string) => string) {
+    const entry = Bun.resolveSync("@ai-sdk/harness-claude-code", import.meta.dir);
+    const bridge = await fs.readFile(path.join(path.dirname(entry), "bridge", "index.mjs"), "utf8");
+    const region = /\/\/#region src\/bridge\/permission-paths\.ts\n[\s\S]*?\/\/#endregion/.exec(
+      patch(bridge),
+    )?.[0];
+    expect(region).toBeDefined();
+    const trusted = new Function(
+      "path",
+      "realpath",
+      "lstat",
+      `${region}\nreturn areFileToolPathsTrusted;`,
+    )(
+      path.win32,
+      async (file: string) => file,
+      async () => ({}),
+    ) as (options: object) => Promise<boolean>;
+    return (file: string) =>
+      trusted({
+        workDir: "C:\\acme\\companion",
+        cwd: "C:\\acme\\companion",
+        paths: [file],
+        access: "read",
+        readableSkillRoots: [],
+      });
+  }
+
+  test("trusts a Windows path inside the companion, and no other", async () => {
+    const trusted = await trustCheck(nativePermissionPaths);
+
+    expect(await trusted("C:\\acme\\companion\\AGENTS.md")).toBe(true);
+    expect(await trusted("AGENTS.md")).toBe(true);
+    expect(await trusted("C:\\acme\\other\\AGENTS.md")).toBe(false);
+    expect(await trusted("C:\\acme\\companion\\..\\other")).toBe(false);
+    expect(await trusted("D:\\acme\\companion\\AGENTS.md")).toBe(false);
+    expect(await trusted("~\\AGENTS.md")).toBe(false);
+  });
+
+  test("the pinned bridge alone trusts no Windows path", async () => {
+    const trusted = await trustCheck((source) => source);
+
+    expect(await trusted("C:\\acme\\companion\\AGENTS.md")).toBe(false);
+  });
+
+  test("patches the pinned bridge once, which still parses", async () => {
+    const entry = Bun.resolveSync("@ai-sdk/harness-claude-code", import.meta.dir);
+    const bridge = await fs.readFile(path.join(path.dirname(entry), "bridge", "index.mjs"), "utf8");
+    const patched = nativePermissionPaths(bridge);
+
+    expect(patched).toContain("/* mate-studio-chat: native permission paths */");
+    expect(nativePermissionPaths(patched)).toBe(patched);
+    expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(patched)).not.toThrow();
+  });
+});
+
 describe("systemClaude", () => {
   test("points the pinned bridge's query options at the system claude, once", async () => {
     const entry = Bun.resolveSync("@ai-sdk/harness-claude-code", import.meta.dir);
@@ -461,14 +518,14 @@ describe("createHostSandbox", () => {
     await sandbox.writeTextFile({
       path: bridge,
       content:
-        'const o = { host: "0.0.0.0", hooks: { PreToolUse: [] }, includePartialMessages: true, };\nprocess.stdout.write(o.pathToClaudeCodeExecutable);',
+        '/* mate-studio-chat: native permission paths */\nconst o = { host: "0.0.0.0", hooks: { PreToolUse: [] }, includePartialMessages: true, };\nprocess.stdout.write(o.pathToClaudeCodeExecutable);',
     });
     const proc = await sandbox.spawn({ command: `node '${bridge}'` });
     expect(await new Response(proc.stdout).text()).toBe(claude);
     await fs.writeFile(
       path.join(cache, "claude-code", "bridge.mjs"),
       companionReadGuard(
-        'x({ host: "127.0.0.1" }, { /* mate-studio-chat: no companion settings */ hooks: { PreToolUse: [] } })',
+        '/* mate-studio-chat: native permission paths */ x({ host: "127.0.0.1" }, { /* mate-studio-chat: no companion settings */ hooks: { PreToolUse: [] } })',
       ),
     );
     await expect(sandbox.spawn({ command: `node '${bridge}'` })).rejects.toThrow(/system claude/);
@@ -490,7 +547,13 @@ describe("createHostSandbox", () => {
     expect(
       JSON.parse(await fs.readFile(path.join(box.home, ".claude", "settings.json"), "utf8")),
     ).toEqual({ disableSkillShellExecution: true });
-    expect(box.home.startsWith(os.tmpdir().replace(/\/$/, ""))).toBe(true);
+    if (process.platform !== "win32") {
+      expect(box.home.startsWith(os.tmpdir().replace(/\/$/, ""))).toBe(true);
+    }
+    const raw = await box.run({ command: 'printf "%s" "$HOME"' });
+    expect(await box.readTextFile({ path: `${raw.stdout}/.claude/settings.json` })).toContain(
+      "disableSkillShellExecution",
+    );
     expect(await fs.realpath(path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap"))).toBe(
       cache,
     );
@@ -679,6 +742,7 @@ describe("createHostSandbox", () => {
       'const bind = { host: "127.0.0.1" };',
       "/* mate-studio-chat: reads stay in the companion, v4 */",
       "/* mate-studio-chat: no companion settings */",
+      "/* mate-studio-chat: native permission paths */",
       "process.stdout.write(bind.host);",
     ].join("\n");
     await fs.mkdir(path.join(prebuilt, "claude-code"), { recursive: true });

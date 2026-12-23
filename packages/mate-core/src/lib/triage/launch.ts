@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 
 import { runtimesWith, type RuntimeWith } from "../../runtime/agent-runtimes";
-import { executableInvocation } from "../../runtime/session-prepare-runner";
+import { executableInvocation, invocationEnv } from "../../runtime/session-prepare-runner";
 import { withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
 import { withoutMateWrapperDirs } from "../package-paths";
@@ -29,6 +29,7 @@ function probeVersion(binary: string): string | null {
     return null;
   }
   const result = spawnSync(invocation.command, invocation.args, {
+    env: invocationEnv(invocation, process.env),
     encoding: "utf8",
     timeout: 5_000,
     windowsVerbatimArguments: invocation.verbatim,
@@ -66,7 +67,7 @@ export function launchAgent(
     );
     const child = spawn(invocation.command, invocation.args, {
       cwd: options.sessionDir,
-      env: withoutCurrentFolderGuard(process.env),
+      env: invocationEnv(invocation, withoutCurrentFolderGuard(process.env)),
       stdio: "inherit",
       windowsVerbatimArguments: invocation.verbatim,
     });

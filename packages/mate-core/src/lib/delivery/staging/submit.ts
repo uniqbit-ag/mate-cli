@@ -22,10 +22,14 @@ import { isSubmittedName } from "../../../runtime/pending-records";
 import { isWithin } from "../../../runtime/physical-path";
 import {
   contentDigest,
+  digestForms,
+  type DigestForms,
   emptyFolderKeepingClaim,
   folderDigest,
+  folderDigestForms,
   folderHasDigest,
   OWNER_FILE,
+  recordedAs,
   ownFiles,
   sharedDigestAt,
 } from "../../../runtime/submitted-arrivals";
@@ -352,18 +356,18 @@ async function readSubmittable(
   }
 }
 
-function contentOnly(files: readonly (readonly [string, Uint8Array])[]): string {
-  return contentDigest(files.filter(([file]) => file !== DELIVERY_FILE));
+function contentOnly(files: readonly (readonly [string, Uint8Array])[]): DigestForms {
+  return digestForms(files.filter(([file]) => file !== DELIVERY_FILE));
 }
 
 async function localContent(
   git: CompanionGit,
   companionPath: string,
   relative: string,
-): Promise<string | null> {
+): Promise<DigestForms | null> {
   const files = await ownFiles(git, companionPath, relative);
   if (files === null) return null;
-  return folderDigest(
+  return folderDigestForms(
     path.join(companionPath, ...relative.split("/")),
     files.filter((file) => file !== DELIVERY_FILE),
   );
@@ -373,11 +377,11 @@ async function pendingContent(
   git: CompanionGit,
   dir: string,
   relative: string,
-): Promise<string | null> {
+): Promise<DigestForms | null> {
   const files = await ownFiles(git, dir, relative);
   if (files === null) throw new Error(`git ls-files ${relative} failed`);
   if (files.length === 0) return null;
-  return folderDigest(
+  return folderDigestForms(
     path.join(dir, ...relative.split("/")),
     files.filter((file) => file !== DELIVERY_FILE),
   );
@@ -424,18 +428,18 @@ function keepsPendingCopyOrThrows(copies: {
   name: string;
   folder: string;
   remote: StagingRemote;
-  theirs: string;
+  theirs: DigestForms;
   mine: string | undefined;
-  here: string;
+  here: DigestForms;
 }): boolean {
   const { name, folder, remote, theirs, mine, here } = copies;
-  if (mine === undefined && theirs !== here) {
+  if (mine === undefined && theirs.current !== here.current) {
     throw new Error(
       `${name} is on ${pendingPlace(remote)} with other content than ${folder} here, which this checkout never submitted or took, and submitting would overwrite that. Move ${folder} aside, run \`mate artifact take ${name}\`, redo your edit there and submit it`,
     );
   }
-  if (mine !== undefined && theirs !== mine) {
-    if (here === mine) return true;
+  if (mine !== undefined && !recordedAs(theirs, mine)) {
+    if (recordedAs(here, mine)) return true;
     throw new Error(
       `${name} changed on ${pendingPlace(remote)} since this checkout submitted it (a teammate resolved or revised it), and submitting would overwrite that. Move ${folder} aside, run \`mate artifact take ${name}\`, redo your edit there and submit it`,
     );
@@ -582,7 +586,7 @@ async function pushGroup(
         }
         digests.set(name, {
           digest: contentDigest(claim ? [...copied, [OWNER_FILE, claim]] : copied),
-          content: (await pendingContent(work, dir, folder)) ?? contentOnly(copied),
+          content: ((await pendingContent(work, dir, folder)) ?? contentOnly(copied)).current,
         });
         staged.push(folder);
       }
@@ -671,8 +675,8 @@ export async function editedSubmittedMembers(
     const relative = sourcePathOf(type, member.name);
     if ((await editedSinceSubmit(git, companionPath, relative, submitted)) !== true) continue;
     const content = submitted[relative]?.content;
-    const recordOnly =
-      content !== undefined && (await localContent(git, companionPath, relative)) === content;
+    const here = await localContent(git, companionPath, relative);
+    const recordOnly = here !== null && recordedAs(here, content);
     edited.push({ ...member, recordOnly });
   }
   return edited;
@@ -736,7 +740,7 @@ export async function localPushes(
       if (mine !== undefined) {
         const here = await localContent(git, companionPath, relative);
         if (here === null) return null;
-        if (here === mine) continue;
+        if (recordedAs(here, mine)) continue;
       }
     }
     carried.push(name);

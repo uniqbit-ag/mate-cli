@@ -97,9 +97,76 @@ const PNPM_SHIM = [
   "",
 ].join("\r\n");
 
+const PNPM_FOLDERS = "C:\\Users\\acme\\AppData\\Local\\pnpm\\global\\5\\node_modules";
+const PNPM_SCRIPT = `${FOLDER}\\global\\5\\node_modules\\acme-agent\\bin\\acme.js`;
+
+const PNPM_PREPENDING_SHIM = PNPM_SHIM.replace(
+  "\r\n)\r\n@IF EXIST",
+  `\r\n) ELSE (\r\n  @SET "NODE_PATH=${PNPM_FOLDERS};%NODE_PATH%"\r\n)\r\n@IF EXIST`,
+);
+
+const YARN_SHIM = [
+  '@IF EXIST "%~dp0\\node.exe" (',
+  '  "%~dp0\\node.exe"  "%~dp0\\..\\Data\\global\\node_modules\\acme-agent\\bin\\acme.js" %*',
+  ") ELSE (",
+  "  @SETLOCAL",
+  "  @SET PATHEXT=%PATHEXT:;.JS;=;%",
+  '  node  "%~dp0\\..\\Data\\global\\node_modules\\acme-agent\\bin\\acme.js" %*',
+  ")",
+  "",
+].join("\r\n");
+
+const PNPM_EXECUTABLE_SHIM = [
+  "@SETLOCAL",
+  '@"%~dp0\\global\\5\\node_modules\\acme-agent\\bin\\acme.exe"   %*',
+  "",
+].join("\r\n");
+
+describe("the shim of pnpm or Yarn 1", () => {
+  test("a pnpm script shim runs the script with node, and sets NODE_PATH while it is unset", () => {
+    expect(npmShimTarget(SHIM, reader(PNPM_SHIM))).toEqual({
+      command: "node",
+      args: [PNPM_SCRIPT],
+      nodePath: { folders: PNPM_FOLDERS, prepend: false },
+    });
+  });
+
+  test("a pnpm script shim that puts its folders before NODE_PATH says so", () => {
+    expect(npmShimTarget(SHIM, reader(PNPM_PREPENDING_SHIM))?.nodePath).toEqual({
+      folders: PNPM_FOLDERS,
+      prepend: true,
+    });
+  });
+
+  test("a script shim prefers the node beside it", () => {
+    expect(npmShimTarget(SHIM, reader(YARN_SHIM, [`${FOLDER}\\node.exe`]))).toEqual({
+      command: `${FOLDER}\\node.exe`,
+      args: [
+        "C:\\Users\\acme\\AppData\\Roaming\\Data\\global\\node_modules\\acme-agent\\bin\\acme.js",
+      ],
+    });
+  });
+
+  test("an executable shim runs the executable", () => {
+    expect(npmShimTarget(SHIM, reader(PNPM_EXECUTABLE_SHIM))).toEqual({
+      command: `${FOLDER}\\global\\5\\node_modules\\acme-agent\\bin\\acme.exe`,
+      args: [],
+    });
+  });
+});
+
 describe("a shim npm did not write", () => {
-  test("a pnpm shim is left to cmd.exe", () => {
-    expect(npmShimTarget(SHIM, reader(PNPM_SHIM))).toBeNull();
+  test("a pnpm shim with an interpreter flag is left to cmd.exe", () => {
+    const flagged = PNPM_SHIM.replaceAll('node  "%~dp0', 'node --no-warnings "%~dp0').replaceAll(
+      'node.exe"  "%~dp0',
+      'node.exe" --no-warnings "%~dp0',
+    );
+    expect(npmShimTarget(SHIM, reader(flagged))).toBeNull();
+  });
+
+  test("a shim whose two runs name different scripts is left to cmd.exe", () => {
+    const split = PNPM_SHIM.replace('node  "%~dp0\\global', 'node  "%~dp0\\other');
+    expect(npmShimTarget(SHIM, reader(split))).toBeNull();
   });
 
   test("a script started with an interpreter flag is left to cmd.exe", () => {
@@ -133,6 +200,29 @@ describe("starting an npm command shim on Windows", () => {
         ],
         verbatim: false,
       });
+    } finally {
+      fs.rmSync(nodeFolder, { recursive: true, force: true });
+    }
+  });
+
+  test("hands on the NODE_PATH a pnpm shim sets", async () => {
+    const nodeFolder = await createTempDir("acme-node-");
+    try {
+      fs.writeFileSync(path.join(nodeFolder, "node.exe"), "");
+      const pnpm = (shim: string) => npmShimTarget(shim, reader(PNPM_PREPENDING_SHIM));
+      const unset = executableInvocation(SHIM, [prompt], "win32", pnpm, { PATH: nodeFolder });
+      const set = executableInvocation(SHIM, [prompt], "win32", pnpm, {
+        PATH: nodeFolder,
+        Node_Path: "D:\\acme",
+      });
+
+      expect(unset).toEqual({
+        command: path.join(nodeFolder, "node.exe"),
+        args: [PNPM_SCRIPT, prompt],
+        verbatim: false,
+        env: { NODE_PATH: PNPM_FOLDERS },
+      });
+      expect(set.env).toEqual({ Node_Path: `${PNPM_FOLDERS};D:\\acme` });
     } finally {
       fs.rmSync(nodeFolder, { recursive: true, force: true });
     }

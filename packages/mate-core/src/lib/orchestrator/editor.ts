@@ -6,6 +6,7 @@ import { launcherInvocation } from "../../runtime/session-prepare-runner";
 import { workspaceDocumentPath } from "./projection-entries";
 import { project } from "./working-repo-projection";
 import { errorMessage } from "../../runtime/error-message";
+import { withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 
 type SpawnLike = typeof spawn;
 
@@ -153,6 +154,7 @@ export async function openEditorWorkspace(
     child = spawnProcess(invocation.command, invocation.args, {
       stdio: "ignore",
       detached: true,
+      env: withoutCurrentFolderGuard(process.env),
       windowsHide: true,
       windowsVerbatimArguments: invocation.verbatim,
     });

@@ -47,6 +47,16 @@ describe("folderHasDigest", () => {
     }
   });
 
+  test("a folder an earlier Mate recorded checked out with CRLF matches its record with LF", async () => {
+    const dir = await folder("# Acme\n");
+    try {
+      const recorded = recordedBeforeLineEndingsCounted("proposal.md", "# Acme\r\n");
+      expect(await folderHasDigest(dir, ["proposal.md"], recorded)).toBe(true);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("an edited folder matches neither form of its record", async () => {
     const dir = await folder("# Acme, edited\r\n");
     try {

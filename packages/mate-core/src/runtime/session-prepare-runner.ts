@@ -5,7 +5,7 @@ import { resolveCommandOnAbsolutePath } from "./command-path";
 import { errorMessage } from "./error-message";
 import { withoutSessionIds } from "./session-id";
 import { npmShimTarget, type ShimTarget } from "./windows-command-shim";
-import { commandShell } from "./windows-programs";
+import { commandShell, windowsProgram } from "./windows-programs";
 
 export interface PrepareRun {
   ok: boolean;
@@ -56,8 +56,8 @@ function quoteForCmd(arg: string): string {
   return /[\s&|<>^()]/.test(arg) ? `"${arg}"` : arg;
 }
 
-// cmd.exe expands `%` even inside quotes and ends the command at a line break.
-const CMD_UNSAFE = /[%!"\r\n]/;
+// cmd.exe expands `%` even inside quotes and ends the command at a line break; `/v:off` keeps `!`.
+const CMD_UNSAFE = /[%"\r\n]/;
 
 /**
  * How to run the runtime launcher without a shell, so a path with spaces stays
@@ -77,10 +77,41 @@ export function launcherInvocation(
     throw new Error(`cannot pass ${JSON.stringify(unsafe)} to ${mateBin} through cmd.exe`);
   }
   const line = [mateBin, ...args].map(quoteForCmd).join(" ");
-  return { command: commandShell(env), args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
+  return {
+    command: commandShell(env),
+    args: ["/d", "/v:off", "/s", "/c", `"${line}"`],
+    verbatim: true,
+  };
 }
 
 const BATCH_FILE = /\.(?:bat|cmd)$/i;
+
+export interface Invocation {
+  command: string;
+  args: string[];
+  verbatim: boolean;
+  /** Variables the command needs on top of the caller's environment, as its shim sets them. */
+  env?: Record<string, string>;
+}
+
+/** `env` with what `invocation` needs on top of it. */
+export function invocationEnv<E extends Record<string, string | undefined>>(
+  invocation: Invocation,
+  env: E,
+): E {
+  return invocation.env ? { ...env, ...invocation.env } : env;
+}
+
+/** The `NODE_PATH` a shim sets, under the name `env` already uses for it in any letter case. */
+function nodePathOf(
+  nodePath: NonNullable<ShimTarget["nodePath"]>,
+  env: Record<string, string | undefined>,
+): { name: string; value: string } | null {
+  const name = Object.keys(env).find((key) => key.toUpperCase() === "NODE_PATH") ?? "NODE_PATH";
+  const current = env[name];
+  if (current === undefined || current === "") return { name, value: nodePath.folders };
+  return nodePath.prepend ? { name, value: `${nodePath.folders};${current}` } : null;
+}
 
 /**
  * How to run a resolved executable without a shell: directly, except a Windows `.bat` or `.cmd`,
@@ -95,7 +126,7 @@ export function executableInvocation(
   platform: NodeJS.Platform = process.platform,
   shimTarget: (shim: string) => ShimTarget | null = npmShimTarget,
   env: Record<string, string | undefined> = process.env,
-): { command: string; args: string[]; verbatim: boolean } {
+): Invocation {
   if (platform !== "win32" || !BATCH_FILE.test(binary)) {
     return { command: binary, args: [...args], verbatim: false };
   }
@@ -107,7 +138,13 @@ export function executableInvocation(
     if (command === undefined) {
       throw new Error(`cannot find ${target.command}, which ${binary} runs, on PATH`);
     }
-    return { command, args: [...target.args, ...args], verbatim: false };
+    const nodePath = target.nodePath && nodePathOf(target.nodePath, env);
+    return {
+      command,
+      args: [...target.args, ...args],
+      verbatim: false,
+      ...(nodePath ? { env: { [nodePath.name]: nodePath.value } } : {}),
+    };
   }
   const unsafe = [binary, ...args].find((arg) => CMD_UNSAFE.test(arg));
   if (unsafe !== undefined) {
@@ -118,16 +155,13 @@ export function executableInvocation(
   return launcherInvocation(binary, args, platform, env);
 }
 
+function prepareArgs(repoPath: string, sync: boolean): string[] {
+  return ["session", "prepare", "--repo", repoPath, "--json", ...(sync ? ["--sync"] : [])];
+}
+
 /** `stdio` is the caller's, so `spawn` still types the pipes it asked for. */
 function prepareSpawn(mateBin: string, repoPath: string, sync: boolean) {
-  const invocation = launcherInvocation(mateBin, [
-    "session",
-    "prepare",
-    "--repo",
-    repoPath,
-    "--json",
-    ...(sync ? ["--sync"] : []),
-  ]);
+  const invocation = launcherInvocation(mateBin, prepareArgs(repoPath, sync));
   const options = {
     cwd: repoPath,
     env: withoutSessionIds(process.env),
@@ -194,10 +228,17 @@ export function spawnPrepareRunner(mateBin: string, repoPath: string): PrepareRu
  * The `--sync` variant for a caller about to exit: detached and unref'd with no
  * pipes, so the caller's exit neither waits on it nor cuts its Git work short.
  */
-export function startDetachedPrepareSync(mateBin: string, repoPath: string): void {
+export function startDetachedPrepareSync(
+  mateBin: string,
+  repoPath: string,
+  platform: NodeJS.Platform = process.platform,
+): void {
   let prepared: ReturnType<typeof prepareSpawn>;
   try {
-    prepared = prepareSpawn(mateBin, repoPath, true);
+    prepared =
+      platform === "win32"
+        ? hiddenPrepareSync(mateBin, repoPath)
+        : prepareSpawn(mateBin, repoPath, true);
   } catch {
     return;
   }
@@ -205,4 +246,44 @@ export function startDetachedPrepareSync(mateBin: string, repoPath: string): voi
   const child = spawn(command, args, { ...options, stdio: "ignore" });
   child.once("error", () => {});
   child.unref();
+}
+
+const START_FILE = "MATE_HIDDEN_START_FILE";
+const START_ARGUMENTS = "MATE_HIDDEN_START_ARGUMENTS";
+const HIDDEN_START = [
+  `$file = $env:${START_FILE}`,
+  `$arguments = $env:${START_ARGUMENTS}`,
+  `Remove-Item Env:${START_FILE}, Env:${START_ARGUMENTS}`,
+  "Start-Process -FilePath $file -ArgumentList $arguments -WindowStyle Hidden",
+].join("; ");
+
+/**
+ * The Windows start of the `--sync` prepare. Node keeps a child that is not detached in a job that
+ * ends with it, and a detached one gets no console, so each console program it starts, such as
+ * `git`, opens a window. A detached PowerShell starts the launcher in a hidden console instead,
+ * which the sync and its children share and which outlives this process.
+ */
+export function hiddenPrepareSync(
+  mateBin: string,
+  repoPath: string,
+  env: Record<string, string | undefined> = process.env,
+) {
+  const args = prepareArgs(repoPath, true);
+  launcherInvocation(mateBin, args, "win32", env);
+  return {
+    command: windowsProgram("System32\\WindowsPowerShell\\v1.0\\powershell.exe", env),
+    args: ["-NoProfile", "-NonInteractive", "-Command", HIDDEN_START],
+    options: {
+      cwd: repoPath,
+      env: {
+        ...withoutSessionIds(env),
+        [START_FILE]: mateBin,
+        [START_ARGUMENTS]: args.map(quoteForCmd).join(" "),
+      },
+      shell: false,
+      detached: true,
+      windowsHide: true,
+      windowsVerbatimArguments: false,
+    },
+  };
 }

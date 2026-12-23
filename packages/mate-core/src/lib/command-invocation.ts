@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { executableInvocation } from "../runtime/session-prepare-runner";
+import { executableInvocation, type Invocation } from "../runtime/session-prepare-runner";
 import { npmShimTarget, type ShimTarget } from "../runtime/windows-command-shim";
 import { resolveCommandOnAbsolutePath } from "../runtime/command-path";
 
@@ -15,7 +15,7 @@ export function commandInvocation(
   pathValue: string,
   platform: NodeJS.Platform = process.platform,
   shimTarget: (shim: string) => ShimTarget | null = npmShimTarget,
-): { command: string; args: string[]; verbatim: boolean } {
+): Invocation {
   if (platform !== "win32") return { command, args: [...args], verbatim: false };
   const binary = path.win32.isAbsolute(command)
     ? command

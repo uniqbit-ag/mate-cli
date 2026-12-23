@@ -5,6 +5,11 @@ import path from "node:path";
 export interface ShimTarget {
   command: string;
   args: string[];
+  /**
+   * Folders the shim gives `NODE_PATH`: as its value while it is unset, and before its value
+   * when `prepend` is set.
+   */
+  nodePath?: { folders: string; prepend: boolean };
 }
 
 export interface ShimReader {
@@ -58,7 +63,10 @@ export function npmShimTarget(shim: string, reader: ShimReader = defaultReader):
     .map((line) => line.trim())
     .filter(Boolean);
   const run = lines.at(-1);
-  if (!run || !lines.some((line) => /^:find_dp0$/i.test(line))) return null;
+  if (!run) return null;
+  if (!lines.some((line) => /^:find_dp0$/i.test(line))) {
+    return classicShimTarget(lines, path.win32.dirname(shim), reader);
+  }
   if (!lines.slice(0, -1).every((line) => FRAME.some((pattern) => pattern.test(line)))) return null;
 
   const folder = path.win32.dirname(shim);
@@ -74,4 +82,56 @@ export function npmShimTarget(shim: string, reader: ShimReader = defaultReader):
 
   const executable = EXECUTABLE_RUN.exec(run);
   return executable ? { command: inFolder(executable[1]!), args: [] } : null;
+}
+
+const CLASSIC_NODE_RUN = /^"%~dp0\\node\.exe"\s+"%~dp0\\([^"%]+)"\s+%\*$/i;
+const CLASSIC_PATH_NODE_RUN = /^node\s+"%~dp0\\([^"%]+)"\s+%\*$/i;
+const CLASSIC_EXECUTABLE_RUN = /^@?"%~dp0\\([^"%]+\.exe)"\s+%\*$/i;
+const CLASSIC_NODE_PATH = /^@SET "NODE_PATH=([^"%]+)"$/i;
+const CLASSIC_NODE_PATH_BEFORE = /^@SET "NODE_PATH=([^"%]+);%NODE_PATH%"$/i;
+const CLASSIC_FRAME = [
+  /^@SETLOCAL$/i,
+  /^@IF NOT DEFINED NODE_PATH \($/i,
+  /^@IF EXIST "%~dp0\\node\.exe" \($/i,
+  /^\) ELSE \($/i,
+  /^@SET PATHEXT=%PATHEXT:;\.JS;=;%$/i,
+  /^\)$/,
+];
+
+/**
+ * The command shim of pnpm or Yarn 1, as cmd-shim writes it without the `:find_dp0` frame: a
+ * script run with the node beside the shim or with `node`, or an executable, each with no
+ * argument of its own, and maybe `NODE_PATH` set.
+ */
+function classicShimTarget(
+  lines: readonly string[],
+  folder: string,
+  reader: ShimReader,
+): ShimTarget | null {
+  const inFolder = (relative: string) => path.win32.join(folder, relative);
+  let scripts: string[] = [];
+  let executable: string | undefined;
+  let folders: string | undefined;
+  let prepend = false;
+  for (const line of lines) {
+    const script = (CLASSIC_NODE_RUN.exec(line) ?? CLASSIC_PATH_NODE_RUN.exec(line))?.[1];
+    const program = CLASSIC_EXECUTABLE_RUN.exec(line)?.[1];
+    const only = CLASSIC_NODE_PATH.exec(line)?.[1];
+    const before = CLASSIC_NODE_PATH_BEFORE.exec(line)?.[1];
+    if (script !== undefined) scripts = [...scripts, script];
+    else if (program !== undefined && executable === undefined) executable = program;
+    else if (only !== undefined && folders === undefined) folders = only;
+    else if (before !== undefined && (folders === undefined || folders === before)) {
+      folders = before;
+      prepend = true;
+    } else if (!CLASSIC_FRAME.some((pattern) => pattern.test(line))) return null;
+  }
+  const nodePath = folders === undefined ? {} : { nodePath: { folders, prepend } };
+  if (executable !== undefined) {
+    return scripts.length === 0 ? { command: inFolder(executable), args: [], ...nodePath } : null;
+  }
+  if (scripts.length !== 2 || scripts[0] !== scripts[1]) return null;
+  const beside = inFolder("node.exe");
+  const command = reader.exists(beside) ? beside : "node";
+  return { command, args: [inFolder(scripts[0]!)], ...nodePath };
 }

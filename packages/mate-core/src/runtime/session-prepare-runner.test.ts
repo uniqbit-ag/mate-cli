@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { createTempDir, overrideEnv } from "../../../../test/fixtures";
-import { spawnPrepareRunner } from "./session-prepare-runner";
+import { hiddenPrepareSync, spawnPrepareRunner } from "./session-prepare-runner";
 import { writeExecutable } from "../../../../test/executable";
 
 const roots: string[] = [];
@@ -29,4 +29,30 @@ test("the launcher sees no agent session id, so a failed prepare is not agent fr
   const run = await spawnPrepareRunner(launcher, root)({ sync: false });
 
   expect(run.notes).toEqual(["unset unset"]);
+});
+
+describe("hiddenPrepareSync", () => {
+  const bin = "C:\\Users\\Acme Corp\\.mate\\runtime\\bin\\mate.cmd";
+
+  test("starts the launcher detached, through PowerShell, in a hidden console", () => {
+    const start = hiddenPrepareSync(bin, "C:\\work\\my repo", { SystemRoot: "D:\\Windows" });
+
+    expect(start.command).toBe("D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    expect(start.args.at(-1)).toContain("Start-Process -FilePath $file");
+    expect(start.args.at(-1)).toContain("-WindowStyle Hidden");
+    expect(start.options).toMatchObject({
+      cwd: "C:\\work\\my repo",
+      detached: true,
+      windowsHide: true,
+      windowsVerbatimArguments: false,
+    });
+    expect(start.options.env.MATE_HIDDEN_START_FILE).toBe(bin);
+    expect(start.options.env.MATE_HIDDEN_START_ARGUMENTS).toBe(
+      'session prepare --repo "C:\\work\\my repo" --json --sync',
+    );
+  });
+
+  test("refuses an argument cmd.exe would expand when it runs the launcher", () => {
+    expect(() => hiddenPrepareSync(bin, "C:\\work\\100%PATH%", {})).toThrow("through cmd.exe");
+  });
 });

@@ -8,6 +8,7 @@ import { withCompanionLock } from "../../runtime/companion-lock";
 import { errorMessage } from "../../runtime/error-message";
 import { readGitLayout, realPath } from "../../runtime/git-layout";
 import { repoLocalRegistryPath } from "../../runtime/repo-local";
+import { withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { readWrapState, WRAP_RUNTIMES } from "../../runtime/wrap-state";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
@@ -244,7 +245,11 @@ const runWrap: WorktreeWrapper = async (companionPath, repository, runtimes) => 
 
 const runInstall: InstallRunner = (cwd, [command, ...args], stream) =>
   new Promise((resolve) => {
-    const child = spawn(command!, args, { cwd, stdio: stream ? "inherit" : "ignore" });
+    const child = spawn(command!, args, {
+      cwd,
+      env: withoutCurrentFolderGuard(process.env),
+      stdio: stream ? "inherit" : "ignore",
+    });
     child.on("error", () => resolve(false));
     child.on("close", (code) => resolve(code === 0));
   });

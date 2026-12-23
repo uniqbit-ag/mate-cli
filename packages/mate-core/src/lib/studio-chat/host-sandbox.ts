@@ -14,7 +14,7 @@ import { mateHome } from "../../runtime/runtime-directory";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { CHAT_HARNESS_NAMES, type ChatHarness } from "./agent";
 import { harnessVersion } from "./claude-executable";
-import { gitBash } from "../../runtime/windows-programs";
+import { gitBash, withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 
 type SandboxSession = ReturnType<HarnessV1NetworkSandboxSession["restricted"]>;
 type ProcessOptions = {
@@ -264,6 +264,24 @@ export function companionReadGuard(source: string): string {
     .replace(PRE_TOOL_USE, `PreToolUse: [${READ_GUARD}, `);
 }
 
+const PERMISSION_PATHS = /\/\/#region src\/bridge\/permission-paths\.ts\n[\s\S]*?\/\/#endregion/;
+const NATIVE_PATHS_MARK = "/* mate-studio-chat: native permission paths */";
+
+/**
+ * The bridge trusts a file tool's path only as a POSIX path, so on Windows it asks for an approval
+ * nobody gives before each read of the companion. Its check runs with the platform's paths instead,
+ * which outside Windows are the POSIX ones.
+ */
+export function nativePermissionPaths(source: string): string {
+  if (source.includes(NATIVE_PATHS_MARK)) return source;
+  return source.replace(PERMISSION_PATHS, (region) =>
+    `${NATIVE_PATHS_MARK}\n${region}`
+      .replaceAll("path.posix.", "path.")
+      .replaceAll('relative.startsWith("../")', "relative.startsWith(`..${path.sep}`)")
+      .replaceAll('filePath.startsWith("~/")', "/^~[\\\\/]/.test(filePath)"),
+  );
+}
+
 const QUERY_OPTION = "includePartialMessages: true,";
 const USER_SETTINGS_MARK = "/* mate-studio-chat: no companion settings */";
 
@@ -313,12 +331,13 @@ const BRIDGE_GUARDS: Record<
 > = {
   "claude-code": {
     guard: (source, { claudeExecutable }) => {
-      const guarded = companionReadGuard(userSettingsOnly(source));
+      const guarded = nativePermissionPaths(companionReadGuard(userSettingsOnly(source)));
       return claudeExecutable ? systemClaude(guarded, claudeExecutable) : guarded;
     },
     marks: [
       [READ_GUARD_MARK, "the chat bridge must keep reads inside the companion"],
       [USER_SETTINGS_MARK, "the chat bridge must not load the companion's settings"],
+      [NATIVE_PATHS_MARK, "the chat bridge must trust the companion's paths on this platform"],
     ],
     contextMarks: [
       [
@@ -358,6 +377,17 @@ async function claimBridgePort(): Promise<number> {
     return port;
   }
   throw new HostSandboxError("no free loopback port for the chat bridge");
+}
+
+/**
+ * Where the chat's temporary home goes. Git Bash names the temporary folder `/tmp`, which maps to
+ * no Windows path, so on Windows the home goes below mate's own folder, which it names by drive.
+ */
+async function homesFolder(platform: NodeJS.Platform): Promise<string> {
+  if (platform !== "win32") return os.tmpdir();
+  const folder = path.join(mateHome(), "cache", "studio-chat", "homes");
+  await mkdir(folder, { recursive: true });
+  return folder;
 }
 
 const HOME_NAMES = new Set(["HOME", "USERPROFILE"]);
@@ -400,7 +430,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
   const context: GuardContext =
     !prebuilt && options.claudeExecutable ? { claudeExecutable: options.claudeExecutable } : {};
   if (!prebuilt) await mkdir(cache, { recursive: true });
-  const home = await mkdtemp(path.join(os.tmpdir(), "mate-studio-chat-"));
+  const home = await mkdtemp(path.join(await homesFolder(platform), "mate-studio-chat-"));
   const { port, realWorkDir, realHome, realCache } = await prepareHome(
     home,
     cache,
@@ -462,7 +492,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     const group = createProcessGroup();
     const child = spawnChild(shell(), ["-c", command], {
       cwd,
-      env: { ...env, ...request.env },
+      env: withoutCurrentFolderGuard({ ...env, ...request.env }),
       detached: true,
       stdio: [stdin ? "pipe" : "ignore", "pipe", "pipe"],
     });

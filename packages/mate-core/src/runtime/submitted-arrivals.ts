@@ -144,17 +144,56 @@ export async function folderDigest(dir: string, files?: readonly string[]): Prom
   return contentDigest(await folderContents(dir, files));
 }
 
+function withCarriageReturns(content: Uint8Array | string): Uint8Array | string {
+  const text = withoutCarriageReturns(content);
+  if (typeof text === "string") return text.replaceAll("\n", "\r\n");
+  if (text.includes(0)) return text;
+  return Buffer.from(Buffer.from(text).toString("latin1").replaceAll("\n", "\r\n"), "latin1");
+}
+
 /**
- * Whether `files` of `dir` still have the recorded `digest`, in its current form or in the one
- * Mate recorded before CRLF and LF counted the same.
+ * A {@link contentDigest} in its current form, and in the forms Mate recorded before CRLF and LF
+ * counted the same: of the bytes as they are, and of the text with CRLF line endings, as an
+ * earlier Mate recorded a folder Git checked out with `core.autocrlf`.
  */
+export interface DigestForms {
+  current: string;
+  raw: string;
+  crlf: string;
+}
+
+export function digestForms(files: Iterable<readonly [string, Uint8Array | string]>): DigestForms {
+  const listed = [...files];
+  return {
+    current: contentDigest(listed),
+    raw: rawContentDigest(listed),
+    crlf: digestOf(listed, withCarriageReturns),
+  };
+}
+
+/** Whether `recorded`, a digest Mate recorded in any form, is one of `forms`. */
+export function recordedAs(forms: DigestForms, recorded: string | undefined): boolean {
+  return (
+    recorded !== undefined &&
+    (forms.current === recorded || forms.raw === recorded || forms.crlf === recorded)
+  );
+}
+
+/** {@link digestForms} over `files` of `dir`, as {@link folderDigest} reads them. */
+export async function folderDigestForms(
+  dir: string,
+  files?: readonly string[],
+): Promise<DigestForms> {
+  return digestForms(await folderContents(dir, files));
+}
+
+/** Whether `files` of `dir` still have the recorded `digest`, in any form. */
 export async function folderHasDigest(
   dir: string,
   files: readonly string[] | undefined,
   digest: string,
 ): Promise<boolean> {
-  const contents = await folderContents(dir, files);
-  return contentDigest(contents) === digest || rawContentDigest(contents) === digest;
+  return recordedAs(await folderDigestForms(dir, files), digest);
 }
 
 async function folderContents(

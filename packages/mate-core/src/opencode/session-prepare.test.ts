@@ -370,8 +370,8 @@ describe("launcherInvocation", () => {
     );
 
     expect(invocation.verbatim).toBe(true);
-    expect(invocation.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
-    expect(invocation.args[3]).toBe(
+    expect(invocation.args.slice(0, 4)).toEqual(["/d", "/v:off", "/s", "/c"]);
+    expect(invocation.args[4]).toBe(
       '""C:\\Users\\Acme Corp\\.mate\\runtime\\bin\\mate.cmd" --repo "C:\\work\\my repo" --json"',
     );
   });
@@ -389,7 +389,18 @@ describe("launcherInvocation", () => {
     expect(launch({})).toBe("C:\\Windows\\System32\\cmd.exe");
   });
 
-  test.each(["C:\\work\\100%PATH%", "C:\\work\\acme!x!", 'acme" & calc', "acme\nexit"])(
+  test("hands `!` on, with delayed expansion off", () => {
+    const invocation = launcherInvocation(
+      "C:\\acme\\mate.cmd",
+      ["--repo", "C:\\work\\acme!x!"],
+      "win32",
+    );
+
+    expect(invocation.args).toContain("/v:off");
+    expect(invocation.args.at(-1)).toBe('"C:\\acme\\mate.cmd --repo C:\\work\\acme!x!"');
+  });
+
+  test.each(["C:\\work\\100%PATH%", 'acme" & calc', "acme\nexit"])(
     "refuses to hand %j to cmd.exe on Windows",
     (arg) => {
       expect(() => launcherInvocation("C:\\acme\\mate.cmd", ["--repo", arg], "win32")).toThrow(
@@ -415,10 +426,10 @@ describe("executableInvocation", () => {
   test("runs a .cmd through cmd.exe on Windows", () => {
     const invocation = executableInvocation("C:\\acme\\claude.CMD", ["acme prompt"], "win32");
     expect(invocation.command).toMatch(/\\cmd\.exe$/i);
-    expect(invocation.args[3]).toBe('"C:\\acme\\claude.CMD "acme prompt""');
+    expect(invocation.args.at(-1)).toBe('"C:\\acme\\claude.CMD "acme prompt""');
   });
 
-  test.each(["%PATH%", "acme\nexit", 'acme" & calc', "acme!x!"])(
+  test.each(["%PATH%", "acme\nexit", 'acme" & calc'])(
     "refuses to hand %j to a .cmd through cmd.exe",
     (arg) => {
       expect(() => executableInvocation("C:\\acme\\claude.cmd", [arg], "win32")).toThrow(

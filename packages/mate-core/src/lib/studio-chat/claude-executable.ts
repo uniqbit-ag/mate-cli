@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { errorMessage } from "../../runtime/error-message";
+import { invocationEnv } from "../../runtime/session-prepare-runner";
 import type { ShimTarget } from "../../runtime/windows-command-shim";
 import { commandInvocation } from "../command-invocation";
 import { resolveCommandOnAbsolutePath } from "../fs-utils";
@@ -146,7 +147,7 @@ function runVersion(
         invocation.command,
         invocation.args,
         {
-          env,
+          env: invocationEnv(invocation, env),
           timeout: VERSION_TIMEOUT_MS,
           windowsHide: true,
           windowsVerbatimArguments: invocation.verbatim,

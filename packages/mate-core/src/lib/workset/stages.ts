@@ -4,9 +4,11 @@ import path from "node:path";
 import { readSubmittedFolders, type SubmittedFolder } from "../../runtime/companion-git-state";
 import {
   contentDigest,
-  folderDigest,
+  type DigestForms,
+  folderDigestForms,
   OWNER_FILE,
   ownFiles,
+  recordedAs,
 } from "../../runtime/submitted-arrivals";
 import {
   ARCHIVE_RELATIVE_DIR,
@@ -136,7 +138,7 @@ async function textDigest(dir: string, files: readonly string[]): Promise<string
 async function folderDigests(
   companionPath: string,
   relative: string,
-): Promise<{ digest: string; content: string; shared: string } | null> {
+): Promise<{ digest: DigestForms; content: DigestForms; shared: string } | null> {
   const files = await ownFiles(
     companionGit(companionPath, { prompt: "never" }),
     companionPath,
@@ -146,8 +148,8 @@ async function folderDigests(
   const dir = path.join(companionPath, ...relative.split("/"));
   const content = files.filter((file) => file !== DELIVERY_FILE);
   return {
-    digest: await folderDigest(dir, files),
-    content: await folderDigest(dir, content),
+    digest: await folderDigestForms(dir, files),
+    content: await folderDigestForms(dir, content),
     shared: await textDigest(
       dir,
       content.filter((file) => file !== OWNER_FILE),
@@ -171,17 +173,17 @@ async function leftoverOf(
   );
   if (!leftover || !archived) return "unreadable";
   if (leftover.shared === archived.shared) return "unedited";
-  return pending || recordedAs(recorded, leftover) ? "resubmitted" : "edited";
+  return pending || submittedAs(recorded, leftover) ? "resubmitted" : "edited";
 }
 
-function recordedAs(
+function submittedAs(
   recorded: SubmittedFolder | undefined,
-  folder: { digest: string; content: string },
+  folder: { digest: DigestForms; content: DigestForms },
 ): boolean {
   if (!recorded) return false;
   return recorded.content === undefined
-    ? recorded.digest === folder.digest
-    : recorded.content === folder.content;
+    ? recordedAs(folder.digest, recorded.digest)
+    : recordedAs(folder.content, recorded.content);
 }
 
 async function submittedChanges(

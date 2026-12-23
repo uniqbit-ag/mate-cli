@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -17,7 +18,7 @@ import {
   type StagingFixture,
 } from "../../../../test/staging-fixture";
 import { companionGit } from "../../../runtime/companion-git";
-import { readSubmittedFolders } from "../../../runtime/companion-git-state";
+import { readSubmittedFolders, updateSubmittedFolders } from "../../../runtime/companion-git-state";
 import type { RunOpenSpec } from "../../openspec-cli";
 import { readDeliveryRecord, sameRepository, upsertDelivery, writeDeliveryRecord } from "../record";
 import { submitChanges, type SubmitOutcome, type SubmitRequest } from "../submit-change";
@@ -554,6 +555,73 @@ describe("submitGroups", () => {
       expect(revised?.status).toBe("failed");
       expect(revised?.push?.detail).toContain("a teammate resolved or revised it");
       expect(notes()).toBe("resolved\n");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "an edit is pushed again after a submit an earlier Mate recorded with CRLF counted apart",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      git(companion, "config", "core.autocrlf", "true");
+      const change = changeLocally(companion, "acme-login", {
+        branch: "workset/acme-login",
+        files: { "notes.md": "one\r\n" },
+      });
+      await submitGroups(companion, ["acme-login"], deps(fixture));
+      const relative = "openspec/changes/acme-login";
+      const stateHome = path.join(fixture.root, "home");
+      const recorded = readSubmittedFolders(companion, stateHome)[relative]!;
+      const files = fs
+        .readdirSync(change, { recursive: true, withFileTypes: true })
+        .flatMap((entry) =>
+          entry.isFile()
+            ? [
+                path
+                  .relative(change, path.join(entry.parentPath, entry.name))
+                  .split(path.sep)
+                  .join("/"),
+              ]
+            : [],
+        );
+      for (const file of files) {
+        const text = fs.readFileSync(path.join(change, file), "utf8");
+        fs.writeFileSync(
+          path.join(change, file),
+          text.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
+        );
+      }
+      const earlierDigest = (names: string[]): string => {
+        const hash = createHash("sha256");
+        for (const name of names.toSorted()) {
+          hash
+            .update(name)
+            .update("\0")
+            .update(fs.readFileSync(path.join(change, name)))
+            .update("\0");
+        }
+        return hash.digest("hex");
+      };
+      updateSubmittedFolders(
+        companion,
+        {
+          [relative]: {
+            ...recorded,
+            digest: earlierDigest(files),
+            content: earlierDigest(files.filter((file) => file !== "delivery.yaml")),
+          },
+        },
+        [],
+        stateHome,
+      );
+
+      fs.writeFileSync(path.join(change, "notes.md"), "two\r\n");
+      const [edited] = await submitGroups(companion, ["acme-login"], deps(fixture));
+
+      expect(edited?.push?.detail ?? null).toBeNull();
+      expect(edited?.status).toBe("pushed");
+      expect(showAt(fixture.remote, INBOX, `${relative}/notes.md`)).toBe("two\n");
     },
     TIMEOUT,
   );
