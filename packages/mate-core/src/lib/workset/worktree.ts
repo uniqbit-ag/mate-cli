@@ -670,8 +670,8 @@ async function locateRepository(
 ): Promise<LocatedRepository | string[]> {
   const { linked, missing } = linkedCheckout(index, repository);
   if (!linked) {
-    const identity = await resolveWorksetBranch(companionPath, worksetId, repository);
-    if (identity.id === null) return identity.diagnostics.map((line) => `${repository}: ${line}`);
+    const workset = await resolveWorksetBranch(companionPath, worksetId, repository);
+    if (workset.id === null) return workset.diagnostics.map((line) => `${repository}: ${line}`);
     const why = [
       ...missing.map((entry) => `registered path ${entry} does not exist`),
       ...new Set(
