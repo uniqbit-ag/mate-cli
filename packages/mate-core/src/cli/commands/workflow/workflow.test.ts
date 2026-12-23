@@ -6,7 +6,7 @@ import path from "node:path";
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
-import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
+import { STAGE_TEXTS_VERSION, WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
@@ -141,6 +141,7 @@ describe("mate workflow steps", () => {
       file: null,
       steps: [{ skill: "mate-explore-change", own: true }],
       entry: "mate-explore-change",
+      description: "Investigates the code and possible approaches.",
       next: { id: "propose", kind: "skill", entry: "mate-propose-change", optional: [] },
       warnings: [],
     });
@@ -1372,10 +1373,219 @@ ${TAIL}`;
         default: false,
         source: "declared",
         file: ".mate/config/workflows/bugfix.yaml",
-        stages: ["explore", "propose", "apply", "submit", "publish"],
+        stages: [
+          {
+            id: "explore",
+            label: "Explore change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-explore-change", own: true }],
+            entry: "mate-explore-change",
+          },
+          {
+            id: "propose",
+            label: "Propose change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-propose-change", own: true }],
+            entry: "mate-propose-change",
+          },
+          {
+            id: "apply",
+            label: "Apply change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-apply-change", own: true }, { skill: "acme-regression-test" }],
+            entry: "mate-apply-change",
+          },
+          {
+            id: "submit",
+            label: "Submit change",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-submit-change", own: true }],
+            entry: "mate-submit-change",
+          },
+          {
+            id: "publish",
+            label: "Publish companion artifacts",
+            kind: "skill",
+            optional: false,
+            steps: [{ skill: "mate-publish-artifact", own: true }],
+            entry: "mate-publish-artifact",
+          },
+        ],
         artifact: "openspec",
         delivery: "branch",
       },
+    ]);
+  });
+
+  test("list --json details each stage of the built-in path", async () => {
+    const { paths } = await json<PathList>("list");
+    const { stages } = paths[0]!;
+    const detail = (id: string) => stages.find((stage) => stage.id === id);
+
+    expect(stages.map((stage) => stage.id)).toEqual([
+      "clarify-intent",
+      "explore",
+      "propose",
+      "review",
+      "apply",
+      "inspect-outcome",
+      "refine-code",
+      "submit",
+      "publish",
+    ]);
+    expect(stages.filter((stage) => !stage.description)).toEqual([]);
+    expect(stages[0]).toEqual({
+      id: "clarify-intent",
+      label: "Clarify intent",
+      kind: "skill",
+      optional: true,
+      description: "Settles open questions before planning starts.",
+      when: "The goal or the scope of the request is unclear.",
+      steps: [{ skill: "mate-clarify-intent", own: true }],
+      entry: "mate-clarify-intent",
+    });
+    expect(detail("review")).toEqual({
+      id: "review",
+      label: "Human review",
+      kind: "review",
+      optional: false,
+      description: "A person checks the scope, the specs and the tasks.",
+      review: "schema",
+    });
+    expect(detail("submit")).toEqual({
+      id: "submit",
+      label: "Submit change",
+      kind: "skill",
+      optional: false,
+      description: "Hands in the finished change for publication and writes the pull request.",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+      entry: "mate-submit-change",
+    });
+  });
+
+  test("list --json details a declared review, the optional stage after it and labels", async () => {
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"),
+      `version: 1
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: review
+    review: [specs, tasks]
+  - id: security-audit
+    optional: true
+    steps: [{ skill: acme-security-audit }]
+  - id: apply
+    label: Build
+    steps: [{ skill: acme-prepare }, { skill: mate-apply-change }]
+${TAIL}`,
+    );
+
+    const { paths } = await json<PathList>("list");
+
+    expect(paths[1]!.stages.map((stage) => stage.id)).toEqual([
+      "propose",
+      "review",
+      "security-audit",
+      "apply",
+      "submit",
+      "publish",
+    ]);
+    expect(paths[1]!.stages.slice(1, 4)).toEqual([
+      {
+        id: "review",
+        label: "Review",
+        kind: "review",
+        optional: false,
+        review: ["specs", "tasks"],
+      },
+      {
+        id: "security-audit",
+        label: "Security audit",
+        kind: "skill",
+        optional: true,
+        steps: [{ skill: "acme-security-audit" }],
+        entry: "acme-security-audit",
+      },
+      {
+        id: "apply",
+        label: "Build",
+        kind: "skill",
+        optional: false,
+        steps: [{ skill: "acme-prepare" }, { skill: "mate-apply-change", own: true }],
+        entry: "acme-prepare",
+      },
+    ]);
+  });
+
+  test("list and steps --json print a stage's texts; next stays the same", async () => {
+    const file = path.join(companion, ".mate", "config", "workflows", "bugfix.yaml");
+    const bugfix = (texts: string) => `version: 1
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+  - id: security-audit
+    optional: true
+${texts}    steps: [{ skill: acme-security-audit }]
+${TAIL}`;
+    const texts = {
+      description: "Looks for vulnerabilities.",
+      when: "The change touches logins.",
+      outputs: "Findings with their location.",
+    };
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    await change("acme-fix", "xx", "version: 1\nworkflow: bugfix\ndeliveries: []\n");
+    await fs.writeFile(file, bugfix(""));
+    const before = await json<ChangeNext>("next", "acme-fix");
+
+    await fs.writeFile(
+      file,
+      bugfix(
+        Object.entries(texts)
+          .map(([key, text]) => `    ${key}: ${text}\n`)
+          .join(""),
+      ),
+    );
+
+    const { paths } = await json<PathList>("list");
+    expect(paths[1]!.stages[2]).toEqual({
+      id: "security-audit",
+      label: "Security audit",
+      kind: "skill",
+      optional: true,
+      ...texts,
+      steps: [{ skill: "acme-security-audit" }],
+      entry: "acme-security-audit",
+    });
+    expect(await json<StageSteps>("steps", "security-audit", "--workflow", "bugfix")).toMatchObject(
+      texts,
+    );
+    const propose = await json<StageSteps>("steps", "propose", "--workflow", "bugfix");
+    for (const key of Object.keys(texts)) expect(propose).not.toHaveProperty(key);
+    expect(await json<ChangeNext>("next", "acme-fix")).toEqual(before);
+  });
+
+  test("list without --json prints only titles, stage ids and descriptions", async () => {
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"),
+      BUGFIX.replace("label: Bugfix\n", "label: Bugfix\ndescription: Fix a defect.\n"),
+    );
+
+    await runWorkflowCommand("list", [], deps());
+
+    expect(out).toEqual([
+      "default: clarify-intent, explore, propose, review, apply, inspect-outcome, refine-code, submit, publish",
+      "bugfix (Bugfix): explore, propose, apply, submit, publish",
+      "  Fix a defect.",
     ]);
   });
 

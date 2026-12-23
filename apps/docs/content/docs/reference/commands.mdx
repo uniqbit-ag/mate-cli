@@ -105,9 +105,12 @@ this one skips the clone's other checkouts that already name the same companion.
 See [Worktrees](/docs/concepts/repositories#worktrees).
 
 `mate companion update` requires a stable mate that is also the newest stable
-release; otherwise it stops and asks you to run `mate update` first. It
+release; otherwise it stops and asks you to run `mate update` first. It also
+stops, and changes nothing, when the companion's `engines.mate` requires a newer
+mate than that release, such as a canary. It
 regenerates the companion's mate-managed files, skills, and OpenSpec output,
-raises `engines.mate` to the running version, and then offers to commit and push
+raises `engines.mate` to the running version (later parts of a range such as
+`1.0.1 || >=1.2.0` stay), and then offers to commit and push
 exactly the files it wrote. If the companion has a `skills-lock.json`, the
 update refreshes those skills using the `skills` CLI version mate pins. `--yes`
 commits and pushes without asking. Outside
@@ -532,15 +535,15 @@ Commands that take a while show which step is running instead of waiting
 silently. At a terminal, a command prints a `mate · <title>` header, one `✓` or
 `✗` line per finished step, and a spinner on the step that is running:
 
-| Command                   | Steps                                                            |
-| ------------------------- | ---------------------------------------------------------------- |
-| `mate companion setup`    | Installing plugins, Applying capabilities, Registering companion |
-| `mate doctor`             | Running checks                                                   |
-| `mate update`             | Checking registry, then Upgrading to `<version>`                 |
-| `mate companion update`   | Checking registry, Syncing companion files                       |
-| `mate companion sync`     | Syncing companion Git                                            |
-| `mate companion link`     | Cloning companion, when it clones                                |
-| `mate claude`, `opencode` | Syncing mate                                                     |
+| Command                   | Steps                                                                |
+| ------------------------- | -------------------------------------------------------------------- |
+| `mate companion setup`    | Installing plugins, Applying capabilities, Registering companion     |
+| `mate doctor`             | Running checks                                                       |
+| `mate update`             | Checking registry, then Upgrading to `<version>`                     |
+| `mate companion update`   | Checking registry, Reading companion config, Syncing companion files |
+| `mate companion sync`     | Syncing companion Git                                                |
+| `mate companion link`     | Cloning companion, when it clones                                    |
+| `mate claude`, `opencode` | Syncing mate                                                         |
 
 Some steps run Git or npm, which write to the terminal
 themselves or may ask for credentials. These steps show no spinner: mate prints
@@ -1464,10 +1467,11 @@ nothing and exit 0; with `--json` they print
 `.mate/config/workflow.yaml`; see
 [Design a Team Companion](/docs/scenarios/design-a-team-companion). A session
 uses three commands to follow it; you run none of them yourself. `mate workflow steps <stage>` resolves one
-skill stage and writes nothing. With `--json` it prints `ok`, `stage`, `source`
-(`declared` or `default`), `file`, `steps` (each a `skill`, with `own: true`
+skill stage and writes nothing. With `--json` it prints `ok`, `stage`, `workflow`
+(the path it was resolved on), `source` (`declared` or `default`), `file`, `steps` (each a `skill`, with `own: true`
 for the stage's mate stage skill), `entry` (the skill the stage is started
-with: its first step's), `artifact` for `submit`, `next`, and `warnings`.
+with: its first step's), `artifact` for `submit`, `next`, and `warnings`, plus
+the stage's `description`, `when` and `outputs` when it has them.
 `mate workflow done <skill> <change>` reports that one step finished. A skill
 is one step of the Delivery Path, so it names its stage: the command appends the
 skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
@@ -1542,9 +1546,14 @@ named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
 with `name`, `label`, `description`, `default`, `source` (`default` when the
 path runs the built-in stages, even from a `workflow.yaml` that declares only
-`artifacts`), `file`, `stages` (the stage ids in order), `artifact` (the type its submit stage names) and
+`artifacts`), `file`, `stages`, `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
-`branch`). A
+`branch`). `stages` holds one object per stage, in path order, with
+`id`, `label`, `kind` (`skill` or `review`) and `optional`. A skill stage adds
+`steps` and `entry`, as `mate workflow steps --json` prints them; a review stage
+adds `review`: `schema`, or the artifact ids it declares. A stage's
+`description`, `when` and `outputs` are there when it has them. The canaries up to
+`1.1.0-canary.5` print only the stage ids there. A
 change follows the path its `delivery-path.yaml` records as `path`, or the
 `workflow` key an earlier record holds in its `delivery.yaml`, else `default`. `mate workflow done <skill> <change> --workflow <name>`
 records that path beside the step, once; a different name later exits 1 and
