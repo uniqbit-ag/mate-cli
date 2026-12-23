@@ -122,7 +122,7 @@ describe("the pi turn hook", () => {
     const session = fakePi();
     registerTurnHook(session.pi, {
       ...deps,
-      readWorkflows: () => ({ ok: true, paths: null, leftOut: [] }),
+      readWorkflows: () => ({ ok: true, paths: null, leftOut: [], leftOutProblems: [] }),
     });
     await session.input("go");
     await session.bash(REPORT);

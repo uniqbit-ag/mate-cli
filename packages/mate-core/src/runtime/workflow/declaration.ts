@@ -755,23 +755,27 @@ const parseYaml = (source: string) =>
     strict: true,
   });
 
-function hasModeKey(source: string): boolean {
+const DELIVERY_MODE = "delivery";
+
+function declaredMode(source: string): { mode: unknown } | null {
   const document = parseYaml(source);
-  if (document.errors.length > 0) return false;
+  if (document.errors.length > 0) return null;
   try {
     const value: unknown = document.toJS({ maxAliasCount: -1 });
-    return isRecord(value) && Object.hasOwn(value, "mode");
+    return isRecord(value) && Object.hasOwn(value, "mode") ? { mode: value.mode } : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+type InvalidWorkflow = Extract<WorkflowVerdict, { ok: false }>;
 
 /** Parses and validates the declaration text; `file` is its companion-relative path. */
 export function parseWorkflow(
   source: string,
   file: string = WORKFLOW_FILE,
   { openspec = true, source: stageSource = "declared", named }: ParseOptions = {},
-): WorkflowVerdict {
+): { ok: true; workflow: Workflow } | InvalidWorkflow {
   const problems = new Problems();
   const document = parseYaml(source);
   for (const error of document.errors) problems.add("", error.message);
@@ -797,13 +801,23 @@ export function parseWorkflow(
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
   }
+  const delivery = named !== undefined && value.mode === DELIVERY_MODE;
   problems.unknownKeys(
     value,
-    named
-      ? ["version", "branch", "stages", "artifacts", "label", "description"]
-      : ["version", "branch", "stages", "artifacts"],
+    [
+      "version",
+      "branch",
+      "stages",
+      "artifacts",
+      ...(named ? ["label", "description"] : []),
+      ...(delivery ? ["mode", "id", "itemLabel"] : []),
+    ],
     "",
   );
+  const name = path.posix.basename(file, ".yaml");
+  if (delivery && value.id !== undefined && value.id !== name) {
+    problems.add("id", `\`id\` must be the file's name, \`${name}\``);
+  }
   if (named && value.artifacts !== undefined) {
     problems.add("artifacts", `artifact types are declared in \`${WORKFLOW_FILE}\``);
   }
@@ -812,6 +826,7 @@ export function parseWorkflow(
   }
   const label = named ? optionalText(value, "label", problems) : undefined;
   const description = named ? optionalText(value, "description", problems) : undefined;
+  const itemLabel = delivery ? optionalText(value, "itemLabel", problems) : undefined;
 
   const branch = named ? undefined : parseBranch(value.branch, problems);
   const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
@@ -825,7 +840,7 @@ export function parseWorkflow(
     : parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) {
     const branchValid = !named && !problems.list.some(({ path: at }) => at === "branch");
-    const verdict: WorkflowVerdict = { ok: false, file, problems: problems.list };
+    const verdict: InvalidWorkflow = { ok: false, file, problems: problems.list };
     if (branchValid) verdict.branch = branch ?? null;
     return verdict;
   }
@@ -838,6 +853,7 @@ export function parseWorkflow(
       warnings: [],
       ...(label === undefined ? {} : { label }),
       ...(description === undefined ? {} : { description }),
+      ...(itemLabel === undefined ? {} : { itemLabel }),
       ...(branch === undefined ? {} : { branch }),
     },
   };
@@ -893,10 +909,9 @@ export function builtinWorkflow(): Workflow {
       source: "default",
     },
   );
-  if (!verdict.ok || verdict.workflow === null) {
-    const problems = verdict.ok ? [] : verdict.problems;
+  if (!verdict.ok) {
     throw new Error(
-      `invalid built-in workflow ${BUILTIN_WORKFLOW_FILE}: ${problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`,
+      `invalid built-in workflow ${BUILTIN_WORKFLOW_FILE}: ${verdict.problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`,
     );
   }
   builtin = { ...verdict.workflow, file: null };
@@ -942,7 +957,8 @@ function declaredEngines(companionPath: string): unknown {
   }
 }
 
-const shortName = (file: string): string =>
+/** The name a {@link WorkflowProblem} path gives the companion-relative declaration `file`. */
+export const shortName = (file: string): string =>
   path.posix.relative(path.posix.dirname(WORKFLOW_FILE), file);
 
 function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowProblem[] {
@@ -1011,6 +1027,26 @@ interface WorkflowFailure {
   problems: readonly WorkflowProblem[];
 }
 
+function parseNamed(
+  name: string,
+  text: string,
+  openspec: boolean,
+  artifacts: DeclaredArtifactType[],
+): { workflow: Workflow } | { problems: WorkflowProblem[] } {
+  const file = namedPathFile(name);
+  const refused = (message: string) => ({ problems: [{ path: shortName(file), message }] });
+  if (name === DEFAULT_PATH) {
+    return refused(`\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
+  }
+  if (!NAME.test(name)) return refused("a path name uses lower-case letters, digits and hyphens");
+  const verdict = parseWorkflow(text, file, { openspec, named: { artifacts } });
+  return verdict.ok
+    ? { workflow: verdict.workflow }
+    : { problems: prefixed(file, verdict.problems) };
+}
+
+const NEEDS_DEFAULT_PATH = `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`;
+
 function readPaths(companionPath: string): WorkflowPathsVerdict {
   const openspec = companionHasOpenSpec(companionPath);
   const leadingFailures: WorkflowFailure[] = [];
@@ -1037,7 +1073,11 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
 
   const names: string[] = [];
   const leftOut: string[] = [];
+  const leftOutProblems: WorkflowProblem[] = [];
   const named = new Map<string, Workflow>();
+  const floored: Workflow[] = defaultPath ? [defaultPath] : [];
+  const readEngines = () => declaredEngines(companionPath);
+  const lacksDefaultPath = source === null && defaultPath === null;
   for (const entry of namedFiles(companionPath)) {
     const name = entry.slice(0, -".yaml".length);
     const file = namedPathFile(name);
@@ -1050,38 +1090,40 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       continue;
     }
     if (text === null) continue;
-    if (hasModeKey(text)) {
+    const declared = declaredMode(text);
+    if (declared && declared.mode !== DELIVERY_MODE) {
       leftOut.push(file);
       continue;
     }
+    const parsed = parseNamed(name, text, openspec, defaultPath?.artifacts ?? []);
+    if (declared) {
+      const problems = "problems" in parsed ? parsed.problems : [];
+      if (lacksDefaultPath) problems.push({ path: shortName(file), message: NEEDS_DEFAULT_PATH });
+      if ("workflow" in parsed) {
+        const floor = missingFloor(readEngines, [parsed.workflow]);
+        if (floor) problems.push(...prefixed(file, [floor.problem]));
+        if (problems.length === 0) named.set(name, parsed.workflow);
+      }
+      if (problems.length > 0) {
+        leftOut.push(file);
+        leftOutProblems.push(...problems);
+      }
+      continue;
+    }
     names.push(name);
-    if (name === DEFAULT_PATH) {
-      failNamed(file, `\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
-      continue;
+    if ("problems" in parsed) {
+      namedFailures.push({ file, problems: parsed.problems });
+    } else {
+      named.set(name, parsed.workflow);
+      floored.push(parsed.workflow);
     }
-    if (!NAME.test(name)) {
-      failNamed(file, "a path name uses lower-case letters, digits and hyphens");
-      continue;
-    }
-    const verdict = parseWorkflow(text, file, {
-      openspec,
-      named: { artifacts: defaultPath?.artifacts ?? [] },
-    });
-    if (!verdict.ok) namedFailures.push({ file, problems: prefixed(file, verdict.problems) });
-    else if (verdict.workflow) named.set(name, verdict.workflow);
   }
 
-  const floor = missingFloor(
-    () => declaredEngines(companionPath),
-    [...(defaultPath ? [defaultPath] : []), ...named.values()],
-  );
+  const floor = missingFloor(readEngines, floored);
   if (floor) leadingFailures.push({ file: floor.file, problems: [floor.problem] });
 
-  if (names.length > 0 && source === null && defaultPath === null) {
-    failNamed(
-      namedPathFile(names[0]!),
-      `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`,
-    );
+  if (names.length > 0 && lacksDefaultPath) {
+    failNamed(namedPathFile(names[0]!), NEEDS_DEFAULT_PATH);
   }
 
   const failures = [...leadingFailures, ...namedFailures];
@@ -1098,6 +1140,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     ok: true,
     paths: defaultPath === null ? null : { default: defaultPath, named },
     leftOut,
+    leftOutProblems,
   };
 }
 
