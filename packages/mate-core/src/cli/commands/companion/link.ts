@@ -424,6 +424,9 @@ export async function runCompanionLinkCommandWithDeps(
     if (preflight.kind !== "existing-companion") await runSetup(companionPath);
   };
 
+  const inspectWithoutWriting = (folder: string) =>
+    inspectPreflight(folder, undefined, { write: false });
+
   const foldersWithoutConfig = async (): Promise<string[]> => {
     const missing: string[] = [];
     for (const companionPath of companionPaths) {
@@ -431,7 +434,10 @@ export async function runCompanionLinkCommandWithDeps(
       const kind = await rootKind(companionPath);
       if (kind === "companion") continue;
       if (kind !== null) refuseNonCompanion(companionPath);
-      const preflight = await inspectPreflight(companionPath, undefined, { write: false });
+      let preflight = await inspectWithoutWriting(companionPath);
+      if (preflight.kind === "unrecognized") {
+        preflight = await inspectWithoutWriting(await realOrResolved(companionPath));
+      }
       if (preflight.kind === "linked-working-repo") {
         const { repositoryId, companionPath: owner } = preflight.match;
         exitWithError(
@@ -451,6 +457,7 @@ export async function runCompanionLinkCommandWithDeps(
   } else if (!scriptedCompanion) {
     for (const companionPath of await foldersWithoutConfig()) {
       await runSetup(companionPath, {
+        inspectSetupPreflight: inspectWithoutWriting,
         confirm: () =>
           askConfirm(`${companionPath} is not a companion repository. Set it up as one?`),
       });

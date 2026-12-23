@@ -1172,6 +1172,43 @@ describe("companion link to a folder without a companion config", () => {
     });
   });
 
+  test("refuses a symbolic link into a linked repository without running setup", async () => {
+    await withPlainFolder(async ({ root, working, oldCompanion, plain }) => {
+      const docs = path.join(working, "docs");
+      await fs.mkdir(docs);
+      const link = path.join(root, "docs-link");
+      await fs.symlink(docs, link);
+      const runSetup = mock(async () => {});
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        runSetupFlowAtPath: runSetup,
+        selectCompanionLinkInputs: typed(link),
+      });
+
+      expect(String(error)).toContain(oldCompanion);
+      expect(runSetup).not.toHaveBeenCalled();
+      expect(await filesIn(docs)).toEqual([]);
+    });
+  });
+
+  test("declining setup keeps the surrounding repository's link to a missing companion", async () => {
+    await withPlainFolder(async ({ working, oldCompanion, plain }) => {
+      const docs = path.join(working, "docs");
+      await fs.mkdir(docs);
+      await fs.rename(oldCompanion, `${oldCompanion}-unmounted`);
+      const registry = repoLocalRegistryPath(working);
+      const before = await fs.readFile(registry, "utf8");
+      const { error } = await runLinkIn(plain, {
+        ...realChecks,
+        ...setupWith(async () => false),
+        selectCompanionLinkInputs: typed(docs),
+      });
+
+      expect(error).toBeInstanceOf(CommandFailure);
+      expect(await fs.readFile(registry, "utf8")).toBe(before);
+    });
+  });
+
   test("leaves a repository linked only in its companion's registry untouched", async () => {
     await withPlainFolder(async ({ working, oldCompanion, plain }) => {
       await fs.rm(path.join(working, ".mate"), { recursive: true });
