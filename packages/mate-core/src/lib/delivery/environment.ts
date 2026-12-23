@@ -20,6 +20,7 @@ import {
   type EntryCheckout,
   type OriginReader,
 } from "../orchestrator/umbrella-checkouts";
+import { slashPath } from "../../runtime/slash-path";
 
 export interface WorkingRepoInfo {
   path: string;
@@ -70,7 +71,7 @@ export function typesOf(
 
 /** `dir` relative to the companion, with forward slashes. */
 export function companionRelative(environment: DeliveryEnvironment, dir: string): string {
-  return path.relative(environment.companionPath, dir).split(path.sep).join("/");
+  return slashPath(path.relative(environment.companionPath, dir));
 }
 
 export interface LinkedEnvironmentDeps {

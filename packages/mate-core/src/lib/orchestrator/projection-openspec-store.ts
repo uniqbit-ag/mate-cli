@@ -13,6 +13,7 @@ import {
   type ProjectionWriteState,
 } from "./projection-types";
 import { errnoCode } from "../../runtime/errno";
+import { slashPath } from "../../runtime/slash-path";
 
 /**
  * The store pointer: an `openspec/config.yaml` in the Working Repository that
@@ -74,7 +75,7 @@ export async function storePointerIneligibility(repoPath: string): Promise<strin
  * out of every diff, including outside a Git work tree.
  */
 export async function pointerIgnoreProblem(repoPath: string): Promise<string | null> {
-  const pointer = OPENSPEC_POINTER_PATH.split(path.sep).join("/");
+  const pointer = slashPath(OPENSPEC_POINTER_PATH);
   try {
     await execFileAsync("git", ["check-ignore", "-q", pointer], { cwd: repoPath });
     return null;
