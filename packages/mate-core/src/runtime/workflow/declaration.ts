@@ -22,10 +22,12 @@ import {
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
   usesArtifactPathSyntax,
+  usesStageTexts,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
   WORKFLOWS_DIR,
   type DeclaredArtifactType,
+  type StageTexts,
   type Workflow,
   type WorkflowHook,
   type WorkflowPathsVerdict,
@@ -44,6 +46,9 @@ import { isRecord } from "../is-record";
  * without `stages`: the `engines.mate` floor they need.
  */
 export const ARTIFACT_PATHS_VERSION = engineFloor("1.0.2-canary.11");
+
+/** First Mate release that reads `description`, `when` and `outputs` on a stage. */
+export const STAGE_TEXTS_VERSION = engineFloor("1.1.0-canary.6");
 
 export * from "./workflow";
 
@@ -491,7 +496,36 @@ function parseReview(value: unknown, at: string, problems: Problems): "schema" |
   return ids;
 }
 
-const STAGE_KEYS = ["id", "label", "optional", "steps", "review", "artifact"] as const;
+const STAGE_KEYS = [
+  "id",
+  "label",
+  "description",
+  "optional",
+  "when",
+  "steps",
+  "outputs",
+  "review",
+  "artifact",
+] as const;
+
+function parseStageTexts(
+  entry: Record<string, unknown>,
+  at: string,
+  problems: Problems,
+): StageTexts {
+  const texts: StageTexts = {};
+  for (const key of ["description", "when", "outputs"] as const) {
+    const text = optionalText(entry, key, problems, at);
+    if (text !== undefined) texts[key] = text;
+  }
+  if (entry.when !== undefined && entry.optional !== true) {
+    problems.add(keyAt(at, "when"), "`when` needs `optional: true`");
+  }
+  if (entry.outputs !== undefined && entry.steps === undefined) {
+    problems.add(keyAt(at, "outputs"), "`outputs` needs `steps`");
+  }
+  return texts;
+}
 
 interface ParsedStages {
   stages: WorkflowStage[];
@@ -546,6 +580,7 @@ function parseStages(
       problems.add(keyAt(at, "optional"), "`optional` is `true` or `false`");
     }
     const optional = entry.optional === true;
+    const texts = parseStageTexts(entry, at, problems);
     const label =
       typeof entry.label === "string" && entry.label.trim() !== ""
         ? entry.label
@@ -587,7 +622,7 @@ function parseStages(
       }
       for (const artifact of review === "schema" ? ["schema"] : review) reviewed.add(artifact);
       if (id !== undefined) {
-        result.stages.push({ id, label, kind: "review", optional, source, review });
+        result.stages.push({ id, label, kind: "review", optional, source, review, ...texts });
       }
       return;
     }
@@ -599,7 +634,9 @@ function parseStages(
       stageBySkill,
       openspec,
     );
-    if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
+    if (id !== undefined) {
+      result.stages.push({ ...skillStageOf(id, label, optional, skills, source), ...texts });
+    }
   });
 
   const publishAt = ids.indexOf("publish");
@@ -642,11 +679,12 @@ function optionalText(
   value: Record<string, unknown>,
   key: string,
   problems: Problems,
+  at = "",
 ): string | undefined {
   const text = value[key];
   if (text === undefined) return undefined;
   if (typeof text === "string" && text.trim() !== "") return text;
-  problems.add(key, `\`${key}\` must be text`);
+  problems.add(keyAt(at, key), `\`${key}\` must be text`);
   return undefined;
 }
 
@@ -888,6 +926,19 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     });
     if (!verdict.ok) fail(file, prefixed(file, verdict.problems));
     else if (verdict.workflow) named.set(name, verdict.workflow);
+  }
+
+  const described = [...(defaultPath ? [defaultPath] : []), ...named.values()].find(usesStageTexts);
+  if (described) {
+    const range = raisedEngineRange(declaredEngines(companionPath), STAGE_TEXTS_VERSION);
+    if (range !== null) {
+      fail(described.file ?? WORKFLOW_FILE, [
+        {
+          path: "framework.yaml: engines.mate",
+          message: `\`description\`, \`when\` and \`outputs\` on a stage need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
+        },
+      ]);
+    }
   }
 
   if (names.length > 0 && source === null && defaultPath === null) {

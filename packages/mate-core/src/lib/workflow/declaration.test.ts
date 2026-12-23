@@ -9,6 +9,7 @@ import {
   loadWorkflow,
   loadWorkflows,
   ARTIFACT_PATHS_VERSION,
+  STAGE_TEXTS_VERSION,
   nextStage,
   parseWorkflow,
   readWorkflow,
@@ -17,7 +18,7 @@ import {
   type Workflow,
   type WorkflowProblem,
 } from "./declaration";
-import type { Milestone, WorkflowSkillStage } from "../../runtime/workflow/workflow";
+import type { Milestone, StageTexts, WorkflowSkillStage } from "../../runtime/workflow/workflow";
 
 const SUBMIT =
   "  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n";
@@ -77,9 +78,11 @@ describe("the default workflow", () => {
       optional: boolean,
       milestone?: Milestone,
       followers: string[] = [],
+      texts: StageTexts = {},
     ): WorkflowSkillStage => ({
       id,
       label,
+      ...texts,
       kind: "skill",
       optional,
       source: "default",
@@ -93,20 +96,36 @@ describe("the default workflow", () => {
       artifacts: [],
       warnings: [],
       stages: [
-        skill("clarify-intent", "Clarify intent", "mate-clarify-intent", true),
-        skill("explore", "Explore change", "mate-explore-change", false, "exists"),
-        skill("propose", "Propose change", "mate-propose-change", false, "planned"),
+        skill("clarify-intent", "Clarify intent", "mate-clarify-intent", true, undefined, [], {
+          description: "Settles open questions before planning starts.",
+          when: "The goal or the scope of the request is unclear.",
+        }),
+        skill("explore", "Explore change", "mate-explore-change", false, "exists", [], {
+          description: "Investigates the code and possible approaches.",
+        }),
+        skill("propose", "Propose change", "mate-propose-change", false, "planned", [], {
+          description: "Writes the plan as an OpenSpec change.",
+        }),
         {
           id: "review",
           label: "Human review",
+          description: "A person checks the scope, the specs and the tasks.",
           kind: "review",
           optional: false,
           source: "default",
           review: "schema",
         },
-        skill("apply", "Apply change", "mate-apply-change", false, "implemented"),
-        skill("inspect-outcome", "Inspect outcome", "mate-show-me", true),
-        skill("refine-code", "Refine code", "mate-simplify-code", true),
+        skill("apply", "Apply change", "mate-apply-change", false, "implemented", [], {
+          description: "Implements the tasks.",
+        }),
+        skill("inspect-outcome", "Inspect outcome", "mate-show-me", true, undefined, [], {
+          description: "Shows the result so a person can look at it.",
+          when: "The change is visible to users.",
+        }),
+        skill("refine-code", "Refine code", "mate-simplify-code", true, undefined, [], {
+          description: "Simplifies the new code.",
+          when: "The diff is large or repeats code.",
+        }),
         skill("submit", "Submit change", "mate-submit-change", false, "submitted", [
           "mate-write-pr",
         ]),
@@ -191,6 +210,41 @@ describe("the default workflow", () => {
 });
 
 describe("declared stages", () => {
+  test("a stage keeps its texts; a stage without them has no such key", () => {
+    const { stages } = workflowOf(
+      stagesOf(`  - id: plan-review
+    description: Is the plan small enough?
+    review: [plan]
+  - id: security-audit
+    description: Looks for vulnerabilities.
+    optional: true
+    when: The change touches logins.
+    outputs: Findings, or "none".
+    steps: [{ skill: acme-security-audit }]
+${TAIL}`),
+    );
+    expect(stages[0]).toMatchObject({ description: "Is the plan small enough?" });
+    expect(stages[1]).toMatchObject({
+      description: "Looks for vulnerabilities.",
+      when: "The change touches logins.",
+      outputs: 'Findings, or "none".',
+    });
+    for (const key of ["description", "when", "outputs"]) expect(stages[2]).not.toHaveProperty(key);
+  });
+
+  test.each([
+    ["when: Always.\n    steps: [{ skill: acme-check }]", "when", "`when` needs `optional: true`"],
+    ["outputs: A verdict.\n    review: [plan]", "outputs", "`outputs` needs `steps`"],
+    [
+      'description: ""\n    steps: [{ skill: acme-check }]',
+      "description",
+      "`description` must be text",
+    ],
+  ])("a stage with `%s` is refused", (body, key, message) => {
+    const verdict = parseWorkflow(stagesOf(`  - id: acme-check\n    ${body}\n${TAIL}`));
+    expect(verdict).toMatchObject({ ok: false, problems: [{ path: `stages[0].${key}`, message }] });
+  });
+
   test("a path of custom stages only", () => {
     const workflow = workflowOf(
       stagesOf(`  - id: discover
@@ -816,11 +870,11 @@ describe("loadWorkflow", () => {
     expect(verdict.workflow.warnings).toEqual([]);
   });
 
-  async function withCapabilities(dir: string, names: string[]): Promise<string> {
+  async function withCapabilities(dir: string, names: string[], engines = ""): Promise<string> {
     await fs.mkdir(path.join(dir, ".mate", "config"), { recursive: true });
     await fs.writeFile(
       path.join(dir, ".mate", "config", "framework.yaml"),
-      `capabilities:\n${names.map((name) => `  - name: ${name}\n`).join("")}`,
+      `${engines}capabilities:\n${names.map((name) => `  - name: ${name}\n`).join("")}`,
     );
     return dir;
   }
@@ -835,6 +889,7 @@ describe("loadWorkflow", () => {
     const dir = await withCapabilities(
       await companion(await fs.readFile(BUILTIN_WORKFLOW_FILE, "utf8")),
       ["openspec"],
+      `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\n`,
     );
     const verdict = await loadWorkflow(dir);
     if (!verdict.ok || !verdict.workflow) throw new Error("expected a valid declaration");
@@ -1011,6 +1066,36 @@ describe("named Delivery Paths", () => {
     }
     const plain = await companion({ "workflow.yaml": `version: 1\n${NOTES}stages:\n${TAIL}` });
     expect((await loadWorkflows(plain)).ok).toBe(true);
+  });
+
+  test("stage texts need their floor, named once for all files", async () => {
+    const described = (body: string) =>
+      body.replace(
+        "stages:\n",
+        "stages:\n  - id: acme-check\n    description: Checks.\n    steps: [{ skill: acme-check }]\n",
+      );
+    const plain = `version: 1\nstages:\n${TAIL}`;
+    const problem = {
+      path: "framework.yaml: engines.mate",
+      message: `\`description\`, \`when\` and \`outputs\` on a stage need \`engines.mate: ">=${STAGE_TEXTS_VERSION}"\`; an older mate reads this workflow as invalid`,
+    };
+    const declarations: Array<[string, Record<string, string>]> = [
+      [".mate/config/workflow.yaml", { "workflow.yaml": described(plain) }],
+      [".mate/config/workflows/bugfix.yaml", { "workflows/bugfix.yaml": described(BUGFIX) }],
+      [
+        ".mate/config/workflow.yaml",
+        { "workflow.yaml": described(plain), "workflows/bugfix.yaml": described(BUGFIX) },
+      ],
+    ];
+    for (const [file, files] of declarations) {
+      const below = await companion(files, "capabilities:\n  - name: openspec\n");
+      expect(await loadWorkflows(below)).toEqual({ ok: false, file, problems: [problem] });
+      const raised = await companion(
+        files,
+        `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+      );
+      expect((await loadWorkflows(raised)).ok).toBe(true);
+    }
   });
 
   test("named paths need a default path", async () => {

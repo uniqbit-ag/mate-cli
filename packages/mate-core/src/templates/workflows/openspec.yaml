@@ -1,35 +1,46 @@
 # The built-in OpenSpec Delivery Path. Mate uses it when the openspec capability is enabled and
 # the companion has no .mate/config/workflow.yaml; copy it there as a starting point.
+# A copy with `description` and `when` needs `engines.mate: ">=1.1.0-canary.6"`.
 version: 1
 stages:
   - id: clarify-intent
     label: Clarify intent
+    description: Settles open questions before planning starts.
     optional: true
+    when: The goal or the scope of the request is unclear.
     steps:
       - skill: mate-clarify-intent
   - id: explore
     label: Explore change
+    description: Investigates the code and possible approaches.
     steps:
       - skill: mate-explore-change
   - id: propose
     label: Propose change
+    description: Writes the plan as an OpenSpec change.
     steps:
       - skill: mate-propose-change
   - id: review
     label: Human review
+    description: A person checks the scope, the specs and the tasks.
     review: schema
   - id: apply
     label: Apply change
+    description: Implements the tasks.
     steps:
       - skill: mate-apply-change
   - id: inspect-outcome
     label: Inspect outcome
+    description: Shows the result so a person can look at it.
     optional: true
+    when: The change is visible to users.
     steps:
       - skill: mate-show-me
   - id: refine-code
     label: Refine code
+    description: Simplifies the new code.
     optional: true
+    when: The diff is large or repeats code.
     steps:
       - skill: mate-simplify-code
   - id: submit

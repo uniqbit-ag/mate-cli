@@ -104,14 +104,24 @@ export interface WorkflowStep {
   own?: true;
 }
 
-interface StageBase {
+/** What a declaration says about a stage in words. Printed only; Mate never evaluates it. */
+export interface StageTexts {
+  /** What the stage is for. */
+  description?: string;
+  /** When an optional stage is worth running. */
+  when?: string;
+  /** What a skill stage must deliver. */
+  outputs?: string;
+}
+
+interface StageBase extends Pick<StageTexts, "description" | "when"> {
   id: string;
   label: string;
   optional: boolean;
   source: WorkflowSource;
 }
 
-export interface WorkflowSkillStage extends StageBase {
+export interface WorkflowSkillStage extends StageBase, Pick<StageTexts, "outputs"> {
   kind: "skill";
   steps: WorkflowStep[];
   /** The skill the stage is started with: its first step's. */
@@ -127,6 +137,17 @@ export interface WorkflowReviewStage extends StageBase {
 }
 
 export type WorkflowStage = WorkflowSkillStage | WorkflowReviewStage;
+
+/** The texts `stage` has, without a key for one it lacks. */
+export function stageTexts(stage: WorkflowStage): StageTexts {
+  const { description, when } = stage;
+  const outputs = stage.kind === "skill" ? stage.outputs : undefined;
+  return {
+    ...(description === undefined ? {} : { description }),
+    ...(when === undefined ? {} : { when }),
+    ...(outputs === undefined ? {} : { outputs }),
+  };
+}
 
 /** A hook of a declared artifact type: code Mate ships, or a command run with `sh -c`. */
 export type WorkflowHook = { builtin: string } | { run: string };
@@ -165,6 +186,12 @@ export const usesArtifactPathSyntax = (workflow: Workflow): boolean =>
   workflow.file !== null &&
   (workflow.stages.some((stage) => stage.source === "default") ||
     workflow.artifacts.some((type) => deliversNothing(type) || isArchiveOnly(type.hooks.apply)));
+
+/** Whether a declared stage has {@link StageTexts}, which older Mates refuse as unknown keys. */
+export const usesStageTexts = (workflow: Workflow): boolean =>
+  workflow.stages.some(
+    (stage) => stage.source === "declared" && Object.keys(stageTexts(stage)).length > 0,
+  );
 
 export interface Workflow {
   /** Companion-relative path of the declaration; null when the companion has none. */

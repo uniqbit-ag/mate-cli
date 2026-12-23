@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Stage details in `mate workflow list --json`
+
+- **Breaking against the 1.1.0 canaries.** Each entry of a path's `stages` is an object instead of the stage's id: `id`, `label`, `kind` and `optional`, then `steps` and `entry` for a skill stage or `review` for a review stage. Read `stages[].id` where you read `stages[]`. No stable release has this command yet; the output without `--json` is unchanged.
+
+### Workflow stages can describe themselves
+
+- A stage in `workflow.yaml` or `workflows/<name>.yaml` takes `description` (what it is for), `when` (when an optional stage is worth running; needs `optional: true`) and `outputs` (what a skill stage must deliver). They are hints: Mate prints them and never evaluates them. The built-in path describes its stages.
+- `mate workflow list --json` and `mate workflow steps <stage> --json` print the texts a stage has.
+- **Update first.** An older Mate reads a file with these keys as invalid, so they need `engines.mate: ">=1.1.0-canary.6"` in the companion's `framework.yaml`. Files without them need no change.
+
 ### Ticket keys with underscores
 
 - Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).

@@ -1467,7 +1467,8 @@ uses three commands to follow it; you run none of them yourself. `mate workflow 
 skill stage and writes nothing. With `--json` it prints `ok`, `stage`, `source`
 (`declared` or `default`), `file`, `steps` (each a `skill`, with `own: true`
 for the stage's mate stage skill), `entry` (the skill the stage is started
-with: its first step's), `artifact` for `submit`, `next`, and `warnings`.
+with: its first step's), `artifact` for `submit`, `next`, and `warnings`, plus
+the stage's `description`, `when` and `outputs` when it has them.
 `mate workflow done <skill> <change>` reports that one step finished. A skill
 is one step of the Delivery Path, so it names its stage: the command appends the
 skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
@@ -1542,9 +1543,14 @@ named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
 with `name`, `label`, `description`, `default`, `source` (`default` when the
 path runs the built-in stages, even from a `workflow.yaml` that declares only
-`artifacts`), `file`, `stages` (the stage ids in order), `artifact` (the type its submit stage names) and
+`artifacts`), `file`, `stages`, `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
-`branch`). A
+`branch`). `stages` holds one object per stage, in path order, with
+`id`, `label`, `kind` (`skill` or `review`) and `optional`. A skill stage adds
+`steps` and `entry`, as `mate workflow steps --json` prints them; a review stage
+adds `review`: `schema`, or the artifact ids it declares. A stage's
+`description`, `when` and `outputs` are there when it has them. The canaries up to
+`1.1.0-canary.5` print only the stage ids there. A
 change follows the path its `delivery-path.yaml` records as `path`, or the
 `workflow` key an earlier record holds in its `delivery.yaml`, else `default`. `mate workflow done <skill> <change> --workflow <name>`
 records that path beside the step, once; a different name later exits 1 and
