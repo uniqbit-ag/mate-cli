@@ -17,6 +17,7 @@ import {
   parseReviews,
   parseStageList,
   Problems,
+  unparsable,
   type DeclaredArtifactType,
   type Workflow,
   type WorkflowProblem,
@@ -175,13 +176,16 @@ function typeOf(
   problems: Problems,
 ): DeclaredArtifactType | null {
   const name = artifact === undefined ? DEFAULT_TYPE : artifact;
+  if (typeof name !== "string") {
+    problems.add("artifact", "`artifact` must be text");
+    return null;
+  }
   const type =
-    declared.find((candidate) => candidate.name === name) ??
-    BUILTIN_TYPES.get(name as string)?.type;
+    declared.find((candidate) => candidate.name === name) ?? BUILTIN_TYPES.get(name)?.type;
   if (type) return type;
   problems.add(
     "artifact",
-    `unknown artifact type \`${String(name)}\`; use ${[...BUILTIN_TYPES.keys()].map((known) => `\`${known}\``).join(", ")} or a type the file declares`,
+    `unknown artifact type \`${name}\`; use ${[...BUILTIN_TYPES.keys()].map((known) => `\`${known}\``).join(", ")} or a type the file declares`,
   );
   return null;
 }
@@ -221,6 +225,8 @@ function parseStages(value: unknown, openspec: boolean, problems: Problems): Wor
 /** The label of `id`, such as `Case review` for `case-review`. */
 export const defaultLabel = labelOf;
 
+type ParsedWorkflow = { workflow: Workflow } | { problems: WorkflowProblem[] };
+
 /**
  * Parses the text of a `mode: workspace` file under its companion-relative path. The workflow it
  * gives has its type as the only one, with a built-in hook that no caller runs.
@@ -229,7 +235,15 @@ export function parseWorkspaceWorkflow(
   source: string,
   file: string,
   openspec: boolean,
-): { workflow: Workflow } | { problems: WorkflowProblem[] } {
+): ParsedWorkflow {
+  try {
+    return parse(source, file, openspec);
+  } catch (error) {
+    return { problems: [{ path: "", message: unparsable(error) }] };
+  }
+}
+
+function parse(source: string, file: string, openspec: boolean): ParsedWorkflow {
   const problems = new Problems();
   const id = path.posix.basename(file, path.posix.extname(file));
   if (!NAME.test(id)) {

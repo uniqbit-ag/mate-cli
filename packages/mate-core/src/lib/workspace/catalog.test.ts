@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { builtinWorkflowText, STAGE_TEXTS_VERSION } from "../workflow/declaration";
+import { builtinWorkflowText, loadWorkflows, STAGE_TEXTS_VERSION } from "../workflow/declaration";
 import { checkWorkflowText, loadWorkflowCatalog } from "./catalog";
 import {
   BUGFIX,
@@ -360,6 +360,76 @@ describe("invalid files", () => {
       "workflows/latin.yaml",
       "workflows/wide.yml",
     ]);
+  });
+});
+
+describe("a text that makes the parser throw", () => {
+  const THROWS = "!!merge <<: 3\n";
+
+  test("is the invalid entry of its own file alone", async () => {
+    const dir = await companion({
+      "workflows/a.yaml": `${MEMO}${THROWS}`,
+      "workflows/b.yml": `${MEMO}${THROWS}`,
+      "workflows/c.yml": `${BUGFIX}${THROWS}`,
+      "workflows/d.yaml": `${DELIVERY}${THROWS}`,
+      "workflows/memo.yaml": MEMO,
+    });
+    const { workflows, invalid } = await loadWorkflowCatalog(dir);
+    expect(workflows.map(({ id }) => id)).toEqual(["openspec", "memo"]);
+    expect(invalid.map((entry) => entry.file)).toEqual(
+      ["a.yaml", "b.yml", "c.yml", "d.yaml"].map(file),
+    );
+    for (const { problems } of invalid) {
+      expect(problems[0]!.message).toStartWith("mate cannot read this file: ");
+    }
+    expect(await problemsAt("memo", `${MEMO}${THROWS}`, dir)).toEqual([""]);
+    expect(await problemsAt("bugfix", `${BUGFIX}${THROWS}`, dir)).toEqual([""]);
+  });
+
+  test("in workflow.yaml hides no workspace workflow", async () => {
+    const dir = await companion({
+      "workflow.yaml": `${WITH_COMMAND}${THROWS}`,
+      "workflows/memo.yaml": MEMO,
+    });
+    await expect(loadWorkflows(dir)).rejects.toThrow();
+    expect(await listed(dir)).toEqual({
+      workflows: ["memo workspace"],
+      invalid: [{ file: "workflow.yaml", at: [""] }],
+    });
+    expect(await problemsAt("bugfix", BUGFIX, dir)).toEqual([]);
+  });
+
+  const ODD = "{ toString: x, valueOf: y, __proto__: { a: b }, length: z }";
+
+  test.each([
+    ...["id", "label", "description", "itemLabel", "artifact", "artifacts", "__proto__"].map(
+      (key) => [key, `${MEMO}${key}: ${ODD}\n`],
+    ),
+    ["version", MEMO.replace("version: 1", `version: ${ODD}`)],
+    ["mode", MEMO.replace("mode: workspace", `mode: ${ODD}`)],
+    ["stages", `version: 1\nmode: workspace\nstages: ${ODD}\n`],
+    ["a stage", `version: 1\nmode: workspace\nstages: [${ODD}]\n`],
+    ["a stage id", MEMO.replace("id: draft", `id: ${ODD}`)],
+    ...["label", "optional", "review"].map((key) => [
+      `a stage ${key}`,
+      `${MEMO}    ${key}: ${ODD}\n`,
+    ]),
+    ["a skill", MEMO.replace("acme-draft", ODD)],
+    ["a type", `${MEMO}artifacts: { acme-notes: ${ODD} }\n`],
+    ...["published", "archive", "reviews", "submit", "publish"].map((key) => [
+      `a type's ${key}`,
+      `${MEMO}artifacts: { acme-notes: { change: "notes/{name}/", ${key}: ${ODD} } }\n`,
+    ]),
+    [
+      "a hook",
+      `${MEMO}artifacts: { t: { change: "notes/{name}/", publish: { apply: ${ODD} } } }\n`,
+    ],
+  ] as Array<[string, string]>)("an odd value is a problem of its file: %s", async (_, text) => {
+    const dir = await companion({ "workflows/a.yaml": text, "workflows/memo.yaml": MEMO });
+    expect(await listed(dir)).toMatchObject({
+      workflows: ["openspec delivery", "memo workspace"],
+      invalid: [{ file: "workflows/a.yaml" }],
+    });
   });
 });
 

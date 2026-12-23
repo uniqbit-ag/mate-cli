@@ -16,6 +16,7 @@ import {
   parseDeclaration,
   pathEntries,
   Problems,
+  unparsable,
   WORKFLOW_FILE,
   WORKFLOWS_DIR,
   withWarnings,
@@ -73,8 +74,12 @@ type FolderFile = { file: string; id: string } & (
 /** Why a `.yml` file whose `mode` is not `workspace` is no workflow. */
 function unreadByMate(text: string): WorkflowProblem[] {
   const problems = new Problems();
-  if (declaredMode(text) === null && parseDeclaration(text, problems) === null) {
-    return problems.list;
+  try {
+    if (declaredMode(text) === null && parseDeclaration(text, problems) === null) {
+      return problems.list;
+    }
+  } catch (error) {
+    return wholeFile(unparsable(error));
   }
   return wholeFile("mate reads a Delivery Path only from a file that ends in `.yaml`");
 }
