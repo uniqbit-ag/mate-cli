@@ -243,6 +243,13 @@ export type WorkflowVerdict =
       branch?: WorkflowBranch | null;
     };
 
+/** An unusable workflow file with its own problems, whose key paths carry no file prefix. */
+export interface InvalidWorkflowFile {
+  /** Companion-relative. */
+  file: string;
+  problems: WorkflowProblem[];
+}
+
 /** Every Delivery Path of a companion; each named one shares the default's `artifacts`. */
 export interface WorkflowPaths {
   default: Workflow;

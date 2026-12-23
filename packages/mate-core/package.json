@@ -38,7 +38,8 @@
     "./brand": "./src/brand/index.ts",
     "./studio": "./src/studio.ts",
     "./factory-host": "./src/factory-host.ts",
-    "./mcp-host": "./src/mcp-host.ts"
+    "./mcp-host": "./src/mcp-host.ts",
+    "./workspace": "./src/workspace.ts"
   },
   "publishConfig": {
     "access": "public",
