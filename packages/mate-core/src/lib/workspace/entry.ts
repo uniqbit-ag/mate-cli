@@ -2,6 +2,7 @@ import {
   ARCHIVE_ONLY_HOOK,
   BUILTIN_ARTIFACT_TYPE,
   DEFAULT_PATH,
+  labelOf,
   namedPathFile,
   submitType,
   type DeclaredArtifactType,
@@ -10,7 +11,7 @@ import {
   type WorkflowStage,
 } from "../workflow/declaration";
 import { changeFolders } from "../../runtime/workflow/change-folders";
-import { defaultLabel, isBuiltinType, WORKSPACE_MODE } from "./declaration";
+import { isBuiltinType, WORKSPACE_MODE } from "./declaration";
 
 /** `workspace`: a workflow of the host application. `delivery`: a Delivery Path of mate. */
 export type WorkflowMode = typeof WORKSPACE_MODE | "delivery";
@@ -63,7 +64,7 @@ export function entryOf(workflow: Workflow, id: string, mode: WorkflowMode): Wor
   const declared = type && !(mode === WORKSPACE_MODE && isBuiltinType(type.name));
   return {
     id,
-    label: workflow.label ?? (workflow.file === null ? "OpenSpec Delivery" : defaultLabel(id)),
+    label: workflow.label ?? (workflow.file === null ? "OpenSpec Delivery" : labelOf(id)),
     ...(workflow.description === undefined ? {} : { description: workflow.description }),
     itemLabel: workflow.itemLabel ?? "Change",
     mode,

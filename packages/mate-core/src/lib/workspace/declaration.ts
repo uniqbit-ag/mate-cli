@@ -17,7 +17,7 @@ import {
   parseReviews,
   parseStageList,
   Problems,
-  unparsable,
+  UNPARSABLE,
   type DeclaredArtifactType,
   type Workflow,
   type WorkflowProblem,
@@ -169,13 +169,12 @@ function parseTypes(value: unknown, problems: Problems): DeclaredArtifactType[] 
   return types;
 }
 
-/** The type `artifact` names; null, with the reason in `problems`, for an unknown one. */
+/** The type the file's work items have; null, with the reason in `problems`, without a usable one. */
 function typeOf(
-  artifact: unknown,
-  declared: readonly DeclaredArtifactType[],
+  { artifact: name = DEFAULT_TYPE, artifacts }: Record<string, unknown>,
   problems: Problems,
 ): DeclaredArtifactType | null {
-  const name = artifact === undefined ? DEFAULT_TYPE : artifact;
+  const declared = parseTypes(artifacts, problems);
   if (typeof name !== "string") {
     problems.add("artifact", "`artifact` must be text");
     return null;
@@ -183,6 +182,7 @@ function typeOf(
   const type =
     declared.find((candidate) => candidate.name === name) ?? BUILTIN_TYPES.get(name)?.type;
   if (type) return type;
+  if (isRecord(artifacts) && Object.hasOwn(artifacts, name)) return null;
   problems.add(
     "artifact",
     `unknown artifact type \`${name}\`; use ${[...BUILTIN_TYPES.keys()].map((known) => `\`${known}\``).join(", ")} or a type the file declares`,
@@ -222,9 +222,6 @@ function parseStages(value: unknown, openspec: boolean, problems: Problems): Wor
     .stages;
 }
 
-/** The label of `id`, such as `Case review` for `case-review`. */
-export const defaultLabel = labelOf;
-
 type ParsedWorkflow = { workflow: Workflow } | { problems: WorkflowProblem[] };
 
 /**
@@ -238,13 +235,13 @@ export function parseWorkspaceWorkflow(
 ): ParsedWorkflow {
   try {
     return parse(source, file, openspec);
-  } catch (error) {
-    return { problems: [{ path: "", message: unparsable(error) }] };
+  } catch {
+    return { problems: [{ path: "", message: UNPARSABLE }] };
   }
 }
 
 function parse(source: string, file: string, openspec: boolean): ParsedWorkflow {
-  const problems = new Problems();
+  const problems = new Problems(false);
   const id = path.posix.basename(file, path.posix.extname(file));
   if (!NAME.test(id)) {
     problems.add("id", "a workflow's file name uses lower-case letters, digits and hyphens");
@@ -257,10 +254,10 @@ function parse(source: string, file: string, openspec: boolean): ParsedWorkflow 
     problems.add("id", `\`id\` must be the file's name, \`${id}\``);
   }
   const text = (key: string) => optionalText(value, key, problems)?.trim();
-  const label = text("label") ?? defaultLabel(id);
+  const label = text("label") ?? labelOf(id);
   const description = text("description");
   const itemLabel = text("itemLabel");
-  const type = typeOf(value.artifact, parseTypes(value.artifacts, problems), problems);
+  const type = typeOf(value, problems);
   const stages = parseStages(value.stages, openspec, problems);
   if (type === null || problems.list.length > 0) return { problems: problems.list };
   return {

@@ -8,9 +8,10 @@ import * as workspace from "./workspace";
 
 const FORBIDDEN = ["ink", "react", "@xterm", "@wterm", "@opentui"];
 
-const STATIC_IMPORTS = [
+const IMPORTS = [
   /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*["']([^"']+)["']/gm,
   /^\s*import\s*["']([^"']+)["']/gm,
+  /\b(?:import|require)\(\s*["'`]([^"'`]+)["'`]/g,
 ];
 
 function resolveLocal(from: string, specifier: string): string {
@@ -22,7 +23,7 @@ function resolveLocal(from: string, specifier: string): string {
   return found;
 }
 
-/** Every package the static imports from `entry` reach, with the files that import it. */
+/** Every package the imports from `entry` reach, with the files that import it. */
 function packagesFrom(entry: string): Map<string, string[]> {
   const packages = new Map<string, string[]>();
   const visited = new Set<string>();
@@ -32,7 +33,7 @@ function packagesFrom(entry: string): Map<string, string[]> {
     visited.add(file);
     if (!/\.tsx?$/.test(file)) continue;
     const source = fs.readFileSync(file, "utf8");
-    for (const [, specifier] of STATIC_IMPORTS.flatMap((form) => [...source.matchAll(form)])) {
+    for (const [, specifier] of IMPORTS.flatMap((form) => [...source.matchAll(form)])) {
       if (specifier!.startsWith(".")) queue.push(resolveLocal(file, specifier!));
       else packages.set(specifier!, [...(packages.get(specifier!) ?? []), file]);
     }
@@ -64,6 +65,9 @@ describe("the import graph", () => {
     'import React, {\n  useState,\n} from "react";',
     'export { jsx } from "react/jsx-runtime";',
     'export * from "@xterm/xterm";',
+    'const load = () => import("ink");',
+    'const load = () => import(\n  "@opentui/core"\n);',
+    'const react = require("react");',
   ])("the test sees %s in a file further down", (line) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mate-import-graph-"));
     temporary.push(dir);

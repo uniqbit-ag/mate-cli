@@ -3,7 +3,16 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import semver from "semver";
-import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
+import {
+  isAlias,
+  isMap,
+  isNode,
+  isScalar,
+  isSeq,
+  parse,
+  parseDocument,
+  type YAMLError,
+} from "yaml";
 
 import { branchSettingProblem } from "../branch-template";
 import { engineFloor } from "../engine-floor";
@@ -72,6 +81,9 @@ export function labelOf(id: string): string {
 
 export class Problems {
   readonly list: WorkflowProblem[] = [];
+
+  /** Without `quotesFile` no problem repeats a hook or a line of the file. */
+  constructor(readonly quotesFile = true) {}
 
   add(at: string, message: string): void {
     this.list.push({ path: at, message });
@@ -183,7 +195,8 @@ function parseHook(
   }
   if (key === "builtin") {
     if (!BUILTIN_HOOKS[group]!.includes(text)) {
-      problems.add(keyAt(at, key), `mate ships no built-in \`${group}\` hook named \`${text}\``);
+      const which = problems.quotesFile ? `named \`${text}\`` : "of this name";
+      problems.add(keyAt(at, key), `mate ships no built-in \`${group}\` hook ${which}`);
       return undefined;
     }
     return { builtin: text };
@@ -769,6 +782,8 @@ export interface ParseOptions {
   source?: WorkflowSource;
   /** Parses a named path file, whose submit names one of these types, declared in `WORKFLOW_FILE`. */
   named?: { artifacts: DeclaredArtifactType[] };
+  /** As for {@link Problems}; true by default. */
+  quotesFile?: boolean;
 }
 
 export function optionalText(
@@ -815,13 +830,21 @@ export function declaredMode(source: string): { mode: unknown } | null {
 
 type InvalidWorkflow = Extract<WorkflowVerdict, { ok: false }>;
 
+function yamlProblem({ code, linePos }: YAMLError): string {
+  const [start] = linePos ?? [];
+  const position = start ? ` at line ${start.line}, column ${start.col}` : "";
+  return `invalid YAML (${code})${position}`;
+}
+
 /** The mapping `source` declares; null, with the reason in `problems`, when no key can be read. */
 export function parseDeclaration(
   source: string,
   problems: Problems,
 ): Record<string, unknown> | null {
   const document = parseYaml(source);
-  for (const error of document.errors) problems.add("", error.message);
+  for (const error of document.errors) {
+    problems.add("", problems.quotesFile ? error.message : yamlProblem(error));
+  }
   if (problems.list.length > 0) return null;
   findAnchors(document.contents, "", problems);
   if (problems.list.length > 0) return null;
@@ -851,9 +874,9 @@ export function parseDeclaration(
 export function parseWorkflow(
   source: string,
   file: string = WORKFLOW_FILE,
-  { openspec = true, source: stageSource = "declared", named }: ParseOptions = {},
+  { openspec = true, source: stageSource = "declared", named, quotesFile }: ParseOptions = {},
 ): { ok: true; workflow: Workflow } | InvalidWorkflow {
-  const problems = new Problems();
+  const problems = new Problems(quotesFile);
   const value = parseDeclaration(source, problems);
   if (value === null) return { ok: false, file, problems: problems.list };
   const delivery = named !== undefined && value.mode === DELIVERY_MODE;
@@ -1091,13 +1114,17 @@ interface DefaultPath {
   problems: WorkflowProblem[];
 }
 
-function readDefaultPath(companionPath: string, openspec: boolean): DefaultPath {
+function readDefaultPath(
+  companionPath: string,
+  openspec: boolean,
+  quotesFile: boolean,
+): DefaultPath {
   const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
   if (source === null) {
     const workflow = openspec ? builtinWorkflow() : null;
     return { workflow, declared: false, branch: null, problems: [] };
   }
-  const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
+  const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec, quotesFile });
   if (verdict.ok) {
     const { workflow } = verdict;
     return { workflow, declared: true, branch: workflow.branch ?? null, problems: [] };
@@ -1114,25 +1141,29 @@ type NamedVerdict = { workflow: Workflow } | { problems: WorkflowProblem[] };
 
 const refused = (message: string): NamedVerdict => ({ problems: [{ path: "", message }] });
 
-/** The problem of a file whose text makes the parser throw. */
-export const unparsable = (error: unknown): string =>
-  `mate cannot read this file: ${errorMessage(error)}`;
+/** The problem of a file whose text makes the parser throw; the parser's error may quote it. */
+export const UNPARSABLE = "mate cannot read this file";
 
 function parseNamed(
   name: string,
   text: string,
   openspec: boolean,
   artifacts: DeclaredArtifactType[],
+  quotesFile: boolean,
 ): NamedVerdict {
   if (name === DEFAULT_PATH) {
     return refused(`\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
   }
   if (!NAME.test(name)) return refused("a path name uses lower-case letters, digits and hyphens");
   try {
-    const verdict = parseWorkflow(text, namedPathFile(name), { openspec, named: { artifacts } });
+    const verdict = parseWorkflow(text, namedPathFile(name), {
+      openspec,
+      named: { artifacts },
+      quotesFile,
+    });
     return verdict.ok ? { workflow: verdict.workflow } : { problems: verdict.problems };
   } catch (error) {
-    return refused(unparsable(error));
+    return refused(quotesFile ? `${UNPARSABLE}: ${errorMessage(error)}` : UNPARSABLE);
   }
 }
 
@@ -1157,7 +1188,10 @@ function judgeAlone(
 }
 
 interface ReadOptions {
-  /** Takes a file or folder that cannot be read as an invalid one instead of throwing. */
+  /**
+   * Takes a file or folder that cannot be read as an invalid one instead of throwing, and quotes
+   * no file in a problem.
+   */
   lenient?: boolean;
 }
 
@@ -1188,14 +1222,15 @@ function readPaths(companionPath: string, { lenient = false }: ReadOptions = {})
       return read();
     } catch (error) {
       if (!lenient) throw error;
-      failLeading(file, [{ path: "", message: errorMessage(error) }]);
+      const message = errnoCode(error) === undefined ? UNPARSABLE : errorMessage(error);
+      failLeading(file, [{ path: "", message }]);
       return unreadable;
     }
   };
 
   const defaultPath = readOr(
     WORKFLOW_FILE,
-    () => readDefaultPath(companionPath, openspec),
+    () => readDefaultPath(companionPath, openspec, !lenient),
     UNREADABLE_DEFAULT,
   );
   if (defaultPath.problems.length > 0) failLeading(WORKFLOW_FILE, defaultPath.problems);
@@ -1223,7 +1258,8 @@ function readPaths(companionPath: string, { lenient = false }: ReadOptions = {})
       leftOut.push(file);
       continue;
     }
-    const parsed = parseNamed(name, text, openspec, defaultPath.workflow?.artifacts ?? []);
+    const artifacts = defaultPath.workflow?.artifacts ?? [];
+    const parsed = parseNamed(name, text, openspec, artifacts, !lenient);
     if (declared) {
       const judged = judgeAlone(parsed, defaultPath, readEngines);
       if ("workflow" in judged) {
@@ -1292,7 +1328,7 @@ export async function loadWorkflows(companionPath: string): Promise<WorkflowPath
 
 /**
  * {@link loadWorkflows} for a reader that lists files one by one: a file or folder that cannot be
- * read is one more invalid file and hides no other.
+ * read is one more invalid file and hides no other, and no problem quotes a file.
  */
 export async function inspectWorkflows(companionPath: string): Promise<WorkflowFiles> {
   const { verdict, invalid } = readPaths(companionPath, { lenient: true });
@@ -1302,7 +1338,7 @@ export async function inspectWorkflows(companionPath: string): Promise<WorkflowF
 /**
  * Judges `text` as the file of the named path `name`, as {@link loadWorkflows} would judge it
  * beside the companion's `WORKFLOW_FILE`. Without a companion there is no openspec capability,
- * no artifact type and no `engines.mate`.
+ * no artifact type and no `engines.mate`. No problem quotes the text.
  */
 export async function checkNamedPath(
   name: string,
@@ -1311,16 +1347,17 @@ export async function checkNamedPath(
 ): Promise<NamedVerdict> {
   if (companionPath === undefined) {
     const none: DefaultPath = { workflow: null, declared: false, problems: [] };
-    return judgeAlone(parseNamed(name, text, false, []), none, () => undefined);
+    return judgeAlone(parseNamed(name, text, false, [], false), none, () => undefined);
   }
   const openspec = companionHasOpenSpec(companionPath);
   let defaultPath: DefaultPath;
   try {
-    defaultPath = readDefaultPath(companionPath, openspec);
+    defaultPath = readDefaultPath(companionPath, openspec, false);
   } catch {
     defaultPath = UNREADABLE_DEFAULT;
   }
-  const parsed = parseNamed(name, text, openspec, defaultPath.workflow?.artifacts ?? []);
+  const artifacts = defaultPath.workflow?.artifacts ?? [];
+  const parsed = parseNamed(name, text, openspec, artifacts, false);
   const judged = judgeAlone(parsed, defaultPath, () => declaredEngines(companionPath));
   return "workflow" in judged
     ? { workflow: await withWarnings(companionPath, judged.workflow) }

@@ -191,6 +191,18 @@ describe("ids", () => {
     ]);
   });
 
+  test("workspace workflows are sorted by id", async () => {
+    const dir = await companion(
+      { "workflows/case-review.yaml": MEMO, "workflows/case.yaml": MEMO, "workflows/a.yml": MEMO },
+      { openspec: false },
+    );
+    expect((await listed(dir)).workflows).toEqual([
+      "a workspace",
+      "case workspace",
+      "case-review workspace",
+    ]);
+  });
+
   test("a file name that is no id is refused", async () => {
     const dir = await companion({ "workflows/BadName.yaml": MEMO }, { openspec: false });
     expect(await listed(dir)).toEqual({
@@ -324,6 +336,9 @@ describe("invalid files", () => {
       workflows: ["openspec delivery", "bugfix delivery"],
       invalid: [{ file: "workflows", at: [""] }],
     });
+    expect((await loadWorkflowCatalog(dir)).invalid[0]!.problems[0]!.message).toContain(
+      "no workspace workflow is read through it",
+    );
     expect(await problemsAt("case-review", CASE, dir)).toEqual([""]);
   });
 
@@ -348,18 +363,16 @@ describe("invalid files", () => {
     });
   });
 
-  test("a file that is not UTF-8 is listed and hides no workspace workflow", async () => {
+  test("a byte that is not UTF-8 is read as a replacement character", async () => {
     const dir = await companion({
       "workflows/latin.yaml": Buffer.from(`${MEMO}label: Pr\u00fcfung\n`, "latin1"),
       "workflows/wide.yml": Buffer.from(MEMO, "utf16le"),
       "workflows/bom.yaml": `\ufeff${MEMO}`,
     });
-    const { workflows, invalid } = await listed(dir);
-    expect(workflows).toEqual(["openspec delivery", "bom workspace"]);
-    expect(invalid.map((entry) => entry.file)).toEqual([
-      "workflows/latin.yaml",
-      "workflows/wide.yml",
-    ]);
+    const { workflows, invalid } = await loadWorkflowCatalog(dir);
+    expect(workflows.map(({ id }) => id)).toEqual(["openspec", "bom", "latin"]);
+    expect(workflows.at(-1)!.label).toBe("Pr\ufffdfung");
+    expect(invalid.map((entry) => entry.file)).toEqual([file("wide.yml")]);
   });
 });
 
@@ -380,7 +393,7 @@ describe("a text that makes the parser throw", () => {
       ["a.yaml", "b.yml", "c.yml", "d.yaml"].map(file),
     );
     for (const { problems } of invalid) {
-      expect(problems[0]!.message).toStartWith("mate cannot read this file: ");
+      expect(problems[0]!.message).toBe("mate cannot read this file");
     }
     expect(await problemsAt("memo", `${MEMO}${THROWS}`, dir)).toEqual([""]);
     expect(await problemsAt("bugfix", `${BUGFIX}${THROWS}`, dir)).toEqual([""]);
@@ -557,9 +570,33 @@ stages:
   ])("%s is refused", async (_, text, at) => {
     expect(await problemsAt("memo", text)).toContain(at);
   });
+
+  test("a declared type with a problem is no unknown type", async () => {
+    expect(await problemsAt("memo", type("    delivery: none\n"))).toEqual([
+      "artifacts.acme-notes.delivery",
+    ]);
+  });
+
+  test("a hook that mate ships is refused as a hook", async () => {
+    const text = type("    publish: { apply: { builtin: archive-only } }\n");
+    const verdict = await checkWorkflowText("memo", text);
+    expect(verdict).toEqual({
+      ok: false,
+      problems: [
+        {
+          path: "artifacts.acme-notes.publish.apply.builtin",
+          message: "a `mode: workspace` file holds no hook",
+        },
+      ],
+    });
+  });
 });
 
 describe("no hook leaves the export", () => {
+  const RUN = `run: "${COMMAND}"`;
+  const withHook = (hook: string) => WITH_COMMAND.replace(`apply: { ${RUN} }`, hook);
+  const SECRET = "acme-tool --token=s3cret {change}";
+
   test("a code workflow with a command is listed without it", async () => {
     const dir = await companion({ "workflow.yaml": WITH_COMMAND });
     const catalog = await loadWorkflowCatalog(dir);
@@ -579,17 +616,28 @@ describe("no hook leaves the export", () => {
     ["an unknown built-in", WITH_COMMAND.replace(`run: "${COMMAND}"`, "builtin: acme-tool")],
     ["a quoted placeholder", WITH_COMMAND.replace("{change}", "'{change}'")],
     ["a command as a key", WITH_COMMAND.replace(`run: "${COMMAND}"`, `run: { x: "${COMMAND}" }`)],
+    ["a block scalar on its own line", withHook(`apply:\n        run: | ${SECRET}`)],
+    ["a block scalar without a space", withHook(`apply:\n        run: |${SECRET}`)],
+    ["an invalid escape", withHook('apply: { run: "\\Uacme-tool" }')],
   ])("a problem does not quote it: %s", async (_, text) => {
+    const workspace = text.replace("version: 1", "version: 1\nmode: workspace");
     const dir = await companion({
       "workflow.yaml": text,
-      "workflows/memo.yml": text.replace("version: 1", "version: 1\nmode: workspace"),
+      "workflows/bugfix.yaml": text,
+      "workflows/memo.yml": workspace,
     });
+    for (const own of [text, workspace]) {
+      const verdict = await checkWorkflowText("memo", own, { companionPath: dir });
+      expect(verdict.ok).toBe(false);
+      expect(JSON.stringify(verdict)).not.toMatch(/acme-t|s3cret/);
+    }
     const { invalid } = await loadWorkflowCatalog(dir);
     expect(invalid.map((entry) => entry.file)).toEqual([
       ".mate/config/workflow.yaml",
+      file("bugfix.yaml"),
       file("memo.yml"),
     ]);
-    expect(JSON.stringify(invalid)).not.toContain("acme-tool");
+    expect(JSON.stringify(invalid)).not.toMatch(/acme-t|s3cret/);
   });
 });
 

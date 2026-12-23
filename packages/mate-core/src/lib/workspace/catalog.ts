@@ -16,7 +16,7 @@ import {
   parseDeclaration,
   pathEntries,
   Problems,
-  unparsable,
+  UNPARSABLE,
   WORKFLOW_FILE,
   WORKFLOWS_DIR,
   withWarnings,
@@ -39,7 +39,8 @@ export type WorkflowTextVerdict =
   | { ok: true; workflow: WorkflowEntry }
   | { ok: false; problems: WorkflowProblem[] };
 
-const LINKED = "is a symbolic link; no workflow is read through one";
+const LINKED_FILE = "is a symbolic link; no workflow is read through one";
+const LINKED_FOLDER = "is a symbolic link; no workspace workflow is read through it";
 const UNKNOWN_MODE: WorkflowProblem = {
   path: "mode",
   message: "`mode` is `workspace` or `delivery`",
@@ -50,36 +51,22 @@ const wholeFile = (message: string): WorkflowProblem[] => [{ path: "", message }
 const inCompanion = (companionPath: string, relative: string): string =>
   path.join(companionPath, ...relative.split("/"));
 
-/**
- * `problem` without text of the file: a YAML error quotes the line it is about, and a problem with a
- * built-in hook quotes the hook.
- */
-function withoutFileText({ path: at, message }: WorkflowProblem): WorkflowProblem {
-  if (/\.(?:check|apply|validate)\.builtin$/.test(at)) {
-    return { path: at, message: "names no built-in hook of mate" };
-  }
-  const position = / at line \d+, column \d+/.exec(message);
-  if (at !== "" || !position) return { path: at, message };
-  const reason = message.slice(0, position.index).replace(/: ".*$/s, "");
-  return { path: at, message: `${reason}${position[0]}` };
-}
-
 /** `workspace` files to parse, files with a problem of their own, and the rest, which mate reads. */
 type FolderFile = { file: string; id: string } & (
-  | { kind: "workspace"; bytes: Buffer }
+  | { kind: "workspace"; text: string }
   | { kind: "path" }
   | { kind: "invalid"; problems: WorkflowProblem[] }
 );
 
 /** Why a `.yml` file whose `mode` is not `workspace` is no workflow. */
 function unreadByMate(text: string): WorkflowProblem[] {
-  const problems = new Problems();
+  const problems = new Problems(false);
   try {
     if (declaredMode(text) === null && parseDeclaration(text, problems) === null) {
       return problems.list;
     }
-  } catch (error) {
-    return wholeFile(unparsable(error));
+  } catch {
+    return wholeFile(UNPARSABLE);
   }
   return wholeFile("mate reads a Delivery Path only from a file that ends in `.yaml`");
 }
@@ -93,33 +80,22 @@ function classify(absolute: string, file: string, linked: boolean): FolderFile {
     kind: "invalid",
     problems,
   });
-  if (linked) return invalid(wholeFile(LINKED));
+  if (linked) return invalid(wholeFile(LINKED_FILE));
   const byMate = extension === ".yaml";
-  let bytes: Buffer;
+  let text: string;
   try {
-    bytes = readFileSync(absolute);
+    text = readFileSync(absolute, "utf8");
   } catch (error) {
     return byMate ? { file, id, kind: "path" } : invalid(wholeFile(errorMessage(error)));
   }
-  const text = bytes.toString("utf8");
   const mode = declaredMode(text)?.mode;
   if (mode === undefined || mode === DELIVERY_MODE) {
     return byMate ? { file, id, kind: "path" } : invalid(unreadByMate(text));
   }
-  return mode === WORKSPACE_MODE ? { file, id, kind: "workspace", bytes } : invalid([UNKNOWN_MODE]);
+  return mode === WORKSPACE_MODE ? { file, id, kind: "workspace", text } : invalid([UNKNOWN_MODE]);
 }
 
-function parseBytes(bytes: Buffer, file: string, openspec: boolean) {
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return { problems: wholeFile("is not UTF-8 text") };
-  }
-  return parseWorkspaceWorkflow(text, file, openspec);
-}
-
-/** The workflow files of the companion's folder, `.yaml` before `.yml`. */
+/** The workflow files of the companion's folder by id, `.yaml` before `.yml`. */
 function readFolder(companionPath: string): {
   files: FolderFile[];
   problems: WorkflowProblem[];
@@ -127,7 +103,9 @@ function readFolder(companionPath: string): {
   const folder = inCompanion(companionPath, WORKFLOWS_DIR);
   let entries: Dirent[];
   try {
-    if (lstatSync(folder).isSymbolicLink()) return { files: [], problems: wholeFile(LINKED) };
+    if (lstatSync(folder).isSymbolicLink()) {
+      return { files: [], problems: wholeFile(LINKED_FOLDER) };
+    }
     entries = readdirSync(folder, { withFileTypes: true });
   } catch (error) {
     if (errnoCode(error) === "ENOENT") return { files: [], problems: [] };
@@ -142,7 +120,7 @@ function readFolder(companionPath: string): {
         entry.isSymbolicLink(),
       ),
     )
-    .toSorted((a, b) => (a.file < b.file ? -1 : 1));
+    .toSorted((a, b) => ((a.id === b.id ? a.file < b.file : a.id < b.id) ? -1 : 1));
   return { files, problems: [] };
 }
 
@@ -199,7 +177,7 @@ export async function loadWorkflowCatalog(companionPath: string): Promise<Workfl
       invalid.set(file.file, file.problems);
       continue;
     }
-    const parsed = parseBytes(file.bytes, file.file, openspec);
+    const parsed = parseWorkspaceWorkflow(file.text, file.file, openspec);
     const problems = [...problemsOf(parsed)];
     if (taken.has(file.id)) {
       problems.unshift(takenId(file.id));
@@ -229,15 +207,12 @@ export async function loadWorkflowCatalog(companionPath: string): Promise<Workfl
       ),
     ],
     invalid: [...invalid]
-      .map(([file, problems]) => ({ file, problems: problems.map(withoutFileText) }))
+      .map(([file, problems]) => ({ file, problems }))
       .toSorted((a, b) => (a.file < b.file ? -1 : 1)),
   };
 }
 
-const refused = (problems: WorkflowProblem[]): WorkflowTextVerdict => ({
-  ok: false,
-  problems: problems.map(withoutFileText),
-});
+const refused = (problems: WorkflowProblem[]): WorkflowTextVerdict => ({ ok: false, problems });
 
 /**
  * Checks `text` as if it stood in the companion as the `.yaml` file `id`, in place of such a file
