@@ -534,15 +534,15 @@ Commands that take a while show which step is running instead of waiting
 silently. At a terminal, a command prints a `mate · <title>` header, one `✓` or
 `✗` line per finished step, and a spinner on the step that is running:
 
-| Command                   | Steps                                                            |
-| ------------------------- | ---------------------------------------------------------------- |
-| `mate companion setup`    | Installing plugins, Applying capabilities, Registering companion |
-| `mate doctor`             | Running checks                                                   |
-| `mate update`             | Checking registry, then Upgrading to `<version>`                 |
-| `mate companion update`   | Checking registry, Syncing companion files                       |
-| `mate companion sync`     | Syncing companion Git                                            |
-| `mate companion link`     | Cloning companion, when it clones                                |
-| `mate claude`, `opencode` | Syncing mate                                                     |
+| Command                   | Steps                                                                |
+| ------------------------- | -------------------------------------------------------------------- |
+| `mate companion setup`    | Installing plugins, Applying capabilities, Registering companion     |
+| `mate doctor`             | Running checks                                                       |
+| `mate update`             | Checking registry, then Upgrading to `<version>`                     |
+| `mate companion update`   | Checking registry, Reading companion config, Syncing companion files |
+| `mate companion sync`     | Syncing companion Git                                                |
+| `mate companion link`     | Cloning companion, when it clones                                    |
+| `mate claude`, `opencode` | Syncing mate                                                         |
 
 Some steps run Git or npm, which write to the terminal
 themselves or may ask for credentials. These steps show no spinner: mate prints

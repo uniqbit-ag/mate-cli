@@ -519,10 +519,10 @@ function parseStageTexts(
     const text = optionalText(entry, key, problems, at);
     if (text !== undefined) texts[key] = text;
   }
-  if (entry.when !== undefined && entry.optional !== true) {
+  if (entry.when !== undefined && (entry.optional === undefined || entry.optional === false)) {
     problems.add(keyAt(at, "when"), "`when` needs `optional: true`");
   }
-  if (entry.outputs !== undefined && entry.steps === undefined) {
+  if (entry.outputs !== undefined && entry.steps === undefined && entry.review !== undefined) {
     problems.add(keyAt(at, "outputs"), "`outputs` needs `steps`");
   }
   return texts;
@@ -886,16 +886,18 @@ const FLOORED_SYNTAX = [
 
 /** The one `engines.mate` floor that covers all syntax in `workflows`, or null when it is met. */
 function missingFloor(
-  engines: unknown,
+  readEngines: () => unknown,
   workflows: readonly Workflow[],
 ): { file: string; problem: WorkflowProblem } | null {
-  const unmet = FLOORED_SYNTAX.flatMap(({ version, syntax, uses, defaultOnly }) => {
-    if (raisedEngineRange(engines, version) === null) return [];
+  const floored = FLOORED_SYNTAX.flatMap(({ version, syntax, uses, defaultOnly }) => {
     const files = workflows
       .filter((workflow) => (!defaultOnly || workflow.file === WORKFLOW_FILE) && uses(workflow))
       .map((workflow) => workflow.file ?? WORKFLOW_FILE);
     return files.length > 0 ? [{ version, syntax, files }] : [];
   });
+  if (floored.length === 0) return null;
+  const engines = readEngines();
+  const unmet = floored.filter(({ version }) => raisedEngineRange(engines, version) !== null);
   const highest = unmet
     .map(({ version }) => version)
     .toSorted(semver.compare)
@@ -963,10 +965,10 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     else if (verdict.workflow) named.set(name, verdict.workflow);
   }
 
-  const floor = missingFloor(declaredEngines(companionPath), [
-    ...(defaultPath ? [defaultPath] : []),
-    ...named.values(),
-  ]);
+  const floor = missingFloor(
+    () => declaredEngines(companionPath),
+    [...(defaultPath ? [defaultPath] : []), ...named.values()],
+  );
   if (floor) fail(floor.file, [floor.problem]);
 
   if (names.length > 0 && source === null && defaultPath === null) {

@@ -256,6 +256,17 @@ ${TAIL}`),
     expect(verdict).toMatchObject({ ok: false, problems: [{ path: `stages[0].${key}`, message }] });
   });
 
+  test.each([
+    [
+      "optional: yes\n    when: Always.\n    steps: [{ skill: acme-check }]",
+      { path: "stages[0].optional", message: "`optional` is `true` or `false`" },
+    ],
+    ["outputs: A verdict.", { path: "stages[0]", message: "a stage needs `steps` or `review`" }],
+  ])("a stage with `%s` reports one problem", (body, problem) => {
+    const verdict = parseWorkflow(stagesOf(`  - id: acme-check\n    ${body}\n${TAIL}`));
+    expect(verdict).toEqual({ ok: false, file: WORKFLOW_FILE, problems: [problem] });
+  });
+
   test("a path of custom stages only", () => {
     const workflow = workflowOf(
       stagesOf(`  - id: discover

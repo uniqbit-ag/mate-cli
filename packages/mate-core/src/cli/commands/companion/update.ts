@@ -11,7 +11,7 @@ import {
   type StartupProgressController,
 } from "../../../lib/components/startup-progress";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
-import { writeEngineFloor } from "../../../lib/orchestrator/engine-floor";
+import { readEngineRange, writeEngineFloor } from "../../../lib/orchestrator/engine-floor";
 import {
   refreshWorkingClaudeLinks,
   type LinkRefreshResult,
@@ -98,6 +98,7 @@ export interface CompanionUpdateDeps {
   resolveProjectedCompanionPath: (cwd: string) => string | undefined;
   getCurrentVersion: () => string;
   fetchLatestVersion: () => Promise<string>;
+  readEngineRange: (companionPath: string) => Promise<string | undefined>;
   loadConfig: (companionPath: string) => Promise<FrameworkConfig>;
   syncCompanionFiles: (
     companionPath: string,
@@ -128,6 +129,7 @@ export const companionUpdateDeps: CompanionUpdateDeps = {
     resolveCompanionRuntime(process.env, cwd).context.companionPath || undefined,
   getCurrentVersion,
   fetchLatestVersion,
+  readEngineRange,
   loadConfig: (companionPath) => new ConfigStore(frameworkConfigPath(companionPath)).load(),
   async syncCompanionFiles(companionPath, config, options) {
     const { managedOutput } = await syncCompanionFiles(companionPath, config, undefined, options);
@@ -264,12 +266,13 @@ async function checkVersion(progress: StartupProgressController): Promise<string
   return current;
 }
 
-/** The companion's `engines.mate` range when it starts above `version`. */
-function floorAbove(config: FrameworkConfig, version: string): string | undefined {
-  const range = config.engines?.[FRAMEWORK_NAME];
-  if (!range || semver.validRange(range) === null) return undefined;
-  const lowest = semver.minVersion(range);
-  return lowest && semver.gt(lowest, version) ? range : undefined;
+/** Whether `range` excludes `version` and admits a newer one. */
+function requiresNewer(range: string, version: string): boolean {
+  return (
+    semver.validRange(range) !== null &&
+    !semver.satisfies(version, range) &&
+    !semver.gtr(version, range)
+  );
 }
 
 async function commitAndPush(
@@ -320,7 +323,7 @@ async function commitAndPush(
  * @description Regenerates the companion's Mate-managed files and skills with
  * the newest stable Mate, raises `engines.mate` to match, and offers to commit
  * and push exactly the files the update wrote.
- * @remarks Exits 1 and writes nothing when `engines.mate` starts above the running version.
+ * @remarks Exits 1 and writes nothing when `engines.mate` excludes the running version and admits a newer one.
  */
 export async function runCompanionUpdateCommand(argv: string[]): Promise<void> {
   const yes = readOptions("companion update", argv).has("--yes");
@@ -363,22 +366,34 @@ async function updateCompanion(
   }
 
   let config: FrameworkConfig;
-  let report: ManagedOutputReport;
-  let untracked: string[];
   try {
-    config = await companionUpdateDeps.loadConfig(companionPath);
-    const required = floorAbove(config, version);
-    if (required !== undefined) {
+    const loaded = await progress.step("config", "Reading companion config", async () => {
+      const range = await companionUpdateDeps.readEngineRange(companionPath);
+      if (range !== undefined && requiresNewer(range, version)) return { required: range };
+      return { config: await companionUpdateDeps.loadConfig(companionPath) };
+    });
+    if (loaded.config === undefined) {
       progress.stop();
       print.error(
         [
-          `this companion requires ${FRAMEWORK_NAME} ${required}, but the newest stable version is ${version}.`,
+          `this companion requires ${FRAMEWORK_NAME} ${loaded.required}, but the newest stable version is ${version}.`,
           `  Update the companion once a stable ${FRAMEWORK_NAME} meets that range; nothing was changed.`,
         ].join("\n"),
       );
       process.exitCode = 1;
       return;
     }
+    config = loaded.config;
+  } catch (error) {
+    progress.stop();
+    print.error(`could not read the companion config: ${errorMessage(error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  let report: ManagedOutputReport;
+  let untracked: string[];
+  try {
     ({ report, untracked } = await progress.step("sync", "Syncing companion files", async () => {
       const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, config, {
         regenerateOpenSpec: true,

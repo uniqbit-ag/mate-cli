@@ -15,7 +15,8 @@
 
 ### `mate companion update` keeps a higher `engines.mate`
 
-- `mate companion update` stops and changes nothing when the companion's `engines.mate` requires a newer Mate than the newest stable release. It lowered the range to the running version before, which made workflows that rely on it invalid for the whole team.
+- `mate companion update` stops and changes nothing when the companion's `engines.mate` requires a newer Mate than the newest stable release, also when the range has separate parts (`1.0.0 || >=1.2.0-canary.1`) or the config holds keys this Mate does not know. It lowered the range to the running version before, which made workflows that rely on it invalid for the whole team.
+- A companion config that cannot be read fails its own step, `Reading companion config`, instead of being reported as a failed file synchronization.
 
 ### Ticket keys with underscores
 

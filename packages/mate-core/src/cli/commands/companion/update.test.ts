@@ -105,6 +105,7 @@ function setup(
       if (latest instanceof Error) throw latest;
       return latest;
     },
+    readEngineRange: async () => undefined,
     loadConfig: async () => CONFIG,
     syncCompanionFiles: sync,
     untrackSkillCopies: untrack,
@@ -175,7 +176,7 @@ afterEach(() => {
 });
 
 describe("mate companion update — progress", () => {
-  test("prints both phases before the change report and the commit prompt", async () => {
+  test("prints every phase before the change report and the commit prompt", async () => {
     setup({ sync: regenerateSkill, answers: [false] });
     const { out } = await run();
 
@@ -184,6 +185,7 @@ describe("mate companion update — progress", () => {
         [
           "mate · Updating companion",
           "  ✓ Checking registry",
+          "  ✓ Reading companion config",
           "  ✓ Syncing companion files",
           "",
         ].join("\n"),
@@ -205,15 +207,30 @@ describe("mate companion update — progress", () => {
     expect(err).toContain("companion file synchronization failed: acme broke");
     expect(process.exitCode).toBe(1);
   });
+
+  test("an unreadable config fails its own step and starts no sync", async () => {
+    const { sync, floor } = setup();
+    Object.assign(companionUpdateDeps, {
+      loadConfig: async () => {
+        throw new Error("acme is invalid");
+      },
+    });
+    const { out, err } = await run();
+
+    expect(out).toContain("  ✗ Reading companion config failed\n");
+    expect(err).toContain("could not read the companion config: acme is invalid");
+    expect(err).not.toContain("synchronization");
+    expect(process.exitCode).toBe(1);
+    expect(sync).not.toHaveBeenCalled();
+    expect(floor).not.toHaveBeenCalled();
+  });
 });
 
 describe("mate companion update — engines.mate floor", () => {
   const withFloor = (mate: string) =>
-    Object.assign(companionUpdateDeps, {
-      loadConfig: async () => ({ ...CONFIG, engines: { mate } }),
-    });
+    Object.assign(companionUpdateDeps, { readEngineRange: async () => mate });
 
-  test.each([">=0.18.0-canary.2", "^1.0.0"])(
+  test.each([">=0.18.0-canary.2", "^1.0.0", "0.16.0 || >=0.18.0-canary.1"])(
     "refuses a companion that requires %s and writes nothing",
     async (range) => {
       const { sync, floor, git } = setup({ sync: regenerateSkill });
@@ -228,13 +245,29 @@ describe("mate companion update — engines.mate floor", () => {
     },
   );
 
-  test.each([">=0.17.0", "^0.15.0", "not-a-range"])("replaces %s", async (range) => {
-    const { floor } = setup();
-    withFloor(range);
-    await run(["--yes"]);
+  test("names the required mate before it validates the config", async () => {
+    setup();
+    withFloor(">=0.18.0-canary.2");
+    const loadConfig = mock(async () => {
+      throw new Error("unknown key");
+    });
+    Object.assign(companionUpdateDeps, { loadConfig });
+    const { err } = await run();
 
-    expect(floor).toHaveBeenCalledWith(COMPANION, ">=0.17.0");
+    expect(err).toContain("this companion requires mate >=0.18.0-canary.2");
+    expect(loadConfig).not.toHaveBeenCalled();
   });
+
+  test.each([">=0.17.0", "^0.15.0", "0.15.0 || 0.16.0", "not-a-range"])(
+    "replaces %s",
+    async (range) => {
+      const { floor } = setup();
+      withFloor(range);
+      await run(["--yes"]);
+
+      expect(floor).toHaveBeenCalledWith(COMPANION, ">=0.17.0");
+    },
+  );
 });
 
 describe("mate companion update — companion resolution", () => {
@@ -974,6 +1007,16 @@ describe("mate companion update — real working tree", () => {
     const stat = await fs.stat(configPath);
     expect(await companionUpdateDeps.writeEngineFloor(root, ">=0.17.0")).toBe(false);
     expect((await fs.stat(configPath)).mtimeMs).toBe(stat.mtimeMs);
+  });
+
+  test("reads engines.mate from a config with unknown keys", async () => {
+    const configPath = path.join(root, ".mate", "config", "framework.yaml");
+    await fs.writeFile(configPath, 'acme: true\nengines:\n  mate: ">=0.18.0"\n');
+    expect(await companionUpdateDeps.readEngineRange(root)).toBe(">=0.18.0");
+    await fs.writeFile(configPath, "type: companion\nengines: acme\n");
+    expect(await companionUpdateDeps.readEngineRange(root)).toBeUndefined();
+    await fs.rm(configPath);
+    expect(await companionUpdateDeps.readEngineRange(root)).toBeUndefined();
   });
 
   test("replaces an older floor", async () => {
