@@ -234,7 +234,11 @@ describe("Mate OpenCode server plugin", () => {
       const { api, hooks } = fakeApi(repo);
       await MateOpenCodePlugin.setup(api);
 
-      const event = { resources: [path.join(companion, "notes.md")], effect: "ask" };
+      const event = {
+        action: "external_directory",
+        resources: [path.join(companion, "notes.md")],
+        effect: "ask",
+      };
       await hooks.get("permission.evaluate")!(event);
       expect(event.effect).toBe("allow");
       expect(hooks.has("session.context")).toBe(true);
@@ -259,8 +263,16 @@ describe("Mate OpenCode server plugin", () => {
         await MateOpenCodePlugin.setup(api);
         const evaluate = hooks.get("permission.evaluate")!;
 
-        const inLaunched = { resources: [path.join(launched, "a.md")], effect: "ask" };
-        const inProjected = { resources: [path.join(projected, "a.md")], effect: "ask" };
+        const inLaunched = {
+          action: "external_directory",
+          resources: [path.join(launched, "a.md")],
+          effect: "ask",
+        };
+        const inProjected = {
+          action: "external_directory",
+          resources: [path.join(projected, "a.md")],
+          effect: "ask",
+        };
         await evaluate(inLaunched);
         await evaluate(inProjected);
         expect(inLaunched.effect).toBe("allow");
@@ -373,8 +385,16 @@ describe("an inherited environment", () => {
           await MateOpenCodePlugin.setup(api);
           const evaluate = hooks.get("permission.evaluate")!;
 
-          const inLaunched = { resources: [path.join(launched, "a.md")], effect: "ask" };
-          const inProjected = { resources: [path.join(projected, "a.md")], effect: "ask" };
+          const inLaunched = {
+            action: "external_directory",
+            resources: [path.join(launched, "a.md")],
+            effect: "ask",
+          };
+          const inProjected = {
+            action: "external_directory",
+            resources: [path.join(projected, "a.md")],
+            effect: "ask",
+          };
           await evaluate(inLaunched);
           await evaluate(inProjected);
           expect(inProjected.effect).toBe("allow");
@@ -512,7 +532,11 @@ describe("the session-prepare lifecycle", () => {
       async () => MateOpenCodePlugin.setup(api),
     );
 
-    const inLaunched = { resources: [path.join(launched, "a.md")], effect: "ask" };
+    const inLaunched = {
+      action: "external_directory",
+      resources: [path.join(launched, "a.md")],
+      effect: "ask",
+    };
     await hooks.get("permission.evaluate")!(inLaunched);
     expect(inLaunched.effect).toBe("allow");
     expect(calls).toEqual([]);
