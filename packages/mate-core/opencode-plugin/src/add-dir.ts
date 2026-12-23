@@ -3,6 +3,8 @@ import path from "node:path";
 
 import type { Context } from "@opencode/plugin/promise/plugin";
 
+import { isWithin } from "../../src/runtime/physical-path";
+
 type CompanionSkill = {
   id: string;
   name: string;
@@ -16,11 +18,6 @@ function companionSkillPaths(companionPath: string): string[] {
     path.join(companionPath, ".agents", "skills"),
     path.join(companionPath, ".opencode", "skills"),
   ];
-}
-
-function isWithin(root: string, candidate: string): boolean {
-  const relative = path.relative(root, path.resolve(candidate));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function parseFrontmatter(content: string): { name?: string; description?: string } {
@@ -96,7 +93,7 @@ export async function registerCompanionAccess(api: Context, companionPath: strin
   const permissionRoot = path.resolve(companionPath);
 
   await api.permission.hook("evaluate", (event) => {
-    if (event.resources.some((resource) => isWithin(permissionRoot, resource))) {
+    if (event.resources.some((resource) => isWithin(path.resolve(resource), permissionRoot))) {
       event.effect = "allow";
       delete event.message;
     }

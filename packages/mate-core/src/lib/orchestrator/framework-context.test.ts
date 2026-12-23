@@ -163,6 +163,21 @@ describe("resolveFrameworkContext", () => {
     ).rejects.toThrow(ConfigError);
   });
 
+  test("rejects a hub child that links to the companion holding the hub", async () => {
+    const parent = await makeTempDir("ctx-hub-parent-link-");
+    const root = path.join(parent, "hub");
+    await writeFrameworkConfig(parent, "type: companion\n");
+    await writeFrameworkConfig(
+      root,
+      "type: hub\nhub:\n  companions:\n    - id: acme\n      path: acme\n      source:\n        kind: local\n",
+    );
+    await fs.symlink(parent, path.join(root, "acme"));
+
+    await expect(
+      resolveFrameworkContext(root, new GlobalConfigStore(path.join(parent, "global.yaml"))),
+    ).rejects.toThrow(/resolves outside the hub root/);
+  });
+
   test("throws RepositoryNotFoundError when nothing is found", async () => {
     const root = await makeTempDir("ctx-missing-");
     const store = new GlobalConfigStore(path.join(root, "config.yaml"));

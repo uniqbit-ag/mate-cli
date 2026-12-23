@@ -7,6 +7,7 @@ import type {
   ManagedOutputRecorder,
   ManagedOutputReport,
 } from "./plugin";
+import { isStrictlyWithin } from "../../runtime/physical-path";
 import { slashPath } from "../../runtime/slash-path";
 
 export interface ManagedOutputCollector {
@@ -23,8 +24,8 @@ export function createManagedOutputCollector(companionPath: string): ManagedOutp
       const seen = new Set<string>();
       const report: ManagedOutputEntry[] = [];
       for (const entry of entries) {
+        if (!isStrictlyWithin(entry.path, companionPath)) continue;
         const relative = path.relative(companionPath, entry.path);
-        if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) continue;
         const posix = slashPath(relative);
         const key = `${entry.change}\0${entry.owner}\0${posix}`;
         if (seen.has(key)) continue;

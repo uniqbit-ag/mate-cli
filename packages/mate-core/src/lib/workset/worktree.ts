@@ -51,6 +51,7 @@ import {
 } from "./worktree-include";
 import { findWorkset, readWorksets, resolveWorksetBranch, resolveWorksetOf } from "./record";
 import { errnoCode } from "../../runtime/errno";
+import { isWithin } from "../../runtime/physical-path";
 
 export interface GitResult {
   code: number;
@@ -1100,8 +1101,7 @@ async function stillWrapped(
 }
 
 async function holds(worktree: string, cwd: string): Promise<boolean> {
-  const relative = path.relative(worktree, await canonical(cwd));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return isWithin(await canonical(cwd), worktree);
 }
 
 async function keepReason(
