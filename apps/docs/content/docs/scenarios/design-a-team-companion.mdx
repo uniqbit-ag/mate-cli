@@ -463,7 +463,8 @@ mate also leaves out a `mode: delivery` file it cannot use, for example one that
 declares `artifacts`. The other paths keep working, while a mistake in a file
 without `mode` makes every path invalid. After the paths, `mate workflow list`
 names the left-out files, with the reasons for each `mode: delivery` file, so
-look there when a path you expect is missing.
+look there when a path you expect is missing. In a companion without a default
+path it prints nothing.
 
 A change records its path in its `delivery-path.yaml` as `path: bugfix`, when
 `/mate-propose-change --workflow bugfix` creates it. From then on that path is
