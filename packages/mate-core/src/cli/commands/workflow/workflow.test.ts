@@ -1524,7 +1524,16 @@ ${TAIL}`;
       kinds: ["feature", "bugfix"],
     });
 
-    const { worksetBranches } = await json<PathList>("list");
+    await change("acme-login", "xx");
+    await fs.mkdir(path.join(companion, ".mate", "scratchpad"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "scratchpad", "acme-idea.yaml"),
+      "id: acme-idea\nrepositories: [acme/web]\nchanges: []\n",
+    );
+
+    const { worksetBranches, worksetIds } = await json<PathList>("list");
+
+    expect(worksetIds).toEqual(["acme-idea", "acme-login"]);
 
     const named = (branch: string) =>
       worksetBranches.some((pattern) => new RegExp(pattern).test(branch));

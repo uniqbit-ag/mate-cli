@@ -10,7 +10,7 @@ import {
   prepareWorkspace,
   runMateJson,
   shellQuote,
-  worksetBranchPatterns,
+  worksetBranchNames,
 } from "./mate";
 import { toPendingItems } from "./pending";
 import { resolveRepository, umbrellaWorktrees } from "./repository";
@@ -73,23 +73,29 @@ describe("parseWorktrees", () => {
     );
   });
 
-  test("marks branches the companion's patterns name, beside workset/", async () => {
+  test("marks branches whose pattern holds a known Workset id, beside workset/", async () => {
     const reply = (value: unknown) => async () => ({
       code: 0,
       stdout: JSON.stringify(value),
       stderr: "",
     });
-    const patterns = await worksetBranchPatterns(
+    const names = await worksetBranchNames(
       "/work/acme",
-      reply({ ok: true, paths: [], worksetBranches: ["^feature/([a-z-]+)$"] }),
+      reply({
+        ok: true,
+        paths: [],
+        worksetBranches: ["^feature/([a-z-]+)$"],
+        worksetIds: ["acme"],
+      }),
     );
-    const isWorksetBranch = worksetBranchTest(new Set(), patterns);
-    expect(["feature/acme", "workset/acme", "spike"].map(isWorksetBranch)).toEqual([
-      true,
-      true,
-      false,
-    ]);
-    expect(await worksetBranchPatterns("/work/acme", reply({ ok: true, paths: [] }))).toEqual([]);
+    const isWorksetBranch = worksetBranchTest(new Set(), names);
+    expect(["feature/acme", "workset/acme", "feature/spike", "spike"].map(isWorksetBranch)).toEqual(
+      [true, true, false, false],
+    );
+    expect(await worksetBranchNames("/work/acme", reply({ ok: true, paths: [] }))).toEqual({
+      patterns: [],
+      ids: [],
+    });
   });
 
   test("lists worktrees, marks Workset branches, skips bare entries", () => {

@@ -1548,11 +1548,12 @@ named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
 with `name`, `label`, `description`, `default`, `source` (`default` when the
 path runs the built-in stages, even from a `workflow.yaml` that declares only
-`artifacts`), `file`, `stages`, `artifact` (the type its submit stage names) and
+`artifacts` or `branch`), `file`, `stages`, `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
-`branch`), and `worksetBranches`: regular expressions for the branch names the
-branch template gives Worksets. `stages` holds one object per stage, in path
-order, with
+`branch`). Beside `paths`, `worksetBranches` holds regular expressions for the
+branch names the branch template gives Worksets, and `worksetIds` the ids of the
+Workset records and active changes: a match is a Workset's branch when its first
+group is one of them. `stages` holds one object per stage, in path order, with
 `id`, `label`, `kind` (`skill` or `review`) and `optional`. A skill stage adds
 `steps` and `entry`, as `mate workflow steps --json` prints them; a review stage
 adds `review`: `schema`, or the artifact ids it declares. A stage's

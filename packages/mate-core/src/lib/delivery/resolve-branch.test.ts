@@ -22,6 +22,7 @@ import type { Containment, MergeGit, PatchMatch } from "./merge-git";
 import { newBranchBase, resolveDeliveryBranch, worktreeAddArgs } from "./resolve-branch";
 import { writeWorkflowBranch } from "../../../test/workflow-branch";
 import { WORKFLOW_BRANCH_VERSION } from "../workflow/declaration";
+import { createOutcome } from "../workset/record";
 
 const WEB = "acme/web";
 let companion: string;
@@ -778,9 +779,8 @@ describe("a branch another change records", () => {
       options,
     );
 
-  test("is not taken for a Workset that does not list the change", async () => {
+  test("is not taken for a Workset without a record", async () => {
     await branchTemplate("feature/{ticket}-{workset}");
-    await workset("login", []);
     await record("acme-a", { branch: "feature/login" });
     const refused = await login(existing("feature/login"));
     expect(refused).toMatchObject({ branch: null, source: null });
@@ -789,22 +789,53 @@ describe("a branch another change records", () => {
       branch: "feature/ABC-1-login",
       source: "new",
     });
-    await workset("login", ["acme-a"]);
-    expect(await login(existing("feature/login"))).toMatchObject({
-      branch: "feature/login",
-      source: "local",
-      diagnostics: [],
-    });
+  });
+
+  test.each([
+    ["workset/{ticket}-{workset}", "workset/login"],
+    ["feature/{ticket}-{workset}", "feature/login"],
+  ])("under %s is the recorded Workset's whose id it holds", async (template, branch) => {
+    await branchTemplate(template);
+    await record("acme-a", { branch });
+    for (const changes of [[], ["acme-a"]]) {
+      await workset("login", changes);
+      expect(await login(existing(branch))).toMatchObject({
+        branch,
+        source: "local",
+        diagnostics: [],
+      });
+    }
+  });
+
+  test("is not taken when another Workset lists the change", async () => {
+    await branchTemplate("feature/{ticket}-{workset}");
+    await workset("login", []);
+    await workset("sso", ["acme-a"]);
+    await record("acme-a", { branch: "feature/login" });
+    expect((await login(existing("feature/login"))).branch).toBeNull();
   });
 
   test("is passed over for the Workset's own branch", async () => {
     await branchTemplate("{kind}/{ticket}-{workset}", ["feature", "bugfix"]);
-    await workset("login", []);
     await record("acme-a", { branch: "feature/login" });
     expect(await login(existing("feature/login", "bugfix/login"))).toMatchObject({
       branch: "bugfix/login",
       source: "local",
       diagnostics: [],
+    });
+  });
+
+  test("no longer blocks once its delivery is merged or dropped", async () => {
+    await branchTemplate("feature/{ticket}-{workset}");
+    await record("acme-a", { branch: "feature/login", merge: "merged" });
+    expect(await login(existing("feature/login"))).toMatchObject({
+      branch: "feature/login",
+      diagnostics: [],
+    });
+    await record("acme-a", { branch: "feature/login", merge: "closed-unmerged" });
+    expect(await login(existing("feature/login"))).toMatchObject({
+      branch: "feature/login",
+      diagnostics: [expect.stringContaining("delivered change acme-a, which was dropped")],
     });
   });
 });
@@ -1343,6 +1374,16 @@ stages:
     expect(
       await ofChange("login", existing("workset/oauth-2-login", "workset/sso-3-login")),
     ).toMatchObject({ branch: "workset/login", source: "new" });
+  });
+
+  test("a branch another change of the type records is not taken", async () => {
+    await declare("branch:\n  template: feature/{workset}\n");
+    await note("login");
+    await note("acme-other", "feature/login");
+    const refused = await ofChange("login", existing("feature/login"));
+    expect(refused.branch).toBeNull();
+    expect(refused.diagnostics.join()).toContain("already delivers change acme-other");
+    expect((await createOutcome(companion, { text: "Login" }, [WEB])).id).toBe("login-2");
   });
 });
 

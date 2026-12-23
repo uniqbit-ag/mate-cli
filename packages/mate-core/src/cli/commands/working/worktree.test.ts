@@ -988,6 +988,27 @@ describe("mate working worktree", () => {
       expect(called).toBe(false);
     });
 
+    test.each([
+      [["--kind", "chore"], "unknown kind chore"],
+      [["--ticket", "abc123"], "--ticket expects a Jira key"],
+      [["--ticket", "ABC-123"], "branch.ticket: jira"],
+    ])("--json reports refused %j as a failed result", async (flags, message) => {
+      await runWorkingWorktreeCommand(
+        ["--change", "acme-fix", ...flags, "--json"],
+        deps({
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], fallbackDiagnostic: null }),
+          ticketFormat: async () => "none",
+        }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(JSON.parse(out.join(""))).toMatchObject({
+        workset: "acme-fix",
+        ok: false,
+        repositories: [],
+        diagnostics: [expect.stringContaining(message)],
+      });
+    });
+
     test("is refused without {kind} in the template", async () => {
       let called = false;
       await runWorkingWorktreeCommand(

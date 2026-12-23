@@ -60,6 +60,7 @@ import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
 import { configuredWorksetBranches } from "../../../lib/workset/groups";
+import { knownWorksetIds } from "../../../lib/workset/record";
 import { isAgentShell } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
@@ -549,8 +550,13 @@ export interface PathSummary {
 export interface PathList {
   ok: true;
   paths: PathSummary[];
-  /** Regular expression sources; a branch that matches one is named as a Workset's branch. */
+  /**
+   * Regular expression sources; a branch that matches one is a Workset's when the first group
+   * holds one of {@link worksetIds}, else it may be a hand-named one under the team's prefix.
+   */
   worksetBranches: string[];
+  /** The ids of the Workset records and active changes, which the first group of a match may hold. */
+  worksetIds: string[];
 }
 
 function stageSummary(stage: WorkflowStage): StageSummary {
@@ -584,7 +590,8 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
  *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
- *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets.
+ *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets,
+ *   and `worksetIds`, the known ids their first group may hold.
  *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
  *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
@@ -594,8 +601,13 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
   if (run.json) {
-    const worksetBranches = await configuredWorksetBranches(resolved.companionPath);
-    return run.emitOut(JSON.stringify({ ok: true, paths, worksetBranches } satisfies PathList));
+    const [worksetBranches, worksetIds] = await Promise.all([
+      configuredWorksetBranches(resolved.companionPath),
+      knownWorksetIds(resolved.companionPath),
+    ]);
+    return run.emitOut(
+      JSON.stringify({ ok: true, paths, worksetBranches, worksetIds } satisfies PathList),
+    );
   }
   for (const entry of paths) {
     run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);

@@ -8,19 +8,28 @@ export interface Worktree {
 /** Tells a Workset's branch from any other. */
 export type IsWorksetBranch = (branch: string) => boolean;
 
+/** `ids` are the known Workset ids; the first group of each of `patterns` holds a branch's. */
+export interface WorksetBranchNames {
+  patterns: readonly string[];
+  ids: readonly string[];
+}
+
+export const NO_WORKSET_BRANCH_NAMES: WorksetBranchNames = { patterns: [], ids: [] };
+
 /**
  * A Workset's branch is a Delivery Branch an open change records, one that matches a pattern of
- * `mate workflow list --json`, or one under `workset/`, which also covers a mate that reports none.
+ * `mate workflow list --json` with a known id, or one under `workset/`, which also covers a mate that reports none.
  */
 export function worksetBranchTest(
   recorded: ReadonlySet<string> = new Set(),
-  patterns: readonly string[] = [],
+  { patterns, ids }: WorksetBranchNames = NO_WORKSET_BRANCH_NAMES,
 ): IsWorksetBranch {
+  const known = new Set(ids);
   const expressions = patterns.map((pattern) => new RegExp(pattern));
   return (branch) =>
     recorded.has(branch) ||
     branch.startsWith("workset/") ||
-    expressions.some((expression) => expression.test(branch));
+    expressions.some((expression) => known.has(expression.exec(branch)?.[1] ?? ""));
 }
 
 /** Parses `git worktree list --porcelain`; bare entries are skipped. */

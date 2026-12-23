@@ -174,22 +174,36 @@ function withoutBranches(
   };
 }
 
+const DROPPED = "closed-unmerged";
+const SETTLED: ReadonlySet<string> = new Set(["merged", DROPPED]);
+
+interface OthersBranches {
+  /** Branch to the change that still delivers it. */
+  delivering: Map<string, string>;
+  /** Branch to the change that was dropped with it. */
+  dropped: Map<string, string>;
+}
+
 async function branchesOfOthers(
   companionPath: string,
   layouts: readonly ChangeLayout[],
   worksetId: string,
   own: readonly string[],
   repository: string,
-): Promise<Map<string, string>> {
+): Promise<OthersBranches> {
   const others = await changesOutside(companionPath, worksetId, own);
-  const branches = new Map<string, string>();
+  const delivering = new Map<string, string>();
+  const dropped = new Map<string, string>();
   for (const change of others) {
     const location = await locateAmong(companionPath, layouts, change);
     const record = location ? await readDeliveryRecord(location.dir).catch(() => null) : null;
     const delivery = record ? findDelivery(record, repository) : undefined;
-    if (delivery?.branch && !delivery.direct) branches.set(delivery.branch, change);
+    if (!delivery?.branch || delivery.direct) continue;
+    const state = delivery.merge?.state ?? "";
+    if (state === DROPPED) dropped.set(delivery.branch, change);
+    else if (!SETTLED.has(state)) delivering.set(delivery.branch, change);
   }
-  return branches;
+  return { delivering, dropped };
 }
 
 function hidingBranches(
@@ -297,8 +311,6 @@ async function existingBranch(
   if (ticketed.length === 0) return null;
   return { branch: ticketed[0]!, source: await sourceOf(ticketed[0]!, hasRef) };
 }
-
-const SETTLED: ReadonlySet<string> = new Set(["merged", "closed-unmerged"]);
 
 interface Inherited {
   branch: string;
@@ -571,12 +583,21 @@ async function branchOf(
     diagnostics.push(
       `${branch} follows ${origin} ${previous}, not the branch template ${template}; it is used because it already exists.`,
     );
-    return resolved(branch, { source });
+    return resolvedExisting({ branch, source });
   };
   if (!checkout) return resolved(named);
-  const delivering = repository
+  const { delivering, dropped } = repository
     ? await branchesOfOthers(companionPath, layouts, worksetId, consulted, repository)
-    : new Map<string, string>();
+    : { delivering: new Map<string, string>(), dropped: new Map<string, string>() };
+  const resolvedExisting = ({ branch, source }: Found): Promise<DeliveryBranchResolution> => {
+    const change = dropped.get(branch);
+    if (change) {
+      diagnostics.push(
+        `${branch} delivered change ${change}, which was dropped; check that its commits belong in Workset ${worksetId}.`,
+      );
+    }
+    return resolved(branch, { source });
+  };
   const lookup = hidingBranches(checkout, delivering);
   const { hasRef } = lookup;
   const passed = new Map<string, string>();
@@ -673,7 +694,7 @@ async function branchOf(
     if (existing === "ambiguous") return unresolved();
     if (existing) {
       if (severalKinds(await kindedWithoutGivenKind())) return unresolved();
-      return resolved(existing.branch, { source: existing.source });
+      return resolvedExisting(existing);
     }
     if (!kind) {
       for (const { previous, branch } of ticketedPrevious) {
@@ -709,7 +730,7 @@ async function branchOf(
   if (existing === "ambiguous") return unresolved();
   if (existing) {
     noteUncertain(existing.branch, template, searched);
-    return resolved(existing.branch, { source: existing.source });
+    return resolvedExisting(existing);
   }
   for (const previous of kind ? [] : previousTemplates) {
     const fallback = await existingBranch(worksetId, previous, [], lookup, diagnostics, {
@@ -740,8 +761,8 @@ async function branchOf(
  * their branches in `diagnostics`, and names no new branch while one under another kind exists. A
  * branch that is another known Workset's or change's plain name is not this Workset's, and one with
  * a lower-case key, unless it is the ticket, counts only where no other branch does, with a
- * diagnostic. A branch another Workset's active change records is not used, and none is named when
- * the computed name is such a branch. Direct
+ * diagnostic. A branch another Workset's active change records is not used unless its delivery is
+ * merged or dropped, and none is named when the computed name is such a branch. Direct
  * deliveries are not a Workset's branch. The template is the companion's; an invalid one
  * counts as the default. `templateDiagnostic` names an invalid or overridden setting. Existence and merges are read
  * in `checkout`, local branch first, so callers fetch before resolving; an existing branch that

@@ -460,43 +460,36 @@ export async function runWorkingWorktreeCommand(
       else printPruned(result);
       return;
     }
-    try {
-      await loadSubmitPaths(companion);
-    } catch (error) {
-      if (!parsed.json) throw error;
+    const refuse = (diagnostic: string): void => {
       const refused: WorktreeResult = {
         workset: "change" in parsed ? parsed.change : parsed.target,
         ok: false,
         repositories: [],
-        diagnostics: [errorMessage(error)],
+        diagnostics: [diagnostic],
         warnings: [],
       };
       reportProblems(refused.diagnostics, refused.warnings);
-      print.info(JSON.stringify(refused, null, 2));
+      if (parsed.json) print.info(JSON.stringify(refused, null, 2));
       process.exitCode = 1;
-      return;
+    };
+    try {
+      await loadSubmitPaths(companion);
+    } catch (error) {
+      return refuse(errorMessage(error));
     }
     let ticket: string | undefined;
     if (parsed.ticket !== undefined) {
       if (!isJiraKey(parsed.ticket)) {
-        print.error(`working worktree: --ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
-        process.exitCode = 1;
-        return;
+        return refuse(`--ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
       }
       if ((await (deps.ticketFormat ?? companionTicketFormat)(companion)) !== "jira") {
-        print.error(`working worktree: ${TICKETS_OFF}`);
-        process.exitCode = 1;
-        return;
+        return refuse(TICKETS_OFF);
       }
       ticket = normalizeJiraKey(parsed.ticket);
     }
     if (parsed.kind !== undefined) {
       const setting = await (deps.branchKinds ?? companionBranchTemplate)(companion);
-      if (!setting.kinds.includes(parsed.kind)) {
-        print.error(`working worktree: ${unusableKind(parsed.kind, setting)}`);
-        process.exitCode = 1;
-        return;
-      }
+      if (!setting.kinds.includes(parsed.kind)) return refuse(unusableKind(parsed.kind, setting));
     }
     const options = {
       install: parsed.install,

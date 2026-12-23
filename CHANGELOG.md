@@ -8,8 +8,9 @@
 - A template may hold `{kind}`, such as `{kind}/{ticket}-{workset}`. `mate artifact link` and `mate working worktree` take `--kind <kind>`, and apply offers a kind with a new branch. Link results carry `kinds`.
 - The fixed text of `branch.template` may not read as a Jira key, such as `team-1/`: every branch would seem to carry that ticket.
 - `mate working worktree` gives a new branch the kind of the Workset's branches in its other repositories, and warns when the kinds differ.
-- `mate workflow list --json` prints `worksetBranches`, patterns of the branch names the template gives Worksets. The VS Code extension marks Workset worktrees by them.
-- A branch that another Workset's change records is no longer taken for a Workset whose id its name holds, and a new outcome gets no such id.
+- `mate workflow list --json` prints `worksetBranches`, patterns of the branch names the template gives Worksets, and `worksetIds`, the known Worksets and changes. The VS Code extension marks a worktree whose branch matches with a known id.
+- A branch that another Workset's change records, of any artifact type, is no longer taken for a Workset whose id its name holds, and a new outcome gets no such id. A change that no Workset lists belongs to the recorded Workset its branch names, and a merged or dropped delivery no longer blocks its branch; a dropped one is named.
+- `mate working worktree --json` prints a failed result when it refuses `--ticket` or `--kind`.
 - An existing branch found only by a lower-case key, such as `bugfix/oauth-2-login` for Workset `login`, is used with a warning, since it may be another Workset's.
 - A Workset record names its Workset even when a change's branch name holds another id.
 - Existing branches under the capability's replaced `branchTemplate` or the default template are still found. Keep `branchTemplate` until those branches are recorded or merged.
