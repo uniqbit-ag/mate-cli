@@ -746,6 +746,26 @@ function optionalText(
   return undefined;
 }
 
+const parseYaml = (source: string) =>
+  parseDocument(source, {
+    version: "1.2",
+    schema: "core",
+    uniqueKeys: true,
+    merge: false,
+    strict: true,
+  });
+
+function hasModeKey(source: string): boolean {
+  const document = parseYaml(source);
+  if (document.errors.length > 0) return false;
+  try {
+    const value: unknown = document.toJS({ maxAliasCount: -1 });
+    return isRecord(value) && Object.hasOwn(value, "mode");
+  } catch {
+    return false;
+  }
+}
+
 /** Parses and validates the declaration text; `file` is its companion-relative path. */
 export function parseWorkflow(
   source: string,
@@ -753,13 +773,7 @@ export function parseWorkflow(
   { openspec = true, source: stageSource = "declared", named }: ParseOptions = {},
 ): WorkflowVerdict {
   const problems = new Problems();
-  const document = parseDocument(source, {
-    version: "1.2",
-    schema: "core",
-    uniqueKeys: true,
-    merge: false,
-    strict: true,
-  });
+  const document = parseYaml(source);
   for (const error of document.errors) problems.add("", error.message);
   if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
   findAnchors(document.contents, "", problems);
@@ -1021,10 +1035,26 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     }
   }
 
-  const names = namedFiles(companionPath).map((entry) => entry.slice(0, -".yaml".length));
+  const names: string[] = [];
+  const leftOut: string[] = [];
   const named = new Map<string, Workflow>();
-  for (const name of names) {
+  for (const entry of namedFiles(companionPath)) {
+    const name = entry.slice(0, -".yaml".length);
     const file = namedPathFile(name);
+    let text: string | null;
+    try {
+      text = readText(path.join(companionPath, ...file.split("/")));
+    } catch (error) {
+      names.push(name);
+      failNamed(file, errorMessage(error));
+      continue;
+    }
+    if (text === null) continue;
+    if (hasModeKey(text)) {
+      leftOut.push(file);
+      continue;
+    }
+    names.push(name);
     if (name === DEFAULT_PATH) {
       failNamed(file, `\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
       continue;
@@ -1033,14 +1063,6 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       failNamed(file, "a path name uses lower-case letters, digits and hyphens");
       continue;
     }
-    let text: string | null;
-    try {
-      text = readText(path.join(companionPath, ...file.split("/")));
-    } catch (error) {
-      failNamed(file, errorMessage(error));
-      continue;
-    }
-    if (text === null) continue;
     const verdict = parseWorkflow(text, file, {
       openspec,
       named: { artifacts: defaultPath?.artifacts ?? [] },
@@ -1072,7 +1094,11 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     if (branch !== undefined) verdict.branch = branch;
     return verdict;
   }
-  return { ok: true, paths: defaultPath === null ? null : { default: defaultPath, named } };
+  return {
+    ok: true,
+    paths: defaultPath === null ? null : { default: defaultPath, named },
+    leftOut,
+  };
 }
 
 async function withWarnings(companionPath: string, workflow: Workflow): Promise<Workflow> {
@@ -1101,7 +1127,7 @@ export async function loadWorkflows(companionPath: string): Promise<WorkflowPath
       [...paths.named].map(async ([name, workflow]) => [name, await declared(workflow)] as const),
     ),
   );
-  return { ok: true, paths: { default: await declared(paths.default), named } };
+  return { ...verdict, paths: { default: await declared(paths.default), named } };
 }
 
 /**
