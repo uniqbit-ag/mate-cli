@@ -1319,11 +1319,13 @@ describe("named Delivery Paths", () => {
         "workflows/bugfix.yaml": BUGFIX,
         "workflows/acme-delivery.yaml": `${BUGFIX}id: acme-delivery\nmode: delivery\n`,
         "workflows/acme-alias.yaml": "key: &key mode\n*key : workspace\n",
+        "workflows/acme-aliases.yaml": `mode: &mode delivery\nlist:\n${"  - *mode\n".repeat(150)}`,
         "workflows/Acme Later.yaml": "mode:\n",
       });
       const leftOut = [
         ".mate/config/workflows/Acme Later.yaml",
         ".mate/config/workflows/acme-alias.yaml",
+        ".mate/config/workflows/acme-aliases.yaml",
         ".mate/config/workflows/acme-delivery.yaml",
         ".mate/config/workflows/case-review.yaml",
       ];

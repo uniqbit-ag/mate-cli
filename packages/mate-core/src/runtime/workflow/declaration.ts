@@ -759,7 +759,7 @@ function hasModeKey(source: string): boolean {
   const document = parseYaml(source);
   if (document.errors.length > 0) return false;
   try {
-    const value: unknown = document.toJS();
+    const value: unknown = document.toJS({ maxAliasCount: -1 });
     return isRecord(value) && Object.hasOwn(value, "mode");
   } catch {
     return false;
