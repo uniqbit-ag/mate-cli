@@ -2,11 +2,18 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { errnoCode } from "../../runtime/errno";
-import { isWithin, physicalPath } from "../../runtime/physical-path";
-import { readRecordedPath, type DeliveryRecord } from "../delivery/record";
+import { isStrictlyWithin } from "../../runtime/physical-path";
+import {
+  DELIVERY_FILE,
+  PATH_FILE,
+  readRecordedPath,
+  recordedPathText,
+  type DeliveryRecord,
+} from "../delivery/record";
 import { DEFAULT_PATH, NAME } from "../workflow/declaration";
 import { onePath, openWork, type WorkProblem } from "../workflow/work";
 import { pathNameOf, submitsOpenSpec, workflowOfEntry, type WorkflowEntry } from "./entry";
+import { resolveInCompanion } from "./write-check";
 
 export interface WorkItemProgress {
   /** The recorded steps by stage id, in the order they were recorded. */
@@ -23,7 +30,8 @@ export interface WorkspaceWorkItem {
   read(): Promise<WorkItemProgress>;
   /**
    * Records `skill` as a finished step of `stage` in the item's Delivery Record. A step already
-   * recorded changes nothing.
+   * recorded changes nothing. Throws, writing nothing, when the item's folder or a file it records
+   * in leads outside the companion or into `.git` or `.mate`.
    */
   recordStep(stage: string, skill: string, models?: readonly string[]): Promise<void>;
 }
@@ -40,6 +48,13 @@ export interface WorkItems {
   /** The names of the entry's active work items, sorted. */
   names(): Promise<string[]>;
   find(name: string, options?: FindWorkItemOptions): Promise<WorkspaceWorkItem | WorkProblem>;
+}
+
+/** Where `relative` leads in the companion; throws `refusal` with the reason when it may not be written. */
+function targetOf(companionPath: string, relative: string, refusal: string): string {
+  const resolved = resolveInCompanion(companionPath, relative);
+  if (!resolved.ok) throw new Error(`${refusal}: ${resolved.reason}`);
+  return resolved.target;
 }
 
 /** The active work items of `entry` in the companion. */
@@ -79,7 +94,13 @@ export function openWorkItems(companionPath: string, entry: WorkflowEntry): Work
             files: [...(subject.artifacts ?? [])],
           };
         },
-        recordStep: item.recordStep,
+        async recordStep(stage, skill, models) {
+          const folder = `${entry.itemFolder}/${name}`;
+          for (const written of [folder, `${folder}/${DELIVERY_FILE}`, `${folder}/${PATH_FILE}`]) {
+            targetOf(companionPath, written, `Cannot record a step in ${written}`);
+          }
+          await item.recordStep(stage, skill, models);
+        },
       };
     },
   };
@@ -100,30 +121,23 @@ interface InitialFile {
   content: string;
 }
 
-function checkedFiles(initialFiles: Readonly<Record<string, string>>): InitialFile[] {
-  const files = Object.entries(initialFiles).map(([name, content]) => {
-    const file = name.replaceAll("\\", "/").replace(/^\/+/, "");
-    if (
-      file.includes("\0") ||
-      file.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
-    ) {
-      throw new Error(`Invalid initial file path \`${name}\`.`);
-    }
-    return { file, content };
-  });
+const invalidFile = (file: string): string => `Invalid initial file path \`${file}\``;
+
+function withoutClash(files: InitialFile[]): InitialFile[] {
   for (const [index, { file }] of files.entries()) {
     const clash = files.some(
       (other, at) => at !== index && (other.file === file || other.file.startsWith(`${file}/`)),
     );
-    if (clash) throw new Error(`Invalid initial file path \`${file}\`: another file needs it.`);
+    if (clash) throw new Error(`${invalidFile(file)}: another file needs it.`);
   }
   return files;
 }
 
 /**
  * Creates the folder of a new work item with its first files, whose names are relative to that
- * folder. Refuses `openspec`, whose changes OpenSpec creates, a name or file name that is not
- * plain, an existing item, and a folder or file that resolves outside, also through a link. A
+ * folder. An item of a named Delivery Path also gets the file that records its path. Refuses
+ * `openspec`, whose changes OpenSpec creates, a name or file name that is not plain, an existing
+ * item, and a folder or file that leads outside or into `.git` or `.mate`, also through a link. A
  * refusal leaves no item folder behind.
  */
 export async function createWorkItem(
@@ -142,21 +156,34 @@ export async function createWorkItem(
       "OpenSpec changes are scaffolded by OpenSpec (`openspec new change`), not by createWorkItem.",
     );
   }
-  const files = checkedFiles(initialFiles);
+  const pathName = pathNameOf(entry);
+  const files = withoutClash([
+    ...(pathName === DEFAULT_PATH
+      ? []
+      : [{ file: PATH_FILE, content: recordedPathText(pathName) }]),
+    ...Object.entries(initialFiles).map(([file, content]) => ({
+      file: file.replaceAll("\\", "/").replace(/^\/+/, ""),
+      content,
+    })),
+  ]);
 
-  const root = physicalPath(path.resolve(companionPath));
   const relativeDir = `${entry.itemFolder}/${name}`;
   const parent = path.join(companionPath, ...entry.itemFolder.split("/"));
   const dir = path.join(parent, name);
-  const refuseOutside = () => {
-    if (!isWithin(physicalPath(parent), root) || !isWithin(physicalPath(dir), root)) {
-      throw new Error(`${relativeDir} resolves outside the companion.`);
-    }
+  const resolveAll = () => {
+    const folder = targetOf(companionPath, relativeDir, `Cannot create ${relativeDir}`);
+    return files.map(({ file, content }) => {
+      const target = targetOf(companionPath, `${relativeDir}/${file}`, invalidFile(file));
+      if (!isStrictlyWithin(target, folder)) {
+        throw new Error(`${invalidFile(file)}: it resolves outside ${relativeDir}.`);
+      }
+      return { target, content };
+    });
   };
 
-  refuseOutside();
+  resolveAll();
   await fs.mkdir(parent, { recursive: true });
-  refuseOutside();
+  const resolved = resolveAll();
   try {
     await fs.mkdir(dir);
   } catch (error) {
@@ -165,12 +192,7 @@ export async function createWorkItem(
   }
 
   try {
-    const itemRoot = physicalPath(dir);
-    for (const { file, content } of files) {
-      const target = path.join(dir, ...file.split("/"));
-      if (!isWithin(physicalPath(target), itemRoot)) {
-        throw new Error(`Initial file \`${file}\` resolves outside ${relativeDir}.`);
-      }
+    for (const { target, content } of resolved) {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, content, { encoding: "utf8", flag: "wx" });
     }

@@ -168,6 +168,17 @@ describe("links inside the companion", () => {
     expect(refusal(companion, "history/config")).toContain("`.git/`");
   });
 
+  test("refuses a path with more links than are followed", () => {
+    const parent = makeTempDir();
+    const companion = path.join(parent, "companion");
+    fs.mkdirSync(companion);
+    fs.mkdirSync(path.join(parent, "outside"));
+    fs.symlinkSync(".", path.join(companion, "self"));
+    fs.symlinkSync("../outside", path.join(companion, "door"));
+    expect(refusal(companion, `${"self/".repeat(40)}door/acme.md`)).toContain("too many links");
+    expect(check(companion, `${"self/".repeat(39)}acme.md`)).toMatchObject({ ok: true });
+  });
+
   test("returns the resolved target of a link that stays inside", () => {
     const companion = companionWith();
     fs.mkdirSync(path.join(companion, "cases"));
@@ -215,6 +226,25 @@ describe("binary files", () => {
     fs.symlinkSync("cases/acme.docx", path.join(companion, "acme.md"));
     expect(refusal(companion, "exports/cases/acme.docx")).toContain("`exports/`");
     expect(refusal(companion, "acme.md")).toContain("`exports/`");
+  });
+
+  test("go below an export folder that is a link to another folder of the companion", () => {
+    const companion = companionWith();
+    fs.mkdirSync(path.join(companion, "deliverables"));
+    fs.symlinkSync("deliverables", path.join(companion, "exports"));
+    expect(check(companion, "exports/acme.docx")).toMatchObject({
+      kind: "binary-export",
+      relativePath: "deliverables/acme.docx",
+    });
+    expect(refusal(companion, "reports/acme.docx")).toContain("`exports/`");
+  });
+
+  test.each([".", ".git"])("go nowhere when the export folder is a link to %s", (target) => {
+    const companion = companionWith();
+    fs.mkdirSync(path.join(companion, ".git"));
+    fs.symlinkSync(target, path.join(companion, "exports"));
+    expect(check(companion, "exports/acme.docx").ok).toBe(false);
+    expect(check(companion, "acme.docx").ok).toBe(false);
   });
 
   test("follow the folder and the extensions the companion declares", () => {

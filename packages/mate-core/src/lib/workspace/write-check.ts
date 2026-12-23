@@ -52,7 +52,8 @@ type ResolvedTarget = { ok: true; root: string; target: string } | { ok: false; 
 
 const refuse = (reason: string): ResolvedTarget => ({ ok: false, reason });
 
-function resolveInCompanion(companionRoot: string, relativePath: string): ResolvedTarget {
+/** Where a companion-relative path leads; refuses one that leaves the companion or enters `.git` or `.mate`. */
+export function resolveInCompanion(companionRoot: string, relativePath: string): ResolvedTarget {
   const clean = relativePath.replaceAll("\\", "/");
   if (!clean) return refuse("Target path must not be empty.");
   if (clean.includes("\0")) return refuse("Target path must not contain NUL bytes.");
@@ -71,6 +72,9 @@ function resolveInCompanion(companionRoot: string, relativePath: string): Resolv
 
   const root = physicalPath(path.resolve(companionRoot));
   const target = physicalPath(path.join(root, ...segments));
+  if (physicalPath(target) !== target) {
+    return refuse("Target path leads through too many links.");
+  }
   if (!isStrictlyWithin(target, root)) {
     return refuse("Target path resolves outside the companion.");
   }
@@ -154,7 +158,8 @@ export function evaluateCompanionWrite(input: {
     binaryExtensions.includes(entry),
   );
   if (binaryExtension) {
-    if (!isStrictlyWithin(foldCase(target), foldCase(path.join(root, binaryExportsDir)))) {
+    const exportsFolder = resolveInCompanion(input.companionRoot, binaryExportsDir);
+    if (!exportsFolder.ok || !isStrictlyWithin(foldCase(target), foldCase(exportsFolder.target))) {
       return {
         ok: false,
         reason: `Files with the extension \`${binaryExtension}\` must be written below \`${binaryExportsDir}/\`.`,

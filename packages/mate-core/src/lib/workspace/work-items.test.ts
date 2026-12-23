@@ -13,6 +13,7 @@ import {
   WITH_COMMAND,
   write,
 } from "../../../test/workspace-companion";
+import { readRecordedPath } from "../delivery/record";
 import type { WorkflowEntry } from "./entry";
 import { WORKSPACE_STARTERS } from "./starters";
 import {
@@ -93,6 +94,41 @@ describe("work items of a workspace workflow", () => {
     expect(await openWorkItems(dir, await caseReview()).find("acme-claim")).toMatchObject({
       absent: true,
     });
+  });
+});
+
+describe("a step is recorded inside the companion only", () => {
+  const ITEM = "cases/active/acme-claim";
+
+  test.each([
+    ["delivery.yaml", "version: 1\nchange: acme-claim\ndeliveries: []\n"],
+    ["delivery-path.yaml", "{}\n"],
+  ])("refuses a %s that is a link to the outside, also a dangling one", async (name, body) => {
+    const outside = await tempFolder();
+    const dir = await companion({}, { openspec: false });
+    await write(dir, `${ITEM}/intake.md`, "# Claim\n");
+    const item = await found(dir, await caseReview(), "acme-claim");
+    const target = path.join(outside, name);
+    await fs.symlink(target, path.join(dir, ITEM, name));
+    const refused = `${ITEM}/${name}: Target path resolves outside the companion.`;
+    await expect(item.recordStep("intake", "case-intake")).rejects.toThrow(refused);
+    expect(await fs.readdir(outside)).toEqual([]);
+    await fs.writeFile(target, body);
+    await expect(item.recordStep("intake", "case-intake")).rejects.toThrow(refused);
+    expect(await fs.readFile(target, "utf8")).toBe(body);
+  });
+
+  test("refuses an item folder that is a link to the outside", async () => {
+    const outside = await tempFolder();
+    const dir = await companion({}, { openspec: false });
+    await write(dir, `${ITEM}/intake.md`, "# Claim\n");
+    const item = await found(dir, await caseReview(), "acme-claim");
+    await fs.rm(path.join(dir, ITEM), { recursive: true });
+    await fs.symlink(outside, path.join(dir, ITEM));
+    await expect(item.recordStep("intake", "case-intake")).rejects.toThrow(
+      `${ITEM}: Target path resolves outside the companion.`,
+    );
+    expect(await fs.readdir(outside)).toEqual([]);
   });
 });
 
@@ -211,6 +247,71 @@ describe("createWorkItem", () => {
     await expect(createWorkItem(dir, await caseReview(), "acme", files)).rejects.toThrow(
       "Invalid initial file path",
     );
+    expect(await exists(path.join(dir, "cases"))).toBe(false);
+  });
+
+  test("an item of a named path records the path", async () => {
+    const dir = await companion({
+      "workflow.yaml": WITH_COMMAND,
+      "workflows/bugfix.yaml": BUGFIX.replace("artifact: openspec", "artifact: acme-notes"),
+    });
+    const entry = await entryOf(dir, "bugfix");
+    const created = await createWorkItem(dir, entry, "acme-note", { "brief.md": "x" });
+    expect(created.files.toSorted()).toEqual([
+      "notes/acme-note/brief.md",
+      "notes/acme-note/delivery-path.yaml",
+    ]);
+    expect(await readRecordedPath(created.dir)).toBe("bugfix");
+    expect(await openWorkItems(dir, entry).names()).toEqual(["acme-note"]);
+    expect((await found(dir, entry, "acme-note")).name).toBe("acme-note");
+    expect(await openWorkItems(dir, await entryOf(dir, "default")).names()).toEqual([]);
+
+    const taken = { "delivery-path.yaml": "path: other\n" };
+    await expect(createWorkItem(dir, entry, "acme-taken", taken)).rejects.toThrow(
+      "Invalid initial file path",
+    );
+    const tooLong = { [`${"a".repeat(300)}.md`]: "x" };
+    await expect(createWorkItem(dir, entry, "acme-long", tooLong)).rejects.toThrow();
+    expect(await fs.readdir(path.join(dir, "notes"))).toEqual(["acme-note"]);
+  });
+
+  test("an item of the default path or a workspace workflow records none", async () => {
+    const dir = await companion({ "workflow.yaml": WITH_COMMAND });
+    for (const entry of [await entryOf(dir, "default"), await caseReview()]) {
+      const created = await createWorkItem(dir, entry, "acme-note", { "brief.md": "x" });
+      expect(await fs.readdir(created.dir)).toEqual(["brief.md"]);
+    }
+  });
+
+  test.each([".git", "cases/.git"])("refuses an item folder in %s", async (folder) => {
+    const dir = await companion({}, { openspec: false });
+    const text = `version: 1
+mode: workspace
+artifact: acme-notes
+artifacts:
+  acme-notes: { change: "${folder}/{name}/" }
+stages:
+  - id: draft
+    steps: [{ skill: acme-draft }]
+`;
+    const verdict = await checkWorkflowText("memo", text);
+    if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+    await expect(createWorkItem(dir, verdict.workflow, "acme")).rejects.toThrow("`.git/`");
+    expect(await fs.readdir(dir)).toEqual([".mate"]);
+  });
+
+  test.each([".git", ".mate"])("refuses a parent folder that is a link to %s", async (folder) => {
+    const dir = await companion({}, { openspec: false });
+    await fs.mkdir(path.join(dir, folder), { recursive: true });
+    await fs.symlink(folder, path.join(dir, "cases"));
+    await expect(createWorkItem(dir, await caseReview(), "acme")).rejects.toThrow(`\`${folder}/\``);
+    expect(await exists(path.join(dir, folder, "active"))).toBe(false);
+  });
+
+  test("refuses an initial file in .git before it writes anything", async () => {
+    const dir = await companion({}, { openspec: false });
+    const files = { "intake.md": "x", ".git/config": "x" };
+    await expect(createWorkItem(dir, await caseReview(), "acme", files)).rejects.toThrow("`.git/`");
     expect(await exists(path.join(dir, "cases"))).toBe(false);
   });
 
