@@ -1559,7 +1559,11 @@ path runs the built-in stages, even from a `workflow.yaml` that declares only
 `branch`). Beside `paths`, `worksetBranches` holds regular expressions for the
 branch names the branch template gives Worksets, and `worksetIds` the ids of the
 Workset records and active changes: a match is a Workset's branch when its first
-group is one of them. `stages` holds one object per stage, in path order, with
+group is one of them. `leftOut` lists the files in `.mate/config/workflows/`
+that are no Delivery Path: a valid YAML file with a top-level `mode` key, whatever
+its value, belongs to another tool. mate leaves it out, runs none of its stages,
+and names it only here; without `--json`, on a line after the paths. A file
+that is not valid YAML stays an error, even when it holds `mode`. `stages` holds one object per stage, in path order, with
 `id`, `label`, `kind` (`skill` or `review`) and `optional`. A skill stage adds
 `steps` and `entry`, as `mate workflow steps --json` prints them; a review stage
 adds `review`: `schema`, or the artifact ids it declares. A stage's

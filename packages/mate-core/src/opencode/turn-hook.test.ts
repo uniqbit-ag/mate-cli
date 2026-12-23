@@ -242,7 +242,7 @@ describe("OpenCode turn hook", () => {
   });
 
   test("a companion without a workflow passes every turn", async () => {
-    deps.readWorkflows = () => ({ ok: true, paths: null });
+    deps.readWorkflows = () => ({ ok: true, paths: null, leftOut: [] });
     const { prompt, tool, finish, sent, gets, cleanup } = await setup();
     prompt("ses_1", "/mate-apply-change acme-fix");
     tool("ses_1", "shell", { command: "mate workflow done mate-apply-change acme-fix" });

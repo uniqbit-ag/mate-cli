@@ -158,6 +158,7 @@ async function resolvePaths(
 ): Promise<{
   companionPath: string;
   paths: WorkflowPaths;
+  leftOut: string[];
 } | null> {
   let companionPath: string;
   try {
@@ -177,7 +178,7 @@ async function resolvePaths(
     if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
-  return { companionPath, paths: verdict.paths };
+  return { companionPath, paths: verdict.paths, leftOut: verdict.leftOut };
 }
 
 function askedPath(run: Run, options: Options, paths: WorkflowPaths): { asked?: string } | null {
@@ -557,6 +558,8 @@ export interface PathList {
   worksetBranches: string[];
   /** The ids of the Workset records and active changes, which the first group of a match may hold. */
   worksetIds: string[];
+  /** Files in `.mate/config/workflows/` that are no path, for their top-level `mode` key. */
+  leftOut: string[];
 }
 
 function stageSummary(stage: WorkflowStage): StageSummary {
@@ -586,12 +589,14 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
 /**
  * @command mate workflow list
  * @description Lists the Session Companion's Delivery Paths, writing nothing: `default` first,
- * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
+ * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages, then
+ * each file there that is no path, for its top-level `mode` key.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
  *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
  *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets,
- *   and `worksetIds`, the known ids their first group may hold.
+ *   and `worksetIds`, the known ids their first group may hold, and `leftOut`, the sorted
+ *   companion-relative files that are no path for their `mode` key.
  *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
  *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
@@ -600,18 +605,22 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
+  const { leftOut } = resolved;
   if (run.json) {
     const [worksetBranches, worksetIds] = await Promise.all([
       configuredWorksetBranches(resolved.companionPath),
       knownWorksetIds(resolved.companionPath),
     ]);
     return run.emitOut(
-      JSON.stringify({ ok: true, paths, worksetBranches, worksetIds } satisfies PathList),
+      JSON.stringify({ ok: true, paths, worksetBranches, worksetIds, leftOut } satisfies PathList),
     );
   }
   for (const entry of paths) {
     run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);
+  }
+  for (const file of leftOut) {
+    run.emitOut(`${file}: left out, since a file with a \`mode\` key is not a Delivery Path`);
   }
 }
 
