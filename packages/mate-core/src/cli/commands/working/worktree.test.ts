@@ -144,6 +144,19 @@ describe("mate working worktree", () => {
     expect(called).toBe(false);
   });
 
+  test("--json reports an invalid workflow declaration as a failed result", async () => {
+    const config = path.join(companionAt("acme-companion"), ".mate", "config");
+    fs.writeFileSync(path.join(config, "workflow.yaml"), "version: 2\n");
+    await runWorkingWorktreeCommand(["--change", "acme-form", "--enter", "--json"], deps());
+    expect(process.exitCode).toBe(1);
+    expect(JSON.parse(out.join(""))).toMatchObject({
+      workset: "acme-form",
+      ok: false,
+      repositories: [],
+      diagnostics: [expect.stringContaining("workflow.yaml is invalid")],
+    });
+  });
+
   test("--take-branch reaches the change's worktree creation, and only when given", async () => {
     const seen: (boolean | undefined)[] = [];
     const createForChange = async (

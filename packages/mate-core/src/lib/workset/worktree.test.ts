@@ -929,6 +929,22 @@ describe("createChangeWorktrees", () => {
       expect(result.warnings.join()).not.toContain("different kinds");
     });
 
+    test("a kind kept under a new ticket reaches the other repositories", async () => {
+      const web = checkout("web");
+      link(web, checkout("api"));
+      git(web, "branch", "bugfix/acme-login");
+      workset("acme-login", "acme/web", "acme/api");
+      const result = await createWorksetWorktrees(companion, "acme-login", {
+        ...options,
+        ticket: "ABC-1",
+      });
+      expect(result.repositories.map((entry) => entry.branch)).toEqual([
+        "bugfix/ABC-1-acme-login",
+        "bugfix/ABC-1-acme-login",
+      ]);
+      expect(result.warnings.join()).not.toContain("different kinds");
+    });
+
     test("a new branch beside branches of several kinds takes the default, with a warning", async () => {
       const web = checkout("web");
       const api = checkout("api");

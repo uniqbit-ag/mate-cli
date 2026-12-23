@@ -279,11 +279,19 @@ describe("ticket branches found by name", () => {
   const find = (...refs: string[]) => resolve("acme-fix", holding(refs));
 
   test("without a ticket the single ticket branch is found", async () => {
-    expect(await find("refs/remotes/origin/workset/abc-7-acme-fix")).toMatchObject({
-      branch: "workset/abc-7-acme-fix",
+    expect(await find("refs/remotes/origin/workset/ABC-7-acme-fix")).toMatchObject({
+      branch: "workset/ABC-7-acme-fix",
       source: "remote",
       diagnostics: [],
     });
+  });
+
+  test("a lower-case key is used with a warning", async () => {
+    const resolution = await find("refs/remotes/origin/workset/abc-7-acme-fix");
+    expect(resolution).toMatchObject({ branch: "workset/abc-7-acme-fix", source: "remote" });
+    expect(resolution.diagnostics.join()).toContain(
+      "may be the branch of another Workset abc-7-acme-fix",
+    );
   });
 
   test("an existing plain branch comes first", async () => {
@@ -387,6 +395,14 @@ describe("a team branch template", () => {
     expect(resolution.diagnostics.join()).toContain(
       "git branch -m workset/ABC-1-acme-fix feature/XYZ-2-acme-fix",
     );
+  });
+
+  test("a template without {ticket} gives no rename hint", async () => {
+    await record("acme-fix", { branch: "workset/ABC-1-acme-fix" });
+    const resolution = await find("feature/{workset}", [], "XYZ-2");
+    expect(resolution.branch).toBe("workset/ABC-1-acme-fix");
+    expect(resolution.diagnostics.join()).toContain("has no {ticket}");
+    expect(resolution.diagnostics.join()).not.toContain("git branch -m");
   });
 
   test("a template without {ticket} lists no refs", async () => {
@@ -751,6 +767,45 @@ describe("an id that reads as a ticket key", () => {
     });
     expect(resolution.branch).toBeNull();
     expect(resolution.diagnostics.join()).toContain("already has bugfix/abc-1-login");
+  });
+});
+
+describe("a branch another change records", () => {
+  const login = (checkout: DeliveryCheckout, options = {}) =>
+    resolveDeliveryBranch(
+      checkout,
+      { companionPath: companion, repository: WEB, worksetId: "login" },
+      options,
+    );
+
+  test("is not taken for a Workset that does not list the change", async () => {
+    await branchTemplate("feature/{ticket}-{workset}");
+    await workset("login", []);
+    await record("acme-a", { branch: "feature/login" });
+    const refused = await login(existing("feature/login"));
+    expect(refused).toMatchObject({ branch: null, source: null });
+    expect(refused.diagnostics.join()).toContain("feature/login already delivers change acme-a");
+    expect(await login(existing("feature/login"), { ticket: "ABC-1" })).toMatchObject({
+      branch: "feature/ABC-1-login",
+      source: "new",
+    });
+    await workset("login", ["acme-a"]);
+    expect(await login(existing("feature/login"))).toMatchObject({
+      branch: "feature/login",
+      source: "local",
+      diagnostics: [],
+    });
+  });
+
+  test("is passed over for the Workset's own branch", async () => {
+    await branchTemplate("{kind}/{ticket}-{workset}", ["feature", "bugfix"]);
+    await workset("login", []);
+    await record("acme-a", { branch: "feature/login" });
+    expect(await login(existing("feature/login", "bugfix/login"))).toMatchObject({
+      branch: "bugfix/login",
+      source: "local",
+      diagnostics: [],
+    });
   });
 });
 

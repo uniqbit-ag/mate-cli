@@ -636,12 +636,14 @@ async function withOneKind(
   const found = located.filter((entry): entry is LocatedRepository => !Array.isArray(entry));
   const isNew = (entry: LocatedRepository) => entry.resolution.source === "new";
   if (!found.some(isNew)) return [...located];
-  const existing = kindsOf(found.filter((entry) => !isNew(entry)));
+  const isOpen = (entry: LocatedRepository) =>
+    isNew(entry) && entry.resolution.keptKind === undefined;
+  const existing = kindsOf(found.filter((entry) => !isOpen(entry)));
   const settled =
     existing.length === 1
       ? await Promise.all(
           located.map(async (entry) =>
-            Array.isArray(entry) || !isNew(entry)
+            Array.isArray(entry) || !isOpen(entry)
               ? entry
               : { ...entry, resolution: await entry.resolve(existing[0]!) },
           ),

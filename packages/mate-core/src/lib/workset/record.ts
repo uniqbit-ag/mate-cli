@@ -12,7 +12,13 @@ import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../delivery/reco
 import { describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
-import { activeLinks, configuredWorksetIds, deriveGroups } from "./groups";
+import {
+  activeLinks,
+  configuredWorksetIds,
+  deriveGroups,
+  type ChangeLinks,
+  type DerivedGroup,
+} from "./groups";
 import { errnoCode } from "../../runtime/errno";
 
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
@@ -272,6 +278,33 @@ async function resolveWorksetIdentity(
   return { id, implicit, diagnostics };
 }
 
+async function groupsOf(
+  companionPath: string,
+  links: readonly ChangeLinks[],
+  worksets: readonly WorksetRecord[],
+): Promise<DerivedGroup[]> {
+  const records = new Map(
+    worksets.map((record) => [record.id, record.changes.map(changeNameOf)] as const),
+  );
+  return deriveGroups(links, records, await configuredWorksetIds(companionPath));
+}
+
+/** The active changes that belong neither to Workset `id` nor to a group holding one of `own`. */
+export async function changesOutside(
+  companionPath: string,
+  id: string,
+  own: readonly string[],
+): Promise<string[]> {
+  const [links, { worksets }] = await Promise.all([
+    activeLinks(companionPath).catch(() => []),
+    readWorksets(companionPath),
+  ]);
+  const names = new Set(own.map(changeNameOf));
+  return (await groupsOf(companionPath, links, worksets))
+    .filter((group) => group.id !== id && !group.members.some((name) => names.has(name)))
+    .flatMap((group) => group.members);
+}
+
 async function derivedWorksetOf(
   companionPath: string,
   change: string,
@@ -279,11 +312,7 @@ async function derivedWorksetOf(
 ): Promise<{ id: string; implicit: boolean }> {
   const links = await activeLinks(companionPath).catch(() => []);
   if (!links.some((candidate) => candidate.name === change)) return { id: change, implicit: true };
-  const records = new Map(
-    worksets.map((record) => [record.id, record.changes.map(changeNameOf)] as const),
-  );
-  const idOf = await configuredWorksetIds(companionPath);
-  const group = deriveGroups(links, records, idOf).find((candidate) =>
+  const group = (await groupsOf(companionPath, links, worksets)).find((candidate) =>
     candidate.members.includes(change),
   );
   if (!group) return { id: change, implicit: true };
@@ -485,8 +514,14 @@ export interface NewOutcome {
 
 async function derivedIds(companionPath: string): Promise<string[]> {
   const links = await activeLinks(companionPath).catch(() => []);
-  const groups = deriveGroups(links, undefined, await configuredWorksetIds(companionPath));
-  return [...links.map((change) => change.name), ...groups.map((group) => group.id)];
+  const idOf = await configuredWorksetIds(companionPath);
+  const groups = deriveGroups(links, undefined, idOf);
+  const recorded = links.flatMap((change) => change.branches.map(idOf));
+  return [
+    ...links.map((change) => change.name),
+    ...groups.map((group) => group.id),
+    ...recorded.filter((id) => id !== null),
+  ];
 }
 
 /** Creates a Workset from an outcome text; identifier and title are derived, the repositories default to the only linked one. */

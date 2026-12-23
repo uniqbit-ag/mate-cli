@@ -4,6 +4,7 @@ import type { DeliveryCheckout, HasRef, ListRefs } from "./checkout";
 import { declaredDependencies } from "./overlap";
 import { changeLayoutsOf } from "./staging/registry";
 import {
+  changesOutside,
   findWorkset,
   readWorksets,
   resolveWorksetBranch,
@@ -63,6 +64,8 @@ export interface DeliveryBranchResolution {
   /** The `dependsOn` changes whose branch `branch` is; empty when it is not inherited. */
   inheritedFrom: string[];
   diagnostics: string[];
+  /** The kind a new branch keeps from the Workset's existing branch in this repository. */
+  keptKind?: string;
   /** What the companion's branch settings leave unused: an invalid template, or one overridden. */
   templateDiagnostic?: string;
 }
@@ -168,6 +171,36 @@ function withoutBranches(
       (await checkout.listRefs(prefixes)).filter(
         (ref) => !foreign.has(ref.replace(BRANCH_REF, "")),
       ),
+  };
+}
+
+async function branchesOfOthers(
+  companionPath: string,
+  layouts: readonly ChangeLayout[],
+  worksetId: string,
+  own: readonly string[],
+  repository: string,
+): Promise<Map<string, string>> {
+  const others = await changesOutside(companionPath, worksetId, own);
+  const branches = new Map<string, string>();
+  for (const change of others) {
+    const location = await locateAmong(companionPath, layouts, change);
+    const record = location ? await readDeliveryRecord(location.dir).catch(() => null) : null;
+    const delivery = record ? findDelivery(record, repository) : undefined;
+    if (delivery?.branch && !delivery.direct) branches.set(delivery.branch, change);
+  }
+  return branches;
+}
+
+function hidingBranches(
+  checkout: DeliveryCheckout,
+  hidden: ReadonlyMap<string, string>,
+): DeliveryCheckout {
+  const shown = (ref: string) => !hidden.has(ref.replace(BRANCH_REF, ""));
+  return {
+    ...checkout,
+    hasRef: async (ref) => shown(ref) && (await checkout.hasRef(ref)),
+    listRefs: async (prefixes) => (await checkout.listRefs(prefixes)).filter(shown),
   };
 }
 
@@ -487,7 +520,12 @@ async function branchOf(
       const key =
         match?.ticket ??
         previousTemplates.map((name) => ticketKeyOf(branch, worksetId, name, [])).find(Boolean);
-      if (options.ticket && key && key.toUpperCase() !== options.ticket.toUpperCase()) {
+      if (
+        options.ticket &&
+        template.includes("{ticket}") &&
+        key &&
+        key.toUpperCase() !== options.ticket.toUpperCase()
+      ) {
         const renamed = defaultDeliveryBranch(worksetId, options.ticket, template, {
           kind: kind ?? match?.kind ?? null,
           kinds,
@@ -536,7 +574,11 @@ async function branchOf(
     return resolved(branch, { source });
   };
   if (!checkout) return resolved(named);
-  const { hasRef } = checkout;
+  const delivering = repository
+    ? await branchesOfOthers(companionPath, layouts, worksetId, consulted, repository)
+    : new Map<string, string>();
+  const lookup = hidingBranches(checkout, delivering);
+  const { hasRef } = lookup;
   const passed = new Map<string, string>();
   const notUsed = (branch: string, reason: string) => {
     if (!passed.has(branch)) passed.set(branch, reason);
@@ -566,6 +608,17 @@ async function branchOf(
     });
     return `to change its kind before it is pushed, run \`git branch -m ${rival.branch} ${renamed}\`, else ${viaBranch}`;
   };
+  const noteUncertain = (
+    branch: string,
+    shape: BranchTemplate,
+    shapeKinds: readonly string[],
+  ): void => {
+    const key = ticketKeyOf(branch, worksetId, shape, shapeKinds);
+    if (isCertainKey(key, ticket)) return;
+    diagnostics.push(
+      `${branch} is used with ${key} read as its ticket, but it may be the branch of another Workset ${key}-${worksetId}; if so, do not work on it and select a branch explicitly.`,
+    );
+  };
   const newUnlessRivalled = async (): Promise<DeliveryBranchResolution> => {
     if (kind) {
       const others = kinds.filter((name) => name !== kind);
@@ -576,7 +629,7 @@ async function branchOf(
         kinds,
         kind,
         previousTemplates,
-        checkout,
+        lookup,
       )) {
         const match = matchBranchTemplate(template, branch, worksetId, others);
         if (match && isCertainKey(match.ticket, ticket))
@@ -586,17 +639,27 @@ async function branchOf(
       if (rivals.length > 0) {
         const listed = rivals.map((rival) => rival.branch).join(", ");
         diagnostics.push(
-          `Workset ${worksetId} already has ${listed} under another kind; ${await rivalRemedy(rivals, kind, checkout)}`,
+          `Workset ${worksetId} already has ${listed} under another kind; ${await rivalRemedy(rivals, kind, lookup)}`,
         );
         return unresolved();
       }
+    }
+    const deliveredChange = delivering.get(named);
+    if (deliveredChange && (await sourceOf(named, checkout.hasRef)) !== "new") {
+      const listing = workset
+        ? `add ${deliveredChange} to the Workset's changes if it belongs there, else `
+        : "";
+      diagnostics.push(
+        `${named} already delivers change ${deliveredChange}, which is not part of Workset ${worksetId}; ${listing}select a branch explicitly.`,
+      );
+      return unresolved();
     }
     reportNotUsed();
     return resolved(named, { source: "new" });
   };
   const kindedWithoutGivenKind = async () =>
     !kind && hasKind(template)
-      ? await kindedBranches(worksetId, template, kinds, ticket, checkout)
+      ? await kindedBranches(worksetId, template, kinds, ticket, lookup)
       : [];
   const severalKinds = (kinded: ReadonlyArray<{ branch: string; kind: string }>) => {
     if (new Set(kinded.map((entry) => entry.kind)).size < 2) return false;
@@ -625,9 +688,9 @@ async function branchOf(
       const kept = kinded[0]?.kind;
       if (kept) named = defaultDeliveryBranch(worksetId, ticket, template, { kind: kept, kinds });
       const otherTickets = await Promise.all([
-        ticketedBranches(worksetId, checkout.listRefs, template, searched),
+        ticketedBranches(worksetId, lookup.listRefs, template, searched),
         ...(kind ? [] : previousTemplates).map((previous) =>
-          ticketedBranches(worksetId, checkout.listRefs, previous, []),
+          ticketedBranches(worksetId, lookup.listRefs, previous, []),
         ),
       ]);
       const stale = distinct([...plains, ...previousNames(null), ...otherTickets.flat()]).filter(
@@ -636,21 +699,28 @@ async function branchOf(
       for (const branch of stale) {
         if ((await sourceOf(branch, hasRef)) !== "new") notUsed(branch, `ticket ${ticket}`);
       }
-      return newUnlessRivalled();
+      const created = await newUnlessRivalled();
+      return kept && created.source === "new" ? { ...created, keptKind: kept } : created;
     }
   }
-  const existing = await existingBranch(worksetId, template, searched, checkout, diagnostics, {
+  const existing = await existingBranch(worksetId, template, searched, lookup, diagnostics, {
     ticket,
   });
   if (existing === "ambiguous") return unresolved();
-  if (existing) return resolved(existing.branch, { source: existing.source });
+  if (existing) {
+    noteUncertain(existing.branch, template, searched);
+    return resolved(existing.branch, { source: existing.source });
+  }
   for (const previous of kind ? [] : previousTemplates) {
-    const fallback = await existingBranch(worksetId, previous, [], checkout, diagnostics, {
+    const fallback = await existingBranch(worksetId, previous, [], lookup, diagnostics, {
       ticket,
       knownMissing: plains,
     });
     if (fallback === "ambiguous") return unresolved();
-    if (fallback) return followsOlder(fallback.branch, fallback.source, previous);
+    if (fallback) {
+      noteUncertain(fallback.branch, previous, []);
+      return followsOlder(fallback.branch, fallback.source, previous);
+    }
   }
   return newUnlessRivalled();
 }
@@ -669,7 +739,9 @@ async function branchOf(
  * recorded branches, else `siblingKind`, else the default kind; a given kind skips the previous templates, naming
  * their branches in `diagnostics`, and names no new branch while one under another kind exists. A
  * branch that is another known Workset's or change's plain name is not this Workset's, and one with
- * a lower-case key, unless it is the ticket, counts only where no other branch does. Direct
+ * a lower-case key, unless it is the ticket, counts only where no other branch does, with a
+ * diagnostic. A branch another Workset's active change records is not used, and none is named when
+ * the computed name is such a branch. Direct
  * deliveries are not a Workset's branch. The template is the companion's; an invalid one
  * counts as the default. `templateDiagnostic` names an invalid or overridden setting. Existence and merges are read
  * in `checkout`, local branch first, so callers fetch before resolving; an existing branch that

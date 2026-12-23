@@ -1963,8 +1963,8 @@ that file, for active and archived changes. Options:
   GitHub — is refused unless `--direct` records an explicit direct
   delivery. `--direct` works on any branch: no PR is looked up for it, and only
   your answer settles it. A change whose artifact type sets `delivery: none`
-  takes no branch: `--branch`, `--direct`, `--ticket` and `--pr` exit non-zero, write
-  nothing, and name its type.
+  takes no branch: `--branch`, `--direct`, `--ticket`, `--kind` and `--pr` exit
+  non-zero, write nothing, and name its type.
 - `--not-applicable <reason>` records that no branch delivers the change.
 - `--pr <url>` records the PR. A refresh keeps it over one it finds, and uses
   its head ref to recover the head of a deleted branch.

@@ -460,7 +460,22 @@ export async function runWorkingWorktreeCommand(
       else printPruned(result);
       return;
     }
-    await loadSubmitPaths(companion);
+    try {
+      await loadSubmitPaths(companion);
+    } catch (error) {
+      if (!parsed.json) throw error;
+      const refused: WorktreeResult = {
+        workset: "change" in parsed ? parsed.change : parsed.target,
+        ok: false,
+        repositories: [],
+        diagnostics: [errorMessage(error)],
+        warnings: [],
+      };
+      reportProblems(refused.diagnostics, refused.warnings);
+      print.info(JSON.stringify(refused, null, 2));
+      process.exitCode = 1;
+      return;
+    }
     let ticket: string | undefined;
     if (parsed.ticket !== undefined) {
       if (!isJiraKey(parsed.ticket)) {
