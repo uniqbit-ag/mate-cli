@@ -742,6 +742,9 @@ describe("workspace gate wiring", () => {
       at("acme-elsewhere", acme.plain, "workset/acme-fix"),
     ]);
     spyOn(mate, "pendingArtifacts").mockImplementation(async () => ({ pending: [] }));
+    const patterns = spyOn(mate, "worksetBranchPatterns").mockImplementation(async () => [
+      "^spike$",
+    ]);
     activate({ subscriptions } as never);
     await handlers.get("mate.refresh")!();
     expect(contexts.get("mate.workspaceReady")).toBe(true);
@@ -765,8 +768,9 @@ describe("workspace gate wiring", () => {
       ]),
     ).toEqual([
       ["acme-fix", "workset/acme-fix · Workset", undefined],
-      ["api", undefined, [["scratch", "spike"]]],
+      ["api", undefined, [["scratch", "spike · Workset"]]],
     ]);
+    expect(patterns).toHaveBeenCalledWith(acme.umbrella);
     expect(worktrees[0]!.command?.arguments).toEqual([
       { fsPath: acme.mirrored, scheme: "file" },
       { forceNewWindow: true },

@@ -6,7 +6,14 @@
 
 - `.mate/config/workflow.yaml` takes a `branch` section: `template`, `kinds`, `ticket` and `protected`. It wins over `branchTemplate`, `ticket` and `protectedBranches` on the openspec capability, which still apply for each key `branch` leaves out. `mate artifact link` warns about a capability setting that `branch` overrides. With the openspec capability, the file may hold `branch` alone and keeps the built-in stages.
 - A template may hold `{kind}`, such as `{kind}/{ticket}-{workset}`. `mate artifact link` and `mate working worktree` take `--kind <kind>`, and apply offers a kind with a new branch. Link results carry `kinds`.
-- Existing branches under the capability's replaced `branchTemplate` or the default template are still found.
+- The fixed text of `branch.template` may not read as a Jira key, such as `team-1/`: every branch would seem to carry that ticket.
+- `mate working worktree` gives a new branch the kind of the Workset's branches in its other repositories, and warns when the kinds differ.
+- `mate workflow list --json` prints `worksetBranches`, patterns of the branch names the template gives Worksets. The VS Code extension marks Workset worktrees by them.
+- A Workset record names its Workset even when a change's branch name holds another id.
+- Existing branches under the capability's replaced `branchTemplate` or the default template are still found. Keep `branchTemplate` until those branches are recorded or merged.
+- A change without a Workset record keeps its own name as Workset id when its branch only happens to fit the team's template, such as `feature/ABC-123-retry`.
+- `mate workflow branch` reads no Ticket from a Workset id or the template's fixed text.
+- Suggested `mate artifact link` commands name the repository with `--repository`.
 - **Raise the floor.** A `branch` section needs `engines.mate: ">=1.1.0-canary.6"`; an older mate reads such a workflow as invalid.
 - `mate working worktree` now refuses an invalid workflow declaration, as the `mate artifact` commands do.
 - **`mate companion setup --ticket` is gone**, and so is the wizard's Tickets step. Scripts that pass `--ticket` now fail with a hint: drop it, and set `branch.ticket` in `.mate/config/workflow.yaml` for Jira. Setup keeps a `ticket` already saved on the openspec capability, and it still applies while the workflow sets no `branch.ticket`.

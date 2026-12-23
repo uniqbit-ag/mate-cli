@@ -48,6 +48,11 @@ export interface DeliveryBranchOptions {
    * kind of the Workset's existing or recorded branches, else the default kind.
    */
   kind?: string | null;
+  /**
+   * The kind of the Workset's branches in its other repositories: names a new branch when neither
+   * `kind` nor a recorded or existing branch gives one.
+   */
+  siblingKind?: string | null;
 }
 
 export interface DeliveryBranchResolution {
@@ -58,7 +63,7 @@ export interface DeliveryBranchResolution {
   /** The `dependsOn` changes whose branch `branch` is; empty when it is not inherited. */
   inheritedFrom: string[];
   diagnostics: string[];
-  /** Set when the companion's branch template is invalid and the default applies. */
+  /** What the companion's branch settings leave unused: an invalid template, or one overridden. */
   templateDiagnostic?: string;
 }
 
@@ -410,6 +415,8 @@ async function branchOf(
   const found = await members(companionPath, layouts, consulted);
   const records = found.flatMap((member) => (member.record ? [member.record] : []));
   const changes = found.map((member) => member.change).join(" ") || "<change>";
+  const linkCommand = (branch: string) =>
+    `mate artifact link ${changes}${repository ? ` --repository ${repository}` : ""} --branch ${branch}`;
   const recordedKinds = distinct(
     records.flatMap((record) =>
       record.deliveries.map((delivery) =>
@@ -419,8 +426,9 @@ async function branchOf(
       ),
     ),
   );
+  const unrecordedKind = recordedKinds.length === 0 ? options.siblingKind : null;
   let named = defaultDeliveryBranch(worksetId, ticket, template, {
-    kind: kind ?? (recordedKinds.length === 1 ? recordedKinds[0] : null),
+    kind: kind ?? (recordedKinds.length === 1 ? recordedKinds[0] : unrecordedKind),
     kinds,
   });
   if (options.ticket && !template.includes("{ticket}")) {
@@ -485,7 +493,7 @@ async function branchOf(
           kinds,
         });
         diagnostics.push(
-          `To change the ticket of ${branch} before it is pushed, run \`git branch -m ${branch} ${renamed}\`, then \`mate artifact link ${changes} --branch ${renamed}\`.`,
+          `To change the ticket of ${branch} before it is pushed, run \`git branch -m ${branch} ${renamed}\`, then \`${linkCommand(renamed)}\`.`,
         );
       }
       return resolved(branch);
@@ -536,7 +544,7 @@ async function branchOf(
   const reportNotUsed = () => {
     for (const [branch, reason] of passed) {
       diagnostics.push(
-        `Existing ${branch} is not used: ${reason} names ${named}; to keep it, run \`mate artifact link ${changes} --branch ${branch}\`.`,
+        `Existing ${branch} is not used: ${reason} names ${named}; to keep it, run \`${linkCommand(branch)}\`.`,
       );
     }
   };
@@ -545,7 +553,7 @@ async function branchOf(
     chosen: string,
     { hasRef: has }: DeliveryCheckout,
   ): Promise<string> => {
-    const viaBranch = `record the branch to deliver with \`mate artifact link ${changes} --branch <branch>\`.`;
+    const viaBranch = `record the branch to deliver with \`${linkCommand("<branch>")}\`.`;
     if (rivals.length !== 1) return viaBranch;
     const rival = rivals[0]!;
     const localOnly =
@@ -658,12 +666,12 @@ async function branchOf(
  * branch searches the given kind, else every configured kind, matches under several kinds (plain
  * or with a ticket) leaving none, and
  * a computed name takes the given kind, else the single kind of the Workset's existing or
- * recorded branches, else the default kind; a given kind skips the previous templates, naming
+ * recorded branches, else `siblingKind`, else the default kind; a given kind skips the previous templates, naming
  * their branches in `diagnostics`, and names no new branch while one under another kind exists. A
  * branch that is another known Workset's or change's plain name is not this Workset's, and one with
  * a lower-case key, unless it is the ticket, counts only where no other branch does. Direct
  * deliveries are not a Workset's branch. The template is the companion's; an invalid one
- * counts as the default and is named in `templateDiagnostic`. Existence and merges are read
+ * counts as the default. `templateDiagnostic` names an invalid or overridden setting. Existence and merges are read
  * in `checkout`, local branch first, so callers fetch before resolving; an existing branch that
  * is not inherited but already merged is kept, with a diagnostic. A null checkout gives
  * the computed name with `source` null. A damaged record throws, as when it is read on its own.

@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../framework";
+import { matchBranchTemplate } from "../../runtime/branch-template";
 import { gitEnvironment, withoutAskPass } from "../../runtime/companion-git";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { errorMessage } from "../../runtime/error-message";
@@ -12,8 +13,12 @@ import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { readWrapState, WRAP_RUNTIMES } from "../../runtime/wrap-state";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { changeNameOf, type ChangeLocation } from "../change-layout";
-import { classifyBranch, configuredProtection } from "../delivery/branches";
-import { deliveryCheckout } from "../delivery/checkout";
+import {
+  classifyBranch,
+  companionBranchTemplate,
+  configuredProtection,
+} from "../delivery/branches";
+import { deliveryCheckout, type DeliveryCheckout } from "../delivery/checkout";
 import { type DeliveryRecord, readDeliveryRecord } from "../delivery/record";
 import { locateTypedChange } from "../delivery/record-delivery";
 import {
@@ -421,6 +426,8 @@ interface Plan {
 interface Target {
   id: string;
   repositories: readonly string[];
+  /** The change the worktrees are for; its own Delivery Record then counts too. */
+  change?: string;
 }
 
 async function recordTarget(companionPath: string, worksetId: string): Promise<Target | string[]> {
@@ -525,9 +532,17 @@ async function planWorktrees(
   const planOptions: PlanOptions = protection
     ? { ...options, protectedPatterns: protection.patterns }
     : options;
-  const checked = await Promise.all(
+  const located = await Promise.all(
     target.repositories.map((repository) =>
-      planRepository(companionPath, target.id, repository, git, index, warnings, planOptions),
+      locateRepository(companionPath, target, repository, git, index, warnings, planOptions),
+    ),
+  );
+  const settled = options.kind
+    ? located
+    : await withOneKind(companionPath, target.id, located, warnings);
+  const checked = await Promise.all(
+    settled.map((entry) =>
+      Array.isArray(entry) ? entry : planRepository(target.id, entry, git, warnings, planOptions),
     ),
   );
   const plans = checked.filter((entry): entry is Plan => !Array.isArray(entry));
@@ -593,15 +608,64 @@ async function isMirrorOf(
   return link !== null && link.id === repositoryId && (await canonical(link.path)) === folder;
 }
 
-async function planRepository(
+type BranchResolution = Awaited<ReturnType<typeof resolveDeliveryBranch>>;
+
+interface LocatedRepository {
+  repository: string;
+  linked: LinkedCheckout;
+  checkout: DeliveryCheckout;
+  resolution: BranchResolution;
+  resolve(siblingKind: string): Promise<BranchResolution>;
+}
+
+async function withOneKind(
   companionPath: string,
   worksetId: string,
+  located: readonly (LocatedRepository | string[])[],
+  warnings: string[],
+): Promise<(LocatedRepository | string[])[]> {
+  if (located.length < 2) return [...located];
+  const { template, kinds } = await companionBranchTemplate(companionPath);
+  const kindOf = ({ resolution: { branch } }: LocatedRepository) =>
+    branch === null
+      ? null
+      : (matchBranchTemplate(template, branch, worksetId, kinds)?.kind ?? null);
+  const kindsOf = (entries: readonly LocatedRepository[]) => [
+    ...new Set(entries.map(kindOf).filter((kind) => kind !== null)),
+  ];
+  const found = located.filter((entry): entry is LocatedRepository => !Array.isArray(entry));
+  const isNew = (entry: LocatedRepository) => entry.resolution.source === "new";
+  if (!found.some(isNew)) return [...located];
+  const existing = kindsOf(found.filter((entry) => !isNew(entry)));
+  const settled =
+    existing.length === 1
+      ? await Promise.all(
+          located.map(async (entry) =>
+            Array.isArray(entry) || !isNew(entry)
+              ? entry
+              : { ...entry, resolution: await entry.resolve(existing[0]!) },
+          ),
+        )
+      : [...located];
+  const kinded = settled.filter(
+    (entry): entry is LocatedRepository => !Array.isArray(entry) && kindOf(entry) !== null,
+  );
+  if (kindsOf(kinded).length > 1) {
+    const listed = kinded.map((entry) => `${entry.repository}: ${entry.resolution.branch}`);
+    warnings.push(`Workset ${worksetId}'s branches have different kinds (${listed.join(", ")}).`);
+  }
+  return settled;
+}
+
+async function locateRepository(
+  companionPath: string,
+  { id: worksetId, change }: Target,
   repository: string,
   git: GitRunner,
   index: LinkedIndex,
   warnings: string[],
-  { ticket, kind, takeBranch, protectedPatterns }: PlanOptions,
-): Promise<Plan | string[]> {
+  { ticket, kind }: PlanOptions,
+): Promise<LocatedRepository | string[]> {
   const { linked, missing } = linkedCheckout(index, repository);
   if (!linked) {
     const identity = await resolveWorksetBranch(companionPath, worksetId, repository);
@@ -634,11 +698,26 @@ async function planRepository(
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     }),
   );
-  const resolution = await resolveDeliveryBranch(
-    checkout,
-    { companionPath, repository, worksetId },
-    { ...(ticket ? { ticket } : {}), ...(kind ? { kind } : {}) },
-  );
+  const resolve = (siblingKind?: string) =>
+    resolveDeliveryBranch(
+      checkout,
+      { companionPath, repository, ...(change === undefined ? { worksetId } : { change }) },
+      {
+        ...(ticket ? { ticket } : {}),
+        ...(kind ? { kind } : {}),
+        ...(siblingKind ? { siblingKind } : {}),
+      },
+    );
+  return { repository, linked, checkout, resolution: await resolve(), resolve };
+}
+
+async function planRepository(
+  worksetId: string,
+  { repository, linked, checkout, resolution }: LocatedRepository,
+  git: GitRunner,
+  warnings: string[],
+  { takeBranch, protectedPatterns }: PlanOptions,
+): Promise<Plan | string[]> {
   const { templateDiagnostic } = resolution;
   if (templateDiagnostic && !warnings.includes(templateDiagnostic)) {
     warnings.unshift(templateDiagnostic);
@@ -927,7 +1006,13 @@ export async function createChangeWorktrees(
     deps.git ?? runGit,
     (deps.cwd ?? process.cwd)(),
   );
-  return createTargetWorktrees(companionPath, change, target, options, deps);
+  return createTargetWorktrees(
+    companionPath,
+    change,
+    Array.isArray(target) ? target : { id: target.id, repositories: target.repositories, change },
+    options,
+    deps,
+  );
 }
 
 async function createTargetWorktrees(

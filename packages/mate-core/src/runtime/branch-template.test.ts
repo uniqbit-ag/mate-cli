@@ -76,6 +76,14 @@ describe("parseBranchTemplate", () => {
     });
   });
 
+  test("fixed text that reads as a Jira key is kept", () => {
+    expect(parseBranchTemplate("team-1/{ticket}-{workset}")).toEqual({
+      template: "team-1/{ticket}-{workset}",
+      kinds: [],
+      diagnostic: null,
+    });
+  });
+
   test("{kind} falls back to the default: it needs kinds, which only the workflow sets", () => {
     const setting = parseBranchTemplate("{kind}/{workset}");
     expect(setting.template).toBe(DEFAULT_BRANCH_TEMPLATE);
@@ -203,6 +211,7 @@ describe("branchSettingProblem", () => {
     ["acme/{kind}/{workset}", ["feature", "bugfix"]],
     ["{kind}/{workset}", ["hot-fix", "v2", "2-1"]],
     ["feature/{ticket}-{workset}", undefined],
+    ["team1/{ticket}-{workset}", undefined],
   ])("%p with kinds %p is valid", (template, kinds) => {
     expect(branchSettingProblem(template, kinds)).toBe(null);
   });
@@ -223,6 +232,9 @@ describe("branchSettingProblem", () => {
     ["{kind}/{workset}", "feature", "kinds", "not a non-empty list"],
     ["{kind}/{workset}", ["feature", "feature"], "kinds", "repeats a name"],
     ["feature/{workset}", ["feature"], "kinds", "needs {kind} in the template"],
+    ["team-1/{ticket}-{workset}", undefined, "template", 'puts "team-1", which reads as'],
+    ["{kind}-2/{workset}", ["feature"], "template", 'puts "feature-2", which reads as'],
+    ["feature/{workset}-2", undefined, "template", 'puts "fix-2", which reads as'],
   ])("%p with kinds %p breaks %s", (template, kinds, key, rule) => {
     const problem = branchSettingProblem(template, kinds);
     expect(problem?.key).toBe(key as "template" | "kinds");

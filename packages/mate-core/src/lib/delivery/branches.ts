@@ -260,7 +260,7 @@ export function configuredBranchTemplate(
   const ignored =
     openspec?.branchTemplate === undefined
       ? null
-      : `branchTemplate on the openspec capability is ignored for new branches: ${WORKFLOW_FILE} sets branch.template.`;
+      : `branchTemplate on the openspec capability is ignored for new branches: ${WORKFLOW_FILE} sets branch.template. Existing branches are still found by it; keep it until they are recorded or merged.`;
   return {
     template: branch.template,
     kinds: [...branch.kinds],

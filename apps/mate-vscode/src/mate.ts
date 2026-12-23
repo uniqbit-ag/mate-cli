@@ -148,6 +148,16 @@ export function pendingArtifacts(cwd: string, run?: ShellRunner): Promise<Pendin
   return runMateJson<PendingJson>(["artifact", "pending", "--json", "--no-merge-check"], cwd, run);
 }
 
+/** Patterns of the branch names the companion gives Worksets; empty for a mate that reports none. */
+export async function worksetBranchPatterns(cwd: string, run?: ShellRunner): Promise<string[]> {
+  const list = await runMateJson<{ worksetBranches?: string[] }>(
+    ["workflow", "list", "--json"],
+    cwd,
+    run,
+  );
+  return list.worksetBranches ?? [];
+}
+
 function runLogin(command: string, cwd: string, run: ShellRunner = loginShell) {
   return run(command, cwd);
 }

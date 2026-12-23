@@ -35,6 +35,7 @@ import {
   stopClaude,
   stopOpenCode,
   prepareWorkspace,
+  worksetBranchPatterns,
   type BackgroundStart,
 } from "./mate";
 import { toPendingItems } from "./pending";
@@ -62,7 +63,7 @@ import {
   type Session,
 } from "./sessions";
 import { TerminalTracker } from "./terminals";
-import type { Worktree } from "./worktrees";
+import { worksetBranchTest, type Worktree } from "./worktrees";
 import { WorkspaceGate, resolveWorkspaceState } from "./workspace";
 
 const NO_REPOSITORY =
@@ -408,15 +409,16 @@ export function activate(context: vscode.ExtensionContext): void {
   const worktrees = new Section(
     "mate.worktrees",
     forRepository(async (repository) => {
-      const worksets = await repositoryView(repository).then(
-        (view) => view.worksets,
-        () => [],
-      );
-      const branches = new Set(worksets.flatMap((workset) => workset.branch ?? []));
+      const view = await repositoryView(repository).catch(() => null);
+      const recorded = new Set(view?.worksets.flatMap((workset) => workset.branch ?? []));
+      const patterns = view?.changes.linked
+        ? await worksetBranchPatterns(repository.root).catch(() => [])
+        : [];
+      const isWorksetBranch = worksetBranchTest(recorded, patterns);
       if (repository.kind === "checkout") {
-        return { items: (await listWorktrees(repository.root, branches)).map(worktreeItem) };
+        return { items: (await listWorktrees(repository.root, isWorksetBranch)).map(worktreeItem) };
       }
-      const { mirrored, children } = await umbrellaWorktrees(repository, branches);
+      const { mirrored, children } = await umbrellaWorktrees(repository, isWorksetBranch);
       return {
         items: [
           ...mirrored.map(worktreeItem),

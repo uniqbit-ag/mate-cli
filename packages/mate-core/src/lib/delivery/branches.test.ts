@@ -175,6 +175,7 @@ describe("configuredBranchTemplate", () => {
     const setting = configuredBranchTemplate(legacy, declared(kinded));
     expect(setting).toMatchObject(kinded);
     expect(setting.diagnostic).toContain("branchTemplate on the openspec capability is ignored");
+    expect(setting.diagnostic).toContain("keep it until they are recorded or merged");
     expect(setting.fallbackDiagnostic).toBeNull();
   });
 

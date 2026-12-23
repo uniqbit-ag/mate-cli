@@ -59,6 +59,7 @@ import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
+import { configuredWorksetBranches } from "../../../lib/workset/groups";
 import { isAgentShell } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
@@ -548,6 +549,8 @@ export interface PathSummary {
 export interface PathList {
   ok: true;
   paths: PathSummary[];
+  /** Regular expression sources; a branch that matches one is named as a Workset's branch. */
+  worksetBranches: string[];
 }
 
 function stageSummary(stage: WorkflowStage): StageSummary {
@@ -580,7 +583,8 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
- *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`).
+ *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
+ *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets.
  *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
  *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
@@ -589,7 +593,10 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
-  if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
+  if (run.json) {
+    const worksetBranches = await configuredWorksetBranches(resolved.companionPath);
+    return run.emitOut(JSON.stringify({ ok: true, paths, worksetBranches } satisfies PathList));
+  }
   for (const entry of paths) {
     run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);

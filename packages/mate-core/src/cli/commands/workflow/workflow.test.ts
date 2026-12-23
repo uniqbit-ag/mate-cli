@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
+import { writeWorkflowBranch } from "../../../../test/workflow-branch";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
 import {
   STAGE_TEXTS_VERSION,
@@ -1183,6 +1184,28 @@ describe("mate workflow branch", () => {
       expect(await on("fix", "feature/fix-12-fix")).toMatchObject({ ticket: null });
     });
 
+    test("reads no other key from a Workset id without a record or the template's fixed text", async () => {
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: openspec\n    ticket: jira\n    branchTemplate: release-2/{ticket}-{workset}\n",
+      );
+      const on = async (name: string) => {
+        const dir = await change(
+          "acme-encoding",
+          "",
+          `version: 1\nchange: acme-encoding\ndeliveries:\n  - repository: acme/web\n    branch: ${name}\n`,
+        );
+        await names(dir, "proposal.md", "ABC-123");
+        out = [];
+        return branch(name);
+      };
+      for (const name of ["workset/utf-8-fix", "release-2/acme", "release-2/ABC-123-utf-8-fix"]) {
+        expect(await on(name)).toMatchObject({ workset: null, ticket: "ABC-123" });
+      }
+      expect(await on("release-2/ABC-999-acme")).toMatchObject({ ticket: null });
+      expect(await on("release-2/abc-999-acme-encoding")).toMatchObject({ ticket: null });
+    });
+
     test("a missing framework.yaml is not created and an unreadable one turns tickets off", async () => {
       await names(await delivered("acme-login", "acme/web"), "proposal.md", "ABC-123");
       const framework = path.join(companion, ".mate", "config", "framework.yaml");
@@ -1489,6 +1512,26 @@ ${TAIL}`;
     const login = await json<ChangeNext>("next", "acme-login");
     expect(login.workflow).toBe("default");
     expect(login.optional.map((action) => action.skill)).toContain("mate-show-me");
+  });
+
+  test("list --json gives the patterns of the Worksets' branch names", async () => {
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: openspec\n    branchTemplate: team/{ticket}-{workset}\n",
+    );
+    writeWorkflowBranch(companion, {
+      template: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    });
+
+    const { worksetBranches } = await json<PathList>("list");
+
+    const named = (branch: string) =>
+      worksetBranches.some((pattern) => new RegExp(pattern).test(branch));
+    expect(
+      ["feature/acme", "bugfix/ABC-123-acme", "team/acme", "workset/acme"].filter(named),
+    ).toHaveLength(4);
+    expect(["main", "spike", "hotfix/acme", "feature/acme/x"].filter(named)).toEqual([]);
   });
 
   test("list --json describes the default path first, then the named ones", async () => {

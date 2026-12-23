@@ -115,12 +115,29 @@ export interface BranchSettingProblem {
 
 /**
  * Why a template with its `kinds` is unusable, or null for a valid pair. `{kind}` needs a valid
- * `kinds` list, and `kinds` needs `{kind}`.
+ * `kinds` list, and `kinds` needs `{kind}`. Fixed text that reads as a Jira key is refused.
  */
 export function branchSettingProblem(
   value: unknown,
   kindsValue: unknown,
 ): BranchSettingProblem | null {
+  return shapeProblem(value, kindsValue) ?? fixedKeyProblem(value as string, kindsValue);
+}
+
+function fixedKeyProblem(template: string, kindsValue: unknown): BranchSettingProblem | null {
+  for (const shaped of perKind(template, (kindsValue as string[] | undefined) ?? [])) {
+    const [key] = keysInBranch(applyBranchTemplate(shaped, "acme-fix", null, NO_KINDS));
+    if (key !== undefined) {
+      return {
+        key: "template",
+        rule: `its fixed text puts ${JSON.stringify(key)}, which reads as a Jira key, into every branch name`,
+      };
+    }
+  }
+  return null;
+}
+
+function shapeProblem(value: unknown, kindsValue: unknown): BranchSettingProblem | null {
   if (typeof value !== "string") return { key: "template", rule: "it is not a string" };
   if (!hasKind(value)) {
     if (kindsValue !== undefined)
@@ -136,12 +153,13 @@ export function branchSettingProblem(
 
 /**
  * The openspec capability's legacy `branchTemplate`, which has no `kinds`: absent means the
- * default, invalid (`{kind}` included) the default with a diagnostic.
+ * default, invalid (`{kind}` included) the default with a diagnostic. Fixed text that reads as a
+ * Jira key stays accepted, so a companion that already uses it keeps its branches.
  */
 export function parseBranchTemplate(value: unknown): BranchTemplateSetting {
   if (value === undefined)
     return { template: DEFAULT_BRANCH_TEMPLATE, kinds: [], diagnostic: null };
-  const problem = branchSettingProblem(value, undefined);
+  const problem = shapeProblem(value, undefined);
   if (problem === null) return { template: value as string, kinds: [], diagnostic: null };
   return {
     template: DEFAULT_BRANCH_TEMPLATE,
@@ -205,6 +223,23 @@ export function branchTemplatePrefixes(
   return [...new Set(perKind(template, kinds).map(branchTemplatePrefix))];
 }
 
+/** `branch` without the template's fixed text around its placeholders, `{kind}` included. */
+export function withoutFixedText(
+  template: BranchTemplate,
+  branch: string,
+  kinds: readonly string[],
+): string {
+  for (const shaped of perKind(template, kinds)) {
+    const prefix = branchTemplatePrefix(shaped);
+    const suffix = shaped.slice(shaped.lastIndexOf("}") + 1);
+    if (branch.length > prefix.length + suffix.length && branch.startsWith(prefix)) {
+      if (branch.endsWith(suffix))
+        return branch.slice(prefix.length, branch.length - suffix.length);
+    }
+  }
+  return branch;
+}
+
 function escape(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -232,6 +267,28 @@ function matchKinded(
 const WORKSET_NAME = "([a-z0-9]+(?:-[a-z0-9]+)*)";
 
 /**
+ * Regular expression sources for the Workset branches the template names under any of `kinds`;
+ * the first group holds the Workset id.
+ */
+export function worksetBranchPatterns(
+  template: BranchTemplate,
+  kinds: readonly string[],
+): string[] {
+  return perKind(template, kinds).flatMap((shaped) =>
+    [...new Set([shaped, withoutTicket(shaped)])].map((form) => {
+      const source = form
+        .split(/(\{ticket\}|\{workset\})/)
+        .map((part) => {
+          if (part === "{ticket}") return `${JIRA_PROJECT_UPPER}-\\d+`;
+          return part === "{workset}" ? WORKSET_NAME : escape(part);
+        })
+        .join("");
+      return `^${source}$`;
+    }),
+  );
+}
+
+/**
  * The id of the Workset whose branch the template names `branch`, under any of `kinds`; null for
  * another branch. Only an upper-case key counts as a ticket, since a lower-case one may be words
  * of the id.
@@ -241,18 +298,9 @@ export function worksetIdInBranch(
   branch: string,
   kinds: readonly string[],
 ): string | null {
-  for (const shaped of perKind(template, kinds)) {
-    for (const form of new Set([shaped, withoutTicket(shaped)])) {
-      const source = form
-        .split(/(\{ticket\}|\{workset\})/)
-        .map((part) => {
-          if (part === "{ticket}") return `${JIRA_PROJECT_UPPER}-\\d+`;
-          return part === "{workset}" ? WORKSET_NAME : escape(part);
-        })
-        .join("");
-      const id = new RegExp(`^${source}$`).exec(branch)?.[1];
-      if (id) return id;
-    }
+  for (const pattern of worksetBranchPatterns(template, kinds)) {
+    const id = new RegExp(pattern).exec(branch)?.[1];
+    if (id) return id;
   }
   return null;
 }

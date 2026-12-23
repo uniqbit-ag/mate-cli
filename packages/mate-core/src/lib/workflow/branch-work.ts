@@ -3,7 +3,8 @@ import path from "node:path";
 import { companionGit } from "../../runtime/companion-git";
 import { changeNameOf } from "../change-layout";
 import { fileExists } from "../fs-utils";
-import { readOnlyTicketFormat } from "../delivery/branches";
+import { withoutFixedText } from "../../runtime/branch-template";
+import { readOnlyBranchTemplate, readOnlyTicketFormat } from "../delivery/branches";
 import type { DeclaredTicket } from "../delivery/overlap";
 import { branchTicketKeys, sameRepository, type DeliveryRecord } from "../delivery/record";
 import {
@@ -15,6 +16,7 @@ import {
   type RemoteRepo,
 } from "../delivery/remote";
 import { pendingRef, stagingRemote } from "../delivery/staging/refs";
+import { configuredWorksetIds } from "../workset/groups";
 import { readWorksets } from "../workset/record";
 import type { Workflow, WorkflowPaths } from "./declaration";
 import { openWork, type WorkItem } from "./work";
@@ -68,20 +70,32 @@ function withoutIdentity(branch: string, id: string): string {
   return branch.replace(new RegExp(`(?<![A-Za-z0-9])${literal}(?![A-Za-z0-9]|-\\d)`), "");
 }
 
-function changesTicket(
-  tickets: readonly DeclaredTicket[],
+/** The parts of a branch name that may hold a ticket: no fixed template text and no identity. */
+async function ticketPartOf(
+  companionPath: string,
   branch: string,
-  identities: readonly string[],
-): string | null {
+  known: readonly string[],
+): Promise<string> {
+  const [{ template, kinds, replaced }, idOf] = await Promise.all([
+    readOnlyBranchTemplate(companionPath),
+    configuredWorksetIds(companionPath),
+  ]);
+  const own = withoutFixedText(template, branch, kinds);
+  const named =
+    own === branch && replaced !== undefined ? withoutFixedText(replaced, branch, []) : own;
+  const rest = known
+    .toSorted((a, b) => b.length - a.length)
+    .reduce((left, id) => withoutIdentity(left, id), named);
+  const id = rest === named ? idOf(branch) : null;
+  return id === null ? rest : withoutIdentity(rest, id);
+}
+
+function changesTicket(tickets: readonly DeclaredTicket[], ticketPart: string): string | null {
   if (tickets.some((ticket) => ticket.unclear)) return null;
   const keys = new Set(tickets.flatMap(({ key }) => key ?? []));
   if (keys.size !== 1) return null;
   const key = [...keys][0]!;
-  const inBranch = branchTicketKeys(
-    identities
-      .toSorted((a, b) => b.length - a.length)
-      .reduce((rest, id) => withoutIdentity(rest, id), branch),
-  );
+  const inBranch = branchTicketKeys(ticketPart);
   return inBranch.length === 0 || inBranch.includes(key) ? key : null;
 }
 
@@ -177,7 +191,11 @@ export async function readBranchWork(
     createUrl: pullRequestCreateUrl(checkout.remote, branch, forge),
     workset: record?.id ?? null,
     ticket:
-      record?.ticket ?? changesTicket(tickets, branch, [...names, ...holders.map(({ id }) => id)]),
+      record?.ticket ??
+      changesTicket(
+        tickets,
+        await ticketPartOf(companionPath, branch, [...names, ...holders.map(({ id }) => id)]),
+      ),
     changes,
   };
 }

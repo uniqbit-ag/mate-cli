@@ -269,7 +269,9 @@ dropped, so the example names `feature/ABC-123-acme-retry` with a ticket and
 invalid: `mate workflow list` names the problem, and `mate artifact link` and
 `mate working worktree` refuse until it is fixed. Recorded branches are never
 renamed, and unrecorded branches made under the default template
-`workset/{ticket}-{workset}` are still found after the switch.
+`workset/{ticket}-{workset}` are still found after the switch. A `branchTemplate`
+on the openspec capability names no new branch then, but still finds the ones it
+named: keep it until those are recorded or merged.
 
 With the openspec capability, the file may hold `branch` alone and keeps the
 built-in stages. Without it, the file declares its stages too. The section
@@ -292,10 +294,13 @@ names `feature/acme-retry` by default and `bugfix/ABC-123-acme-retry` for a bug
 with a ticket. Apply offers a kind with the branch (`1 bugfix ABC-123`), and
 `mate artifact link` and `mate working worktree` take `--kind`. Kinds are lower
 case letters, digits, `-` or `_`, without a part that reads as a Jira key, such
-as `hotfix-2`; `{kind}` without `kinds`, or `kinds` without
+as `hotfix-2`; the template's fixed text may not hold one either, such as
+`team-1/`. `{kind}` without `kinds`, or `kinds` without
 `{kind}`, is invalid. An existing branch is found under any kind, and a new
 ticket keeps its kind; a given kind looks only under itself, and is refused
-when only a branch under another kind exists.
+when only a branch under another kind exists. In a Workset with several
+repositories, a new branch takes the kind of its branches in the others; when
+those differ, mate warns.
 
 Then apply implements the tasks. Open your PR whenever you
 like; mate does not open, merge, or push anything.

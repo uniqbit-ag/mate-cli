@@ -173,7 +173,7 @@ describe("resolveDeliveryBranch", () => {
     const resolution = await resolve("acme-login", existing(), "ABC-2");
     expect(resolution.branch).toBe("workset/abc-1-acme-login");
     expect(resolution.diagnostics.join()).toContain(
-      "run `git branch -m workset/abc-1-acme-login workset/ABC-2-acme-login`, then `mate artifact link acme-a acme-b --branch workset/ABC-2-acme-login`",
+      "run `git branch -m workset/abc-1-acme-login workset/ABC-2-acme-login`, then `mate artifact link acme-a acme-b --repository acme/web --branch workset/ABC-2-acme-login`",
     );
     const same = await resolve("acme-login", existing(), "ABC-1");
     expect(same.diagnostics.join()).not.toContain("git branch -m");
@@ -500,7 +500,7 @@ describe("a branch template with {kind}", () => {
     const plain = await find(["refs/heads/feature/acme-fix"], { kind: "bugfix" });
     expect(plain).toMatchObject({ branch: null, source: null });
     expect(plain.diagnostics).toEqual([
-      "Workset acme-fix already has feature/acme-fix under another kind; to change its kind before it is pushed, run `git branch -m feature/acme-fix bugfix/acme-fix`, else record the branch to deliver with `mate artifact link acme-fix --branch <branch>`.",
+      "Workset acme-fix already has feature/acme-fix under another kind; to change its kind before it is pushed, run `git branch -m feature/acme-fix bugfix/acme-fix`, else record the branch to deliver with `mate artifact link acme-fix --repository acme/web --branch <branch>`.",
     ]);
     const ticketed = await find(["refs/remotes/origin/app/ABC-1-acme-fix"], {
       kind: "bugfix",
@@ -533,7 +533,7 @@ describe("a branch template with {kind}", () => {
       kind: "bugfix",
     });
     expect(two.diagnostics).toEqual([
-      "Workset acme-fix already has feature/acme-fix, app/acme-fix under another kind; record the branch to deliver with `mate artifact link acme-fix --branch <branch>`.",
+      "Workset acme-fix already has feature/acme-fix, app/acme-fix under another kind; record the branch to deliver with `mate artifact link acme-fix --repository acme/web --branch <branch>`.",
     ]);
   });
 
@@ -585,7 +585,7 @@ describe("a branch template with {kind}", () => {
     const resolution = await find(["refs/heads/workset/acme-fix"], { kind: "bugfix" });
     expect(resolution).toMatchObject({ branch: "bugfix/acme-fix", source: "new" });
     expect(resolution.diagnostics).toEqual([
-      "Existing workset/acme-fix is not used: kind bugfix names bugfix/acme-fix; to keep it, run `mate artifact link acme-fix --branch workset/acme-fix`.",
+      "Existing workset/acme-fix is not used: kind bugfix names bugfix/acme-fix; to keep it, run `mate artifact link acme-fix --repository acme/web --branch workset/acme-fix`.",
     ]);
     const ticketed = await find(["refs/heads/workset/ABC-1-acme-fix"], {
       kind: "bugfix",
@@ -761,7 +761,7 @@ describe("a given ticket over other existing branches", () => {
       const resolution = await resolve("acme-fix", existing(old), "ABC-123");
       expect(resolution).toMatchObject({ branch: "feature/ABC-123-acme-fix", source: "new" });
       expect(resolution.diagnostics).toEqual([
-        `Existing ${old} is not used: ticket ABC-123 names feature/ABC-123-acme-fix; to keep it, run \`mate artifact link acme-fix --branch ${old}\`.`,
+        `Existing ${old} is not used: ticket ABC-123 names feature/ABC-123-acme-fix; to keep it, run \`mate artifact link acme-fix --repository acme/web --branch ${old}\`.`,
       ]);
     }
   });
@@ -1305,10 +1305,13 @@ describe("a Workset known only by its Delivery Branch", () => {
     });
   });
 
-  test.each(["workset/login", "feature/login"])("a ticket keeps recorded %s", async (branch) => {
+  test.each([
+    ["workset/login", "login"],
+    ["feature/login", "acme-a"],
+  ])("a ticket keeps recorded %s, of Workset %s", async (branch, worksetId) => {
     if (branch.startsWith("feature/")) await branchTemplate("feature/{ticket}-{workset}");
     await record("acme-a", { branch });
     const result = await ofChange("acme-a", WEB, existing(branch), { ticket: "ABC-2" });
-    expect(result).toMatchObject({ worksetId: "login", branch });
+    expect(result).toMatchObject({ worksetId, branch });
   });
 });
