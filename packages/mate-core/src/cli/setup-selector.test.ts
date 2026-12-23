@@ -11,7 +11,6 @@ import {
   selectSetupCompatibilities,
   toggleSelectableItem,
   WIZARD_STEPS,
-  wizardStepsFor,
 } from "./setup-selector";
 
 function createInitialSelections(overrides: Partial<ReturnType<typeof getInitialSelections>> = {}) {
@@ -186,30 +185,11 @@ describe("selectSetupCompatibilities", () => {
   });
 
   test("wizard always has the agents, capabilities, and git mode steps", () => {
-    expect(WIZARD_STEPS).toEqual(["providers", "capabilities", "gitMode", "tickets"]);
-    expect(wizardStepsFor(new Set())).toEqual(["providers", "capabilities", "gitMode"]);
-    expect(wizardStepsFor(new Set(["openspec"]))).toEqual([...WIZARD_STEPS]);
-  });
-
-  test("tickets is a radio step with None first", () => {
-    expect(getItemsForStep("tickets").map((item) => item.id)).toEqual(["none", "jira"]);
-    const state = {
-      selectedProviders: new Set<string>(["claude"]),
-      selectedPackageManagers: new Set<string>(["bun"]),
-      selectedCapabilities: new Set<string>(["openspec"]),
-      selectedGitMode: "default" as const,
-    };
-    const jira = getItemsForStep("tickets").find((item) => item.id === "jira");
-    expect(selectRadioItem(state, jira!)).toMatchObject({
-      selectedGitMode: "default",
-      selectedTicket: "jira",
-    });
+    expect(WIZARD_STEPS).toEqual(["providers", "capabilities", "gitMode"]);
   });
 
   async function runWizard(
-    initial: Partial<ReturnType<typeof getInitialSelections>> & {
-      selectedTicket?: "none" | "jira";
-    },
+    initial: Partial<ReturnType<typeof getInitialSelections>>,
     keys: string[][],
   ) {
     const stdin = createTtyInput();
@@ -231,27 +211,11 @@ describe("selectSetupCompatibilities", () => {
     return { result: await selection, output: () => output };
   }
 
-  test("choosing Jira on the Tickets step resolves with it", async () => {
+  test("with openspec the wizard ends after Git Auto Mode at 3 / 3", async () => {
     const { result, output } = await runWizard({ capabilities: [{ name: "openspec" }] }, [
       ["\r", "\r"],
       ["\r"],
-      ["\u001b[B", "\r"],
-      ["\r"],
     ]);
-    expect(result?.selectedTicket).toBe("jira");
-    expect(output()).toContain("4 / 4");
-  });
-
-  test("a rerun preselects the saved Jira choice", async () => {
-    const { result } = await runWizard(
-      { capabilities: [{ name: "openspec" }], selectedTicket: "jira" },
-      [["\r", "\r"], ["\r"], ["\r"]],
-    );
-    expect(result?.selectedTicket).toBe("jira");
-  });
-
-  test("without openspec the wizard ends after Git Auto Mode at 3 / 3", async () => {
-    const { result, output } = await runWizard({}, [["\r", "\r"], ["\r"]]);
     expect(result).not.toBeNull();
     expect(output()).toContain("3 / 3");
     expect(output()).not.toContain("Tickets");
@@ -296,7 +260,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [{ name: "openspec" }, { name: "rtk" }],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
 
     expect(output).toContain("Agents");
@@ -331,7 +294,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [{ name: "rtk" }],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -378,7 +340,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -408,7 +369,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [{ name: "openspec" }],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -452,7 +412,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [{ name: "openspec" }],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -485,7 +444,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -514,7 +472,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -548,7 +505,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 
@@ -579,7 +535,6 @@ describe("selectSetupCompatibilities", () => {
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",
-      selectedTicket: "none",
     });
   });
 });

@@ -23,11 +23,12 @@ export const companionCommands: readonly CommandHelp[] = [
       ["--package-manager <name>", "Allow a package manager, such as bun", "repeatable"],
       ["--capability <name>", "Enable a capability, such as openspec", "repeatable"],
       ["--git-mode <auto|default>", "auto lets mate sync the companion with Git"],
-      ["--ticket <none|jira>", "Ticket format of branch names; needs openspec"],
     ],
     insteadOf: {
       "--openspec-schema":
         "Drop it: the schema is chosen per change, such as `--schema mate-minimal` when you create one.",
+      "--ticket":
+        'Set `branch.ticket` in .mate/config/workflow.yaml instead, which needs `engines.mate: ">=1.1.0-canary.6"` or later in framework.yaml; a saved openspec `ticket` still applies without it.',
     },
     notes: [
       "Any option skips the configuration picker.",

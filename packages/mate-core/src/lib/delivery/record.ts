@@ -11,10 +11,12 @@ import { scopedRepositories } from "../openspec-scopes";
 import {
   applyBranchTemplate,
   DEFAULT_BRANCH_TEMPLATE,
-  JIRA_PROJECT_UPPER,
+  keysInBranch,
   TICKET_KEY,
   type BranchTemplate,
-} from "./branch-template";
+  NO_KINDS,
+  type KindChoice,
+} from "../../runtime/branch-template";
 
 import { DELIVERY_FILE } from "../../runtime/pending-records";
 import { errnoCode } from "../../runtime/errno";
@@ -123,13 +125,6 @@ export interface DeliveryRecord {
 }
 
 const JIRA_KEY = new RegExp(`^${TICKET_KEY}$`);
-const AFTER_WORD_SEPARATOR = "(?:(?<![A-Za-z0-9_])|(?<=[a-z0-9]_))";
-const UPPER_CASE_KEY_IN_BRANCH = `${AFTER_WORD_SEPARATOR}${JIRA_PROJECT_UPPER}-\\d+(?!\\d)`;
-const KEY_WITHOUT_UNDERSCORE_IN_BRANCH = "(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\\d+(?!\\d)";
-const JIRA_KEYS = new RegExp(
-  `${UPPER_CASE_KEY_IN_BRANCH}|${KEY_WITHOUT_UNDERSCORE_IN_BRANCH}`,
-  "g",
-);
 
 export const JIRA_KEY_EXAMPLES = "ABC-123 or ABC_X-123";
 
@@ -143,10 +138,15 @@ export function normalizeJiraKey(value: string): string {
   return value.toUpperCase();
 }
 
+/** The distinct Jira keys in a branch name, upper-cased. */
+export function branchTicketKeys(branch: string): string[] {
+  return [...new Set(keysInBranch(branch).map(normalizeJiraKey))];
+}
+
 /** The single distinct Jira key in a branch name, upper-cased; null for none or several. */
 export function ticketCandidateOf(branch: string): string | null {
-  const keys = new Set((branch.match(JIRA_KEYS) ?? []).map(normalizeJiraKey));
-  return keys.size === 1 ? [...keys][0]! : null;
+  const keys = branchTicketKeys(branch);
+  return keys.length === 1 ? keys[0]! : null;
 }
 
 export type DeliveryPatch = Partial<Omit<Delivery, "repository">>;
@@ -201,12 +201,21 @@ export function legacyDeliveryWarning(anchorName: string): string {
  * The template's branch for a Workset; with the default template `workset/<workset-id>`, or
  * `workset/<TICKET>-<workset-id>` when a ticket is given.
  */
+export function defaultDeliveryBranch(worksetId: string, ticket?: string | null): string;
+/** A template with its kinds, so one with `{kind}` takes the given or default kind. */
+export function defaultDeliveryBranch(
+  worksetId: string,
+  ticket: string | null | undefined,
+  template: BranchTemplate,
+  kind: KindChoice,
+): string;
 export function defaultDeliveryBranch(
   worksetId: string,
   ticket?: string | null,
   template: BranchTemplate = DEFAULT_BRANCH_TEMPLATE,
+  kind: KindChoice = NO_KINDS,
 ): string {
-  return applyBranchTemplate(template, worksetId, ticket);
+  return applyBranchTemplate(template, worksetId, ticket, kind);
 }
 
 export function legacyDeliveryBranch(change: string): string {
