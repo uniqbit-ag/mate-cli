@@ -618,6 +618,11 @@ describe("no hook leaves the export", () => {
     ["a command as a key", WITH_COMMAND.replace(`run: "${COMMAND}"`, `run: { x: "${COMMAND}" }`)],
     ["a block scalar on its own line", withHook(`apply:\n        run: | ${SECRET}`)],
     ["a block scalar without a space", withHook(`apply:\n        run: |${SECRET}`)],
+    ["a body as a key of `publish`", withHook(`apply:\n        run: |\n      ${SECRET}: 1`)],
+    ["a body as an artifact type", withHook(`apply:\n        run: |\n  ${SECRET}: 1`)],
+    ["a key without a value", withHook("acme-tool --token=s3cret")],
+    ["an alias below a key", withHook("apply: { run: { acme-tool --token=s3cret: *x } }")],
+    ["an anchor below a key", withHook("apply: { acme-tool --token=s3cret: &x 1 }")],
     ["an invalid escape", withHook('apply: { run: "\\Uacme-tool" }')],
   ])("a problem does not quote it: %s", async (_, text) => {
     const workspace = text.replace("version: 1", "version: 1\nmode: workspace");

@@ -96,6 +96,24 @@ export class Problems {
   }
 }
 
+const PLAIN_KEY = /^[A-Za-z0-9_-]+$/;
+
+/** A misplaced hook can end up as a key, and most problems name the key they are about. */
+function findUnquotableKeys(node: unknown, at: string, problems: Problems): void {
+  if (isMap(node)) {
+    for (const { key, value } of node.items) {
+      const name = isScalar(key) ? String(key.value) : "";
+      const isMergeKey = isScalar(key) && typeof key.value === "symbol";
+      const plain = isMergeKey || PLAIN_KEY.test(name);
+      const place = keyAt(at, plain ? name : "?");
+      if (!plain) problems.add(place, "a key uses letters, digits, hyphens and underscores");
+      findUnquotableKeys(value, place, problems);
+    }
+  } else if (isSeq(node)) {
+    node.items.forEach((item, index) => findUnquotableKeys(item, `${at}[${index}]`, problems));
+  }
+}
+
 function findAnchors(node: unknown, at: string, problems: Problems): void {
   if (isAlias(node)) {
     problems.add(at, "aliases are not allowed");
@@ -845,6 +863,7 @@ export function parseDeclaration(
   for (const error of document.errors) {
     problems.add("", problems.quotesFile ? error.message : yamlProblem(error));
   }
+  if (!problems.quotesFile) findUnquotableKeys(document.contents, "", problems);
   if (problems.list.length > 0) return null;
   findAnchors(document.contents, "", problems);
   if (problems.list.length > 0) return null;
