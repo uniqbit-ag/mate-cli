@@ -538,7 +538,7 @@ describe.skipIf(!REAL_OPENSPEC)("the publication pre-flight at submit", () => {
     ["acme-login-ui", "acme-login-api"],
   ])(
     "a refused change published earlier counts as published for another group of the run, submitting %s then %s",
-    async (...order) => {
+    async (first, second) => {
       const fixture = await setup();
       loginApiPublishedEarlier(fixture);
       const checkout = loginCheckout(fixture);
@@ -557,7 +557,7 @@ describe.skipIf(!REAL_OPENSPEC)("the publication pre-flight at submit", () => {
       });
       const refs = remoteRefs(fixture);
 
-      const results = await submitAll(fixture, checkout, order);
+      const results = await submitAll(fixture, checkout, [first, second]);
 
       expect(results.map((result) => result.status)).toEqual(["failed", "failed"]);
       expect(remoteRefs(fixture)).toBe(refs);
