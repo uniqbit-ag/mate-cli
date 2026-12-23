@@ -1437,6 +1437,7 @@ ${TAIL}`;
       "submit",
       "publish",
     ]);
+    expect(stages.filter((stage) => !stage.description)).toEqual([]);
     expect(stages[0]).toEqual({
       id: "clarify-intent",
       label: "Clarify intent",
@@ -1460,6 +1461,7 @@ ${TAIL}`;
       label: "Submit change",
       kind: "skill",
       optional: false,
+      description: "Hands in the finished change for publication and writes the pull request.",
       steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
       entry: "mate-submit-change",
     });

@@ -45,11 +45,13 @@ stages:
       - skill: mate-simplify-code
   - id: submit
     label: Submit change
+    description: Hands in the finished change for publication and writes the pull request.
     artifact: openspec
     steps:
       - skill: mate-submit-change
       - skill: mate-write-pr
   - id: publish
     label: Publish companion artifacts
+    description: Archives the merged change and updates the specs in the companion.
     steps:
       - skill: mate-publish-artifact

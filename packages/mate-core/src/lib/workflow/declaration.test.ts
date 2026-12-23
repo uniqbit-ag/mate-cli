@@ -126,15 +126,26 @@ describe("the default workflow", () => {
           description: "Simplifies the new code.",
           when: "The diff is large or repeats code.",
         }),
-        skill("submit", "Submit change", "mate-submit-change", false, "submitted", [
-          "mate-write-pr",
-        ]),
+        skill(
+          "submit",
+          "Submit change",
+          "mate-submit-change",
+          false,
+          "submitted",
+          ["mate-write-pr"],
+          {
+            description:
+              "Hands in the finished change for publication and writes the pull request.",
+          },
+        ),
         skill(
           "publish",
           "Publish companion artifacts",
           "mate-publish-artifact",
           false,
           "published",
+          [],
+          { description: "Archives the merged change and updates the specs in the companion." },
         ),
       ],
     });
@@ -1055,7 +1066,7 @@ describe("named Delivery Paths", () => {
       expect(await problemsIn(below)).toEqual([
         {
           path: "framework.yaml: engines.mate",
-          message: `\`delivery: none\`, \`builtin: archive-only\` and a workflow without \`stages\` need \`engines.mate: ">=${ARTIFACT_PATHS_VERSION}"\`; an older mate reads this workflow as invalid`,
+          message: `set \`engines.mate: ">=${ARTIFACT_PATHS_VERSION}"\`, needed by \`workflow.yaml\` (\`delivery: none\`, \`builtin: archive-only\` or a workflow without \`stages\`); an older mate reads these workflows as invalid`,
         },
       ]);
       const raised = await companion(
@@ -1068,17 +1079,17 @@ describe("named Delivery Paths", () => {
     expect((await loadWorkflows(plain)).ok).toBe(true);
   });
 
-  test("stage texts need their floor, named once for all files", async () => {
+  test("stage texts need their floor, named once with every file that uses them", async () => {
     const described = (body: string) =>
       body.replace(
         "stages:\n",
         "stages:\n  - id: acme-check\n    description: Checks.\n    steps: [{ skill: acme-check }]\n",
       );
     const plain = `version: 1\nstages:\n${TAIL}`;
-    const problem = {
+    const problem = (files: string) => ({
       path: "framework.yaml: engines.mate",
-      message: `\`description\`, \`when\` and \`outputs\` on a stage need \`engines.mate: ">=${STAGE_TEXTS_VERSION}"\`; an older mate reads this workflow as invalid`,
-    };
+      message: `set \`engines.mate: ">=${STAGE_TEXTS_VERSION}"\`, needed by ${files} (\`description\`, \`when\` or \`outputs\` on a stage); an older mate reads these workflows as invalid`,
+    });
     const declarations: Array<[string, Record<string, string>]> = [
       [".mate/config/workflow.yaml", { "workflow.yaml": described(plain) }],
       [".mate/config/workflows/bugfix.yaml", { "workflows/bugfix.yaml": described(BUGFIX) }],
@@ -1089,13 +1100,40 @@ describe("named Delivery Paths", () => {
     ];
     for (const [file, files] of declarations) {
       const below = await companion(files, "capabilities:\n  - name: openspec\n");
-      expect(await loadWorkflows(below)).toEqual({ ok: false, file, problems: [problem] });
+      const names = Object.keys(files)
+        .map((name) => `\`${name}\``)
+        .join(", ");
+      expect(await loadWorkflows(below)).toEqual({ ok: false, file, problems: [problem(names)] });
       const raised = await companion(
         files,
         `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
       );
       expect((await loadWorkflows(raised)).ok).toBe(true);
     }
+  });
+
+  test("a companion that needs both floors is told only the higher one", async () => {
+    const files = {
+      "workflow.yaml": `version: 1\n${NOTES}`,
+      "workflows/bugfix.yaml": BUGFIX.replace(
+        "stages:\n",
+        "stages:\n  - id: acme-check\n    description: Checks.\n    steps: [{ skill: acme-check }]\n",
+      ),
+    };
+    const openspec = "capabilities:\n  - name: openspec\n";
+    const problems = await problemsIn(await companion(files, openspec));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]!.message).toContain(`engines.mate: ">=${STAGE_TEXTS_VERSION}"`);
+    expect(problems[0]!.message).toContain("`workflow.yaml` (`delivery: none`");
+    expect(problems[0]!.message).toContain("`workflows/bugfix.yaml` (`description`");
+
+    const partly = await companion(
+      files,
+      `engines:\n  mate: ">=${ARTIFACT_PATHS_VERSION}"\n${openspec}`,
+    );
+    const [problem] = await problemsIn(partly);
+    expect(problem!.message).toContain("needed by `workflows/bugfix.yaml`");
+    expect(problem!.message).not.toContain("delivery: none");
   });
 
   test("named paths need a default path", async () => {

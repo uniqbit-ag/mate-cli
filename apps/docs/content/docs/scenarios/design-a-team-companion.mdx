@@ -161,8 +161,9 @@ change.
   steps: [{ skill: acme-security-audit }]
 ```
 
-They are hints: mate prints them in `mate workflow list --json` and
-`mate workflow steps <stage> --json`, and never evaluates them. An older mate
+They are hints: mate prints them in `mate workflow list --json` and, for a
+stage with `steps`, in `mate workflow steps <stage> --json`, and never evaluates
+them. A review stage's texts appear only in `list`. An older mate
 reads a file with these keys as invalid, so set
 `engines.mate: ">=1.1.0-canary.6"` in `framework.yaml` first; validation asks
 for it.

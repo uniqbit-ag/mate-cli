@@ -9,8 +9,13 @@
 ### Workflow stages can describe themselves
 
 - A stage in `workflow.yaml` or `workflows/<name>.yaml` takes `description` (what it is for), `when` (when an optional stage is worth running; needs `optional: true`) and `outputs` (what a skill stage must deliver). They are hints: Mate prints them and never evaluates them. The built-in path describes its stages.
-- `mate workflow list --json` and `mate workflow steps <stage> --json` print the texts a stage has.
+- `mate workflow list --json` prints the texts a stage has, as does `mate workflow steps <stage> --json` for a skill stage.
 - **Update first.** An older Mate reads a file with these keys as invalid, so they need `engines.mate: ">=1.1.0-canary.6"` in the companion's `framework.yaml`. Files without them need no change.
+- A missing `engines.mate` floor is reported once, with the highest version the workflows need and every file that needs it.
+
+### `mate companion update` keeps a higher `engines.mate`
+
+- `mate companion update` stops and changes nothing when the companion's `engines.mate` requires a newer Mate than the newest stable release. It lowered the range to the running version before, which made workflows that rely on it invalid for the whole team.
 
 ### Ticket keys with underscores
 

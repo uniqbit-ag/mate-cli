@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import semver from "semver";
 import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
 
 import { engineFloor } from "../engine-floor";
@@ -868,6 +869,51 @@ function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowP
   }));
 }
 
+const FLOORED_SYNTAX = [
+  {
+    version: ARTIFACT_PATHS_VERSION,
+    syntax: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` or a workflow without \`stages\``,
+    uses: usesArtifactPathSyntax,
+    defaultOnly: true,
+  },
+  {
+    version: STAGE_TEXTS_VERSION,
+    syntax: "`description`, `when` or `outputs` on a stage",
+    uses: usesStageTexts,
+    defaultOnly: false,
+  },
+];
+
+/** The one `engines.mate` floor that covers all syntax in `workflows`, or null when it is met. */
+function missingFloor(
+  engines: unknown,
+  workflows: readonly Workflow[],
+): { file: string; problem: WorkflowProblem } | null {
+  const unmet = FLOORED_SYNTAX.flatMap(({ version, syntax, uses, defaultOnly }) => {
+    if (raisedEngineRange(engines, version) === null) return [];
+    const files = workflows
+      .filter((workflow) => (!defaultOnly || workflow.file === WORKFLOW_FILE) && uses(workflow))
+      .map((workflow) => workflow.file ?? WORKFLOW_FILE);
+    return files.length > 0 ? [{ version, syntax, files }] : [];
+  });
+  const highest = unmet
+    .map(({ version }) => version)
+    .toSorted(semver.compare)
+    .at(-1);
+  if (highest === undefined) return null;
+  const found = unmet.map(
+    ({ syntax, files }) =>
+      `${files.map((file) => `\`${shortName(file)}\``).join(", ")} (${syntax})`,
+  );
+  return {
+    file: unmet[0]!.files[0]!,
+    problem: {
+      path: "framework.yaml: engines.mate",
+      message: `set \`engines.mate: "${raisedEngineRange(engines, highest)}"\`, needed by ${found.join(" and ")}; an older mate reads these workflows as invalid`,
+    },
+  };
+}
+
 function readPaths(companionPath: string): WorkflowPathsVerdict {
   const openspec = companionHasOpenSpec(companionPath);
   let invalid: string | undefined;
@@ -887,17 +933,6 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
     if (verdict.ok) defaultPath = verdict.workflow;
     else fail(WORKFLOW_FILE, verdict.problems);
-  }
-  if (defaultPath && usesArtifactPathSyntax(defaultPath)) {
-    const range = raisedEngineRange(declaredEngines(companionPath), ARTIFACT_PATHS_VERSION);
-    if (range !== null) {
-      fail(WORKFLOW_FILE, [
-        {
-          path: "framework.yaml: engines.mate",
-          message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
-        },
-      ]);
-    }
   }
 
   const names = namedFiles(companionPath).map((entry) => entry.slice(0, -".yaml".length));
@@ -928,18 +963,11 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     else if (verdict.workflow) named.set(name, verdict.workflow);
   }
 
-  const described = [...(defaultPath ? [defaultPath] : []), ...named.values()].find(usesStageTexts);
-  if (described) {
-    const range = raisedEngineRange(declaredEngines(companionPath), STAGE_TEXTS_VERSION);
-    if (range !== null) {
-      fail(described.file ?? WORKFLOW_FILE, [
-        {
-          path: "framework.yaml: engines.mate",
-          message: `\`description\`, \`when\` and \`outputs\` on a stage need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
-        },
-      ]);
-    }
-  }
+  const floor = missingFloor(declaredEngines(companionPath), [
+    ...(defaultPath ? [defaultPath] : []),
+    ...named.values(),
+  ]);
+  if (floor) fail(floor.file, [floor.problem]);
 
   if (names.length > 0 && source === null && defaultPath === null) {
     failNamed(

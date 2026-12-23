@@ -207,6 +207,36 @@ describe("mate companion update — progress", () => {
   });
 });
 
+describe("mate companion update — engines.mate floor", () => {
+  const withFloor = (mate: string) =>
+    Object.assign(companionUpdateDeps, {
+      loadConfig: async () => ({ ...CONFIG, engines: { mate } }),
+    });
+
+  test.each([">=0.18.0-canary.2", "^1.0.0"])(
+    "refuses a companion that requires %s and writes nothing",
+    async (range) => {
+      const { sync, floor, git } = setup({ sync: regenerateSkill });
+      withFloor(range);
+      const { err } = await run(["--yes"]);
+
+      expect(err).toContain(`this companion requires mate ${range}`);
+      expect(process.exitCode).toBe(1);
+      expect(sync).not.toHaveBeenCalled();
+      expect(floor).not.toHaveBeenCalled();
+      expect(git.commit).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([">=0.17.0", "^0.15.0", "not-a-range"])("replaces %s", async (range) => {
+    const { floor } = setup();
+    withFloor(range);
+    await run(["--yes"]);
+
+    expect(floor).toHaveBeenCalledWith(COMPANION, ">=0.17.0");
+  });
+});
+
 describe("mate companion update — companion resolution", () => {
   test("updates the companion the repo-local resolver answers", async () => {
     const { sync } = setup({ sync: regenerateSkill });

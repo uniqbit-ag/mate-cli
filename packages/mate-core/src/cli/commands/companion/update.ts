@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import semver from "semver";
+
 import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
@@ -262,6 +264,14 @@ async function checkVersion(progress: StartupProgressController): Promise<string
   return current;
 }
 
+/** The companion's `engines.mate` range when it starts above `version`. */
+function floorAbove(config: FrameworkConfig, version: string): string | undefined {
+  const range = config.engines?.[FRAMEWORK_NAME];
+  if (!range || semver.validRange(range) === null) return undefined;
+  const lowest = semver.minVersion(range);
+  return lowest && semver.gt(lowest, version) ? range : undefined;
+}
+
 async function commitAndPush(
   git: GitOps,
   written: string[],
@@ -310,6 +320,7 @@ async function commitAndPush(
  * @description Regenerates the companion's Mate-managed files and skills with
  * the newest stable Mate, raises `engines.mate` to match, and offers to commit
  * and push exactly the files the update wrote.
+ * @remarks Exits 1 and writes nothing when `engines.mate` starts above the running version.
  */
 export async function runCompanionUpdateCommand(argv: string[]): Promise<void> {
   const yes = readOptions("companion update", argv).has("--yes");
@@ -355,18 +366,26 @@ async function updateCompanion(
   let report: ManagedOutputReport;
   let untracked: string[];
   try {
-    ({ config, report, untracked } = await progress.step(
-      "sync",
-      "Syncing companion files",
-      async () => {
-        const loaded = await companionUpdateDeps.loadConfig(companionPath);
-        const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, loaded, {
-          regenerateOpenSpec: true,
-        });
-        const removed = await companionUpdateDeps.untrackSkillCopies(synced);
-        return { config: loaded, report: synced.report, untracked: removed };
-      },
-    ));
+    config = await companionUpdateDeps.loadConfig(companionPath);
+    const required = floorAbove(config, version);
+    if (required !== undefined) {
+      progress.stop();
+      print.error(
+        [
+          `this companion requires ${FRAMEWORK_NAME} ${required}, but the newest stable version is ${version}.`,
+          `  Update the companion once a stable ${FRAMEWORK_NAME} meets that range; nothing was changed.`,
+        ].join("\n"),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    ({ report, untracked } = await progress.step("sync", "Syncing companion files", async () => {
+      const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, config, {
+        regenerateOpenSpec: true,
+      });
+      const removed = await companionUpdateDeps.untrackSkillCopies(synced);
+      return { report: synced.report, untracked: removed };
+    }));
   } catch (error) {
     progress.stop();
     print.error(`companion file synchronization failed: ${errorMessage(error)}`);
