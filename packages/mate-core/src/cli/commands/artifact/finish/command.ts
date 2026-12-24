@@ -500,7 +500,7 @@ export async function runArtifactPublishCommand(
             refresh: edit.confirm === undefined && refresh,
             refreshAll: true,
             edit,
-            leaveSpecBase: true,
+            inboxWorktree: true,
           },
           deps.deliveryEnvironment ?? {},
         );

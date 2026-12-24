@@ -16,7 +16,6 @@ import type { ArtifactFinisher, FinisherFactory } from "./finisher";
 import { type GitOps, RemoteFetchError } from "./git";
 import type { WorktreeCleanupDeps } from "./worktree-cleanup";
 import type { PublicationResult, PublishDeps } from "../../../../lib/delivery/staging/publish";
-import { writeCompanionSettings } from "../../../../../test/companion-settings";
 
 const COMPANION = "/companion";
 
@@ -1138,7 +1137,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     repositories = ["acme/product"],
   ): Promise<{ dir: string; change: string }> {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-publish-group-"));
-    await writeCompanionSettings(dir);
     const change = path.join(dir, "openspec", "changes", "acme-login");
     await fs.mkdir(change, { recursive: true });
     await fs.writeFile(
