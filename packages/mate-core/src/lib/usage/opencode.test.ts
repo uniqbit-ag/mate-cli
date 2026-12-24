@@ -20,7 +20,6 @@ const scope: UsageScope = {
   companionPath: os.tmpdir(),
   companionId: "companion",
   capabilities: [],
-  fingerprint: "acme",
   repositories: [
     {
       id: "web",

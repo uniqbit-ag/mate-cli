@@ -13,7 +13,6 @@ import { usageWindow } from "./window";
 const scope: UsageScope = {
   companionPath: os.tmpdir(),
   companionId: "companion",
-  fingerprint: "acme",
   capabilities: ["rtk"],
   repositories: [
     {

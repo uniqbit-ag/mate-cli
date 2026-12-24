@@ -112,33 +112,9 @@ describe("built server", () => {
   test("keeps a companion digest that reads as a number through the mode redirect", async () => {
     const digest = companionDigest("/acme-124");
     expect(digest).toMatch(/^\d+e\d+$/);
-    const { location } = await follow(`/usage?companion=${digest}`, services);
+    const { location } = await follow(`/friction?companion=${digest}`, services);
     expect(location.searchParams.get("companion")).toBe(digest);
     expect(location.searchParams.get("studioMode")).toBe("engineering");
-  });
-  test("serves lazy Usage in both plain-install modes without collecting on the server", async () => {
-    let asked = 0;
-    const studio = {
-      ...selecting(services),
-      services: () => [],
-      usage: async () => {
-        asked += 1;
-        throw new Error("not during document rendering");
-      },
-    } as unknown as StudioServices;
-    for (const studioMode of ["engineering", "analysis"]) {
-      const { response } = await follow(
-        `/usage?companion=${acmeDigest}&studioMode=${studioMode}`,
-        studio,
-      );
-      expect(response.status).toBe(200);
-      const html = await response.text();
-      expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/usage\?/);
-      expect(html).toContain('role="status">Loading…');
-      expect(html).not.toContain('href="/factory');
-      expect(html).not.toContain("Consumed tokens");
-    }
-    expect(asked).toBe(0);
   });
   test("serves all guides from a relocated bundle without the docs checkout or network", async () => {
     const folder = await mkdtemp(path.join(tmpdir(), "acme-studio-offline-"));

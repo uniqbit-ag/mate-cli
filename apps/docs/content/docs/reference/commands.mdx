@@ -1334,15 +1334,6 @@ or `null` after `--state open`. A refusal exits 1 and changes nothing; with
 | `mate report --input FILE`        | Create an explicit HTML report and return its JSON delivery receipt.                |
 | `mate report --input FILE --json` | Validate and return a generic report document without HTML delivery.                |
 
-For people, open **Usage** in Studio's sidebar or command palette. It shows the
-selected companion and all linked Working Repositories, with period/repository
-filters, daily Tokens/Cost and an accessible table, expandable repository rows,
-source coverage and explicit Refresh. **Reports** remains generic report history.
-The Tokens chart compares consumed tokens with estimated tokens saved; the
-highlighted savings total and daily table use the same scope. Savings stay in
-tokens, without dollar conversion or subtraction from API token costs.
-See [Studio Usage](/docs/reference/deployment#studio-usage).
-
 `mate report` is for agents and other technical callers. Its default output is
 the same as `--json`: one JSON value with `kind: "companion-usage"` and
 `version: 1`. It never opens a browser, publishes an implicit usage report or

@@ -45,17 +45,12 @@ describe("usage scope", () => {
     expect(repositoryForPath(scope, "web")).toBeNull();
   });
 
-  test("keeps companion-only scope and changes fingerprint with links/capabilities", async () => {
+  test("keeps a companion-only scope with its capabilities", async () => {
     const { deps, inventory } = fixtures();
-    const first = await resolveUsageScope("/acme/companion", deps);
     inventory.pairings = [];
-    const next = await resolveUsageScope("/acme/companion", deps);
-    expect(next.repositories).toHaveLength(1);
-    expect(next.fingerprint).not.toBe(first.fingerprint);
-    deps.capabilities = async () => [];
-    expect((await resolveUsageScope("/acme/companion", deps)).fingerprint).not.toBe(
-      next.fingerprint,
-    );
+    const scope = await resolveUsageScope("/acme/companion", deps);
+    expect(scope.repositories.map((repo) => repo.kind)).toEqual(["companion"]);
+    expect(scope.capabilities).toEqual(["rtk"]);
   });
 
   test("excludes unrelated pairings, but shared repositories count within each companion", async () => {

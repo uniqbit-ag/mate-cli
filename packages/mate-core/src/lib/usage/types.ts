@@ -105,13 +105,6 @@ export interface UsageErrorEnvelope {
   fallback?: unknown;
 }
 
-export type UsageResponse =
-  | { snapshot: CompanionUsageSnapshot; error: null }
-  | {
-      snapshot: CompanionUsageSnapshot | null;
-      error: Pick<UsageErrorEnvelope["error"], "code" | "message">;
-    };
-
 export class UsageError extends Error {
   constructor(
     readonly code: UsageErrorCode,

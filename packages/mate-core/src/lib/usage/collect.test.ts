@@ -8,7 +8,6 @@ import { usageWindow } from "./window";
 const scope: UsageScope = {
   companionPath: "/acme/companion",
   companionId: "companion",
-  fingerprint: "acme",
   capabilities: [],
   repositories: [
     {

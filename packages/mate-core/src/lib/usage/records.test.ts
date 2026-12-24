@@ -8,7 +8,6 @@ const scope: UsageScope = {
   companionPath: "/acme/companion",
   companionId: "companion",
   capabilities: [],
-  fingerprint: "acme",
   repositories: [
     {
       id: "companion",

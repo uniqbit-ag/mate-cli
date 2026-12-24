@@ -163,9 +163,9 @@ describe("parseStudioSearch", () => {
   });
 
   it("reads back what stringifyStudioSearch writes, unquoted", () => {
-    const text = stringifyStudioSearch({ companion: "647426e241", usageDays: 30, q: undefined });
-    expect(text).toBe("?companion=647426e241&usageDays=30");
-    expect(parseStudioSearch(text)).toEqual({ companion: "647426e241", usageDays: "30" });
+    const text = stringifyStudioSearch({ companion: "647426e241", frictionDays: 30, q: undefined });
+    expect(text).toBe("?companion=647426e241&frictionDays=30");
+    expect(parseStudioSearch(text)).toEqual({ companion: "647426e241", frictionDays: "30" });
   });
 
   it("keeps the quotes of a value that starts with one", () => {

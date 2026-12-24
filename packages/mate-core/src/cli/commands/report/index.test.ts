@@ -12,7 +12,6 @@ import { channels } from "../../print";
 const scope: UsageScope = {
   companionPath: "/acme/companion",
   companionId: "companion",
-  fingerprint: "acme",
   capabilities: [],
   repositories: [
     {

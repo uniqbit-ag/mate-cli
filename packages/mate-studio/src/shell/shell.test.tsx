@@ -392,7 +392,6 @@ describe("the sidebar", () => {
       "/specs",
       "/vault",
       "/graph",
-      "/usage",
       "/friction",
       "/reports",
     ]);
@@ -400,18 +399,18 @@ describe("the sidebar", () => {
     expect(markup).toContain('data-studio-nav-section="Library"');
   });
 
-  it("groups Usage, Friction and Reports under Insights in both modes and rail sizes", () => {
+  it("groups Friction and Reports under Insights in both modes and rail sizes", () => {
     for (const studioMode of ["engineering", "analysis"] as const) {
       for (const rail of ["full", "min"] as const) {
         useAppearance.setState({ rail });
         const root = document.createElement("div");
-        root.innerHTML = sidebar(shell({ studioMode }), "usage");
+        root.innerHTML = sidebar(shell({ studioMode }), "friction");
         const insights = root.querySelector('[data-studio-nav-section="Insights"]')!;
         expect(insights.getAttribute("aria-label")).toBe("Insights");
         expect(
           [...insights.querySelectorAll("a")].map((link) => new URL(link.href).pathname),
-        ).toEqual(["/usage", "/friction", "/reports"]);
-        expect(insights.querySelector('[aria-current="page"]')?.textContent).toContain("Usage");
+        ).toEqual(["/friction", "/reports"]);
+        expect(insights.querySelector('[aria-current="page"]')?.textContent).toContain("Friction");
         const library = root.querySelector(
           `[data-studio-nav-section="${studioMode === "analysis" ? "Published" : "Library"}"]`,
         )!;
@@ -433,7 +432,6 @@ describe("the sidebar", () => {
       "/specs",
       "/vault",
       "/graph",
-      "/usage",
       "/friction",
       "/reports",
     ]);
@@ -441,15 +439,7 @@ describe("the sidebar", () => {
 
   it("gives Analysis its Overview and the published views, and no Workflow or Skills", () => {
     const markup = sidebar(shell({ studioMode: "analysis" }));
-    expect(viewLinks(markup)).toEqual([
-      "/",
-      "/specs",
-      "/vault",
-      "/graph",
-      "/usage",
-      "/friction",
-      "/reports",
-    ]);
+    expect(viewLinks(markup)).toEqual(["/", "/specs", "/vault", "/graph", "/friction", "/reports"]);
     expect(markup).toContain('data-studio-nav-section="Analysis"');
     expect(markup).toContain('data-studio-nav-section="Published"');
   });
@@ -461,7 +451,6 @@ describe("the sidebar", () => {
       "/specs",
       "/vault",
       "/graph",
-      "/usage",
       "/friction",
       "/reports",
     ]);

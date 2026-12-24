@@ -11,7 +11,6 @@ export const VIEW_PATHS: Record<StudioView, string> = {
   vault: "/vault",
   specs: "/specs",
   reports: "/reports",
-  usage: "/usage",
   friction: "/friction",
   graph: "/graph",
 };
@@ -27,7 +26,6 @@ export const VIEW_TITLES: Record<StudioView, string> = {
   vault: "Vault",
   specs: "Specs",
   reports: "Reports",
-  usage: "Usage",
   friction: "Friction",
   graph: "Graph",
 };
@@ -55,7 +53,6 @@ export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> =
     vault: "Every file in the Companion Repository.",
     specs: "Capabilities by Area, with their requirements.",
     reports: "Reports agents published for this companion.",
-    usage: "Token usage across this companion and every linked Working Repository.",
     friction: "Where Mate got in your agents' way, recorded on this machine.",
     graph: "Capabilities, Areas and repositories, and how they connect.",
   },
@@ -70,7 +67,6 @@ export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> =
     vault: "Every file in the Companion Repository.",
     specs: "Capabilities by Area, with their requirements.",
     reports: "Reports agents published for this companion.",
-    usage: "Token usage across this companion and every linked Working Repository.",
     friction: "Where Mate got in the agents' way, recorded on this machine.",
     graph: "Capabilities, Areas and repositories, and how they connect.",
   },

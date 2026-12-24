@@ -91,7 +91,6 @@ import {
   type TerminalRegistryOptions,
 } from "./terminal";
 import type { StudioServices } from "./services";
-import type { UsageCache } from "../../../lib/usage/cache";
 import { createWorkServices } from "./work";
 import { studioAppAsset, type StudioApp } from "./studio-app";
 import { terminalAsset } from "./terminal-assets";
@@ -162,7 +161,6 @@ export interface StudioServerDeps {
   snapshots?: StudioSnapshotCache;
   vault?: VaultManager;
   reports?: ReportStore;
-  usage?: UsageCache;
   /** Where the Friction Log and Switch live; the user's home when absent. */
   homeDir?: string;
   terminal?: Partial<TerminalRegistryOptions>;
@@ -743,7 +741,6 @@ export function createStudioFetch(
     return matched.route.handle(request, { path: matched.path, url, keepOpen: () => {} });
   };
 
-  let usage: Promise<UsageCache> | undefined = deps.usage && Promise.resolve(deps.usage);
   const work = createWorkServices({
     writable,
     inputFor: async (companionPath, refresh = false) => {
@@ -825,16 +822,6 @@ export function createStudioFetch(
     reports: async (digest) => {
       await companionPathOf(digest);
       return reports.list(digest);
-    },
-    usage: async (digest, request) => {
-      const companionPath = await companionPathOf(digest);
-      usage ??= import("../../../lib/usage/cache")
-        .then(({ createUsageCache }) => createUsageCache())
-        .catch((error: unknown) => {
-          usage = undefined;
-          throw error;
-        });
-      return (await usage).read(companionPath, request);
     },
     friction: async (digest, { days }) => {
       const companionPath = await companionPathOf(digest);

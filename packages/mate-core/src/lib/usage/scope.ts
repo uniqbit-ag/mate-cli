@@ -25,7 +25,6 @@ export interface UsageScope {
   companionId: string;
   repositories: UsageScopeRepository[];
   capabilities: string[];
-  fingerprint: string;
 }
 
 interface CheckoutIdentity {
@@ -139,13 +138,7 @@ export async function resolveUsageScope(
       a.label.localeCompare(b.label) ||
       a.id.localeCompare(b.id),
   );
-  return {
-    companionPath: root,
-    companionId,
-    repositories: rows,
-    capabilities,
-    fingerprint: digest(JSON.stringify({ rows, capabilities })),
-  };
+  return { companionPath: root, companionId, repositories: rows, capabilities };
 }
 
 const attributions = new WeakMap<UsageScope, Map<string, UsageScopeRepository | null>>();

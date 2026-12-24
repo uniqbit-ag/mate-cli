@@ -18,7 +18,6 @@ const scope: UsageScope = {
   companionPath: "/acme/companion",
   companionId: "companion",
   capabilities: [],
-  fingerprint: "acme",
   repositories: [repository("web"), repository("api"), repository("gone", false)],
 };
 const window = usageWindow(7, new Date("2026-11-07T12:00:00Z"));
