@@ -386,7 +386,7 @@ test("credentials in a forge url are refused without being echoed", async () => 
   const error = errorOf(
     await load({
       version: 1,
-      forges: [{ ...acmeGitlab, url: "https://acme-user:acme-secret@github.com" }],
+      forges: [{ ...acmeGitlab, url: "https://acme-user:acme-secret@github.com" }], // secretlint-disable-line
       companions: [{ id: "acme", path: companion }],
     }),
   );
