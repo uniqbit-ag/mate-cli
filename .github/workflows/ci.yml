@@ -26,6 +26,24 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Scan commit history for secrets
+        env:
+          BETTERLEAKS_VERSION: 2.0.3
+          BETTERLEAKS_SHA256: 08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac
+        run: |
+          archive="betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/$archive"
+          echo "$BETTERLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" betterleaks
+          "$RUNNER_TEMP/betterleaks" git . --revision=HEAD --redact --jsonl \
+            --include=history,merges,commit-messages \
+            --validate=false --analyze=false \
+            --ignore-file=.betterleaksignore --allow-signature=secretlint-disable-line || {
+            echo "::error::History scan failed. Real secret: rotate it, then rewrite the commit that holds it; if that commit is already on main, add its match.fingerprint to .betterleaksignore after rotating. Deliberate fake: amend its commit with a secretlint-disable-line comment on the same line (block and next-line comments do not count here), or add match.fingerprint to .betterleaksignore."
+            exit 1
+          }
+
       - uses: dorny/paths-filter@v3
         id: changes
         with:
@@ -49,6 +67,9 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Scan tracked files for secrets
+        run: bun run secrets
 
       - name: Lint
         run: bun run lint

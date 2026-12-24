@@ -140,11 +140,10 @@ stages:
 
 describe("maskSecrets", () => {
   test("masks assignments, headers, URL credentials and token shapes", () => {
+    const urlWithPassword = "https://acme:hunter2@git.acme.test/x"; // secretlint-disable-line
     expect(maskSecrets("api_key: abc123")).toBe("api_key: ***");
     expect(maskSecrets("Authorization: Bearer abcdefghijkl")).toBe("Authorization: ***");
-    expect(maskSecrets("fetch https://acme:hunter2@git.acme.test/x")).toBe(
-      "fetch https://acme:***@git.acme.test/x",
-    );
+    expect(maskSecrets(`fetch ${urlWithPassword}`)).toBe("fetch https://acme:***@git.acme.test/x");
     expect(maskSecrets("found sk-abcdefghijklmnopqrstuvwxyz")).toBe("found ***");
     expect(maskSecrets("notes/acme.md: missing heading")).toBe("notes/acme.md: missing heading");
     expect(maskSecrets("password=p@ss!word")).toBe("password=***");

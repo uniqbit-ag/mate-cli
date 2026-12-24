@@ -49,9 +49,8 @@ describe("toSshUrl", () => {
   });
 
   test("drops embedded credentials", () => {
-    expect(toSshUrl("https://user:token@git.example.test/acme/acme.git")).toBe(
-      "git@git.example.test:acme/acme.git",
-    );
+    const urlWithToken = "https://user:token@git.example.test/acme/acme.git"; // secretlint-disable-line
+    expect(toSshUrl(urlWithToken)).toBe("git@git.example.test:acme/acme.git");
   });
 
   test("leaves SSH, file, and local paths alone", () => {

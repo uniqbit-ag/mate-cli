@@ -35,13 +35,15 @@
     "knip": "knip --workspace packages/mate-core --workspace apps/mate-mcp --workspace apps/mate-cli --include files,exports,types",
     "lint": "oxlint apps packages scripts/image-locks scripts/oxlint --no-error-on-unmatched-pattern",
     "lint:fix": "bunx oxlint apps packages scripts/image-locks scripts/oxlint --fix --no-error-on-unmatched-pattern",
+    "secrets": "git ls-files -z | xargs -0 secretlint --no-glob --no-gitignore",
     "format": "oxfmt apps packages scripts/image-locks scripts/oxlint \"!**/*.generated.*\" --no-error-on-unmatched-pattern",
     "format:check": "oxfmt apps packages scripts/image-locks scripts/oxlint \"!**/*.generated.*\" --check --no-error-on-unmatched-pattern"
   },
   "devDependencies": {
     "knip": "^6.45.1",
     "oxfmt": "^0.72.0",
-    "oxlint": "^1.87.0"
+    "oxlint": "^1.87.0",
+    "secretlint": "14.1.0"
   },
   "engines": {
     "node": ">=22.20.0"
