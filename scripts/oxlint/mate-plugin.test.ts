@@ -161,3 +161,64 @@ export const inside = (root: string, target: string) =>
     },
   );
 });
+
+describe("mate/no-inline-optional-read", () => {
+  const rule = "no-inline-optional-read";
+  const source = (body: string) => `import fs from "node:fs/promises";
+import { errnoCode } from "../runtime/errno";
+export async function read(file: string) {
+  ${body}
+}
+`;
+  const RETHROW = `if (errnoCode(error) === "ENOENT") return null; throw error;`;
+  const inline = source(
+    `try { return await fs.readFile(file, "utf8"); } catch (error) { ${RETHROW} }`,
+  );
+
+  test.each([
+    ["try and catch", inline],
+    [
+      "the reversed check",
+      source(
+        `try { return await fs.readFile(file); } catch (error) { if (errnoCode(error) !== "ENOENT") throw error; return null; }`,
+      ),
+    ],
+    [
+      "a read that is parsed in the same block",
+      source(
+        `try { const text = await fs.readFile(file, "utf8"); return JSON.parse(text); } catch (error) { ${RETHROW} }`,
+      ),
+    ],
+    [
+      "a catch call",
+      source(`return fs.readFile(file, "utf8").catch((error: unknown) => { ${RETHROW} });`),
+    ],
+  ])("refuses %s", (_form, text) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, text)).toBe(1);
+  });
+
+  test.each([
+    [
+      "a read that gives other failures an answer too",
+      `try { return await fs.readFile(file); } catch (error) { if (errnoCode(error) === "ENOENT") return null; return "unreadable"; }`,
+    ],
+    [
+      "a missing file reported as an error",
+      `try { return await fs.readFile(file); } catch (error) { if (errnoCode(error) !== "ENOENT") throw error; throw new Error("not installed", { cause: error }); }`,
+    ],
+    [
+      "a block that does more file work",
+      `try { await fs.stat(file); return await fs.readFile(file); } catch (error) { ${RETHROW} }`,
+    ],
+    ["another file call", `try { return await fs.readdir(file); } catch (error) { ${RETHROW} }`],
+  ])("accepts %s", (_form, body) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source(body))).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/read-file-if-exists.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});
