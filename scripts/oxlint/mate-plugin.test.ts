@@ -161,3 +161,32 @@ export const inside = (root: string, target: string) =>
     },
   );
 });
+
+describe("mate/no-inline-regexp-escape", () => {
+  const rule = "no-inline-regexp-escape";
+  const escaping = (pattern: string, method = "replace") =>
+    `export const escaped = (text: string) => text.${method}(${pattern}, "\\\\$&");\n`;
+  const inline = escaping("/[.*+?^${}()|[\\]\\\\]/g");
+
+  test.each([
+    ["the full list of characters", inline],
+    ["a list that leaves out a glob's wildcard", escaping("/[.+?^${}()|[\\]\\\\]/g")],
+    ["replaceAll", escaping("/[.*+?^${}()|[\\]\\\\]/g", "replaceAll")],
+  ])("refuses %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(1);
+  });
+
+  test.each([
+    ["escaping for a gitignore pattern", escaping("/[\\\\*?[\\]]/g")],
+    ["another replacement", `export const dots = (text: string) => text.replace(/[.]/g, "-");\n`],
+  ])("accepts %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/escape-regexp.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});

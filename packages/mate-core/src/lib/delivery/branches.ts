@@ -17,6 +17,7 @@ import {
   type BranchTemplateSetting,
 } from "../../runtime/branch-template";
 import { deliveryCheckout } from "./checkout";
+import { escapeRegExp } from "../../runtime/escape-regexp";
 
 export type { TicketFormat };
 
@@ -38,12 +39,7 @@ export interface ProtectionOptions {
 function globToRegExp(pattern: string): RegExp {
   const source = pattern
     .split("**")
-    .map((part) =>
-      part
-        .split("*")
-        .map((literal) => literal.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-        .join("[^/]*"),
-    )
+    .map((part) => part.split("*").map(escapeRegExp).join("[^/]*"))
     .join(".*");
   return new RegExp(`^${source}$`);
 }

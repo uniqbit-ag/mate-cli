@@ -22,6 +22,7 @@ import {
   type SecretRefusalCause,
 } from "./secret-refusal-cause";
 import { maskSecretValues } from "./secret-values";
+import { escapeRegExp } from "./escape-regexp";
 
 const MESSAGE_LIMIT = 1_000;
 const PATH_LIMIT = 5;
@@ -181,7 +182,7 @@ function commandWords(args: string[]): { command: string | null; subcommand: str
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 function wholeValue(value: string): RegExp {
-  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = escapeRegExp(value);
   const before = WORD_CHAR.test(value.at(0) ?? "") ? "(?<![\\p{L}\\p{N}])" : "";
   const after = WORD_CHAR.test(value.at(-1) ?? "") ? "(?![\\p{L}\\p{N}])" : "";
   return new RegExp(`${before}${escaped}${after}`, "gu");

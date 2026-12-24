@@ -126,11 +126,35 @@ const noInlineContainment = {
   },
 };
 
+const ESCAPES_MATCH = "\\$&";
+
+const matchesDot = ({ pattern, flags }) =>
+  new RegExp(pattern, flags.replace(/[gy]/g, "")).test(".");
+
+const noInlineRegExpEscape = {
+  meta: { type: "suggestion" },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (!methodCall(node, "replace") && !methodCall(node, "replaceAll")) return;
+        const [from, to] = node.arguments;
+        if (!from?.regex || to?.type !== "Literal" || to.value !== ESCAPES_MATCH) return;
+        if (!matchesDot(from.regex)) return;
+        context.report({
+          node,
+          message: `Use escapeRegExp(${context.sourceCode.getText(node.callee.object)}) from runtime/escape-regexp instead of listing the special characters here. For a glob, split on the wildcard or replace its escaped form afterwards.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "mate" },
   rules: {
     "no-inline-containment": noInlineContainment,
     "no-inline-error-message": noInlineErrorMessage,
+    "no-inline-regexp-escape": noInlineRegExpEscape,
     "no-inline-slash-path": noInlineSlashPath,
     "no-local-record-guard": noLocalRecordGuard,
   },

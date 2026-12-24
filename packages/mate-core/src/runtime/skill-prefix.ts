@@ -5,6 +5,7 @@ import {
   runtimeDefinition,
   type AgentRuntimeId,
 } from "./agent-runtimes";
+import { escapeRegExp } from "./escape-regexp";
 
 export type AgentRuntime = AgentRuntimeId;
 
@@ -35,11 +36,10 @@ export function formatInvocation(
 
 const SKILL = "[a-z0-9][a-z0-9-]*";
 const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const PREFIX = `(?:${[...new Set(AGENT_RUNTIMES.map((entry) => entry.prefix))]
   .toSorted((a, b) => b.length - a.length)
-  .map(escape)
+  .map(escapeRegExp)
   .join("|")})`;
 const PROMPT = new RegExp(`^\\s*${PREFIX}(${SKILL})\\s+["'\`]?(${CHANGE})`);
 const ACTION = new RegExp(`^(?:\\d+\\.[ \\t]+)?${PREFIX}(${SKILL})[ \\t]+(${CHANGE})`, "gm");
