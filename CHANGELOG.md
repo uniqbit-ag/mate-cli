@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-### Studio no longer has a Usage view (breaking)
+### mate no longer shows token usage (breaking)
 
 - Studio's **Usage** view is gone from the sidebar, the command palette and the address `/usage`, which does not redirect. Friction and Reports stay under Insights.
-- `mate report` is unchanged: it still returns the usage of a companion and its linked Working Repositories as JSON.
+- **`mate report` no longer collects usage.** It needs `--input <file|->` and otherwise exits 1 with the code `INVALID_OPTIONS`; `--days` is gone. A script that read its `companion-usage` JSON has no replacement in mate.
+- `mate report --input`, with or without `--json`, creates and checks reports as before, and its receipts are unchanged.
 - `@uniqbit/mate-core/studio` no longer exports `CompanionUsageSnapshot` and the `Usage*` types; `StudioView` has no `"usage"` and `StudioServices` no `usage()`.
 
 ### OpenCode asks again before companion-related tool calls

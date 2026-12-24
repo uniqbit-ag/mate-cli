@@ -1,41 +1,3 @@
-export interface SpendingEntry {
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  cost: number;
-}
-
-export interface SavingsEntry {
-  tool: string;
-  tokensSaved: number;
-  calls: number;
-  costSaved: number;
-  efficiency: string;
-}
-
-export interface ToolStatus {
-  name: string;
-  enabled: boolean;
-  status: string;
-}
-
-export interface ReportData {
-  days: number;
-  generatedAt: string;
-  spending: SpendingEntry[];
-  savings: SavingsEntry[];
-  toolStatus: ToolStatus[];
-  workingRepoPath: string;
-  companionRepoPath: string;
-  activeAgents: string[];
-  enabledCapabilities: string[];
-  totalSpending: number;
-  totalSavings: number;
-  netSpend: number;
-}
-
 export const REPORT_DOCUMENT_VERSION = 1 as const;
 
 export type ReportValue = string | number | boolean | null;
@@ -151,10 +113,4 @@ export interface ReportDocument {
   metadata: ReportKeyValue[];
   summary: ReportMetric[];
   sections: ReportSection[];
-}
-
-export interface ReportOptions {
-  days: number;
-  json: boolean;
-  input?: string;
 }
