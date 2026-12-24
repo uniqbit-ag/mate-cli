@@ -1,3 +1,5 @@
+import { escapeRegExp } from "../escape-regexp";
+
 const segmentsOf = (pattern: string): string[] => pattern.split("/").filter(Boolean);
 
 /** The folder a template such as `notes/{name}/` keeps its entries in: `notes`. */
@@ -11,10 +13,9 @@ export function folderPattern(template: string): string {
 }
 
 function segmentRegExp(segment: string): RegExp {
-  const source = segment
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*+/g, ".*")
-    .replace(/\?/g, ".");
+  const source = escapeRegExp(segment)
+    .replace(/(?:\\\*)+/g, ".*")
+    .replaceAll("\\?", ".");
   return new RegExp(`^${source}$`);
 }
 

@@ -20,6 +20,7 @@ import { configuredWorksetIds } from "../workset/groups";
 import { readWorksets } from "../workset/record";
 import type { Workflow, WorkflowPaths } from "./declaration";
 import { openWork, type WorkItem } from "./work";
+import { escapeRegExp } from "../../runtime/escape-regexp";
 
 export interface BranchStep {
   stage: string;
@@ -66,7 +67,7 @@ function stepsInPathOrder(workflow: Workflow, record: DeliveryRecord): BranchSte
 }
 
 function withoutIdentity(branch: string, id: string): string {
-  const literal = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const literal = escapeRegExp(id);
   return branch.replace(new RegExp(`(?<![A-Za-z0-9])${literal}(?![A-Za-z0-9]|-\\d)`), "");
 }
 

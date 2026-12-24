@@ -1,4 +1,5 @@
 import { isBranchName } from "./pending-records";
+import { escapeRegExp } from "./escape-regexp";
 
 export { isBranchName };
 
@@ -240,10 +241,6 @@ export function withoutFixedText(
   return branch;
 }
 
-function escape(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function matchKinded(
   template: BranchTemplate,
   branch: string,
@@ -255,7 +252,7 @@ function matchKinded(
     .split(/(\{ticket\}|\{workset\})/)
     .map((part) => {
       if (part === "{ticket}") return `(${TICKET_KEY})`;
-      return escape(part === "{workset}" ? worksetId : part);
+      return escapeRegExp(part === "{workset}" ? worksetId : part);
     })
     .join("");
   const ticket = new RegExp(`^${source}$`).exec(branch)?.[1];
@@ -280,7 +277,7 @@ export function worksetBranchPatterns(
         .split(/(\{ticket\}|\{workset\})/)
         .map((part) => {
           if (part === "{ticket}") return `${JIRA_PROJECT_UPPER}-\\d+`;
-          return part === "{workset}" ? WORKSET_NAME : escape(part);
+          return part === "{workset}" ? WORKSET_NAME : escapeRegExp(part);
         })
         .join("");
       return `^${source}$`;
