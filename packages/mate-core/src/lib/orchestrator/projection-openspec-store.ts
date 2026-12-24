@@ -12,8 +12,8 @@ import {
   type ProjectionWriteReport,
   type ProjectionWriteState,
 } from "./projection-types";
-import { errnoCode } from "../../runtime/errno";
 import { slashPath } from "../../runtime/slash-path";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 /**
  * The store pointer: an `openspec/config.yaml` in the Working Repository that
@@ -119,10 +119,7 @@ export async function storePointerPresent(repoPath: string): Promise<boolean> {
 }
 
 async function pointerNeeds(checkout: string): Promise<readonly string[]> {
-  const content = await fs.readFile(pointerFile(checkout), "utf8").catch((error) => {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  });
+  const content = await readFileIfExists(pointerFile(checkout), "utf8");
   return content?.split(/\r?\n/)[0] === generatedHeader() ? [OPENSPEC_POINTER_EXCLUDE] : [];
 }
 

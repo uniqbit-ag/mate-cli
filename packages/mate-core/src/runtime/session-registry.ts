@@ -7,6 +7,7 @@ import { mateHome } from "./runtime-directory";
 import { writeAtomic } from "./write-atomic";
 import { errnoCode } from "./errno";
 import { isRecord } from "./is-record";
+import { readFileIfExists } from "./read-file-if-exists";
 
 /** Set by an editor plugin on the launches it starts; the runtime hooks register only those. */
 export const SESSION_ORIGIN_ENV = "MATE_SESSION_ORIGIN";
@@ -116,13 +117,8 @@ function fromV1(entry: Record<string, unknown>): RegisteredSession {
 export async function readSessionRegistry(
   file = sessionRegistryPath(),
 ): Promise<SessionRegistryFile> {
-  let text: string;
-  try {
-    text = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return { version: 2, sessions: [] };
-    throw error;
-  }
+  const text = await readFileIfExists(file, "utf8");
+  if (text === null) return { version: 2, sessions: [] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);

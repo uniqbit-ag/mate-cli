@@ -19,7 +19,7 @@ import {
 } from "../../runtime/branch-template";
 
 import { DELIVERY_FILE } from "../../runtime/pending-records";
-import { errnoCode } from "../../runtime/errno";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 export { DELIVERY_FILE };
 
@@ -397,13 +397,8 @@ function parseDelivery(value: unknown, file: string): Delivery {
  */
 export async function readDeliveryRecord(changeDir: string): Promise<DeliveryRecord | null> {
   const file = path.join(changeDir, DELIVERY_FILE);
-  let source: string;
-  try {
-    source = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  }
+  const source = await readFileIfExists(file, "utf8");
+  if (source === null) return null;
   return parseDeliveryRecord(source, file, path.basename(changeDir));
 }
 
@@ -604,13 +599,8 @@ export async function writeDeliveryRecord(
 
 async function readPathFile(changeDir: string): Promise<string | undefined> {
   const file = path.join(changeDir, PATH_FILE);
-  let source: string;
-  try {
-    source = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
+  const source = await readFileIfExists(file, "utf8");
+  if (source === null) return undefined;
   let parsed: unknown;
   try {
     parsed = parse(source);

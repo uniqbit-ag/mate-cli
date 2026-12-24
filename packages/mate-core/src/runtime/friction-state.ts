@@ -1,13 +1,12 @@
 import fs from "node:fs";
-import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { frictionLogDir } from "./friction-log";
 import { FRICTION_STATE_ORIGINS, FRICTION_STATES, type FrictionState } from "./friction-vocabulary";
 import { withLock, type LockOptions } from "./session-registry";
 import { writeAtomic } from "./write-atomic";
-import { errnoCode } from "./errno";
 import { isRecord } from "./is-record";
+import { readFileIfExists } from "./read-file-if-exists";
 
 export interface FrictionStatesFile {
   v: 1;
@@ -77,13 +76,8 @@ export function readFrictionStates(homeDir?: string): FrictionStatesFile {
 }
 
 async function readStrictly(file: string): Promise<FrictionStatesFile> {
-  let text: string;
-  try {
-    text = await fsp.readFile(file, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return emptyStates();
-    throw error;
-  }
+  const text = await readFileIfExists(file, "utf8");
+  if (text === null) return emptyStates();
   return parseStates(text, file);
 }
 

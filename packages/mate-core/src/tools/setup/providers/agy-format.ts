@@ -12,8 +12,8 @@ import {
 import { writeAtomic } from "../../../runtime/write-atomic";
 import type { CapabilityContributionInput, McpServerDescriptor, SetupContext } from "../plugin";
 import { isLegacyRetiredClaudeMcpEntry } from "../retired-capabilities";
-import { errnoCode } from "../../../runtime/errno";
 import { isRecord } from "../../../runtime/is-record";
+import { readFileIfExists } from "../../../runtime/read-file-if-exists";
 
 const AGY_MATE_HOOK = "mate";
 
@@ -107,13 +107,8 @@ export async function renderAgyWorkingDocuments(
 }
 
 async function readJsonObject(filePath: string): Promise<Record<string, unknown> | null> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(filePath, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  }
+  const raw = await readFileIfExists(filePath, "utf8");
+  if (raw === null) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

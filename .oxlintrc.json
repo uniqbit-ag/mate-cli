@@ -98,6 +98,13 @@
       }
     },
     {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/runtime/read-file-if-exists.ts"],
+      "rules": {
+        "mate/no-inline-optional-read": "error"
+      }
+    },
+    {
       "files": [
         "packages/mate-core/src/**/*.ts",
         "packages/mate-core/src/**/*.tsx",
