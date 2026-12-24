@@ -20,6 +20,7 @@ import {
   companionContext,
   type LaunchContext,
 } from "../../../../lib/orchestrator/framework-context";
+import { runArtifactSubmitCommand } from "../delivery/submit";
 import { runArtifactPublishCommand, type PublishCommandDeps } from "./command";
 import type { FinishResult } from "./engine";
 
@@ -200,6 +201,155 @@ describe.skipIf(!REAL_OPENSPEC)("settling a group whose inbox holds only change 
         new RegExp(`state: ${state}\\n\\s+source: user`),
       );
       expect(mainHead(fixture)).toBe(before);
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    {
+      name: "scoped to several children",
+      children: ["product", "tools"],
+      scoped: ["acme/product", "acme/tools"],
+      named: "the change is scoped to its children acme/product, acme/tools",
+    },
+    {
+      name: "scoped to no child",
+      children: ["lib", "tools"],
+      scoped: ["acme/product"],
+      named: "the change is scoped to none of its children (acme/lib, acme/tools)",
+    },
+  ])(
+    "in an Umbrella Repository, --confirm-merged for a change $name asks for --repository",
+    async ({ children, scoped, named }) => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      const change = proposeLocally(fixture, companion, "acme-login", {
+        branch: LOGIN_BRANCH,
+        state: "submitted",
+        deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
+      });
+      for (const repository of scoped.slice(1)) {
+        const proposal = path.join(change, "proposal.md");
+        const scope = "  - repository: acme/product\n    area: packages/web\n";
+        const text = fs.readFileSync(proposal, "utf8");
+        expect(text).toContain(scope);
+        fs.writeFileSync(
+          proposal,
+          text.replace(scope, `${scope}  - repository: ${repository}\n    area: .\n`),
+        );
+        fs.appendFileSync(
+          path.join(change, "delivery.yaml"),
+          `  - repository: ${repository}\n    branch: ${LOGIN_BRANCH}\n`,
+        );
+      }
+      await submitGroups(companion, ["acme-login"], {
+        tmpRoot: fixture.root,
+        stateHome: path.join(fixture.root, "home"),
+      });
+      const umbrella = path.join(fixture.root, "umbrella");
+      fs.mkdirSync(umbrella);
+      for (const child of children) {
+        const checkout = initRepo(path.join(umbrella, child));
+        git(checkout, "remote", "add", "origin", `https://git.acme.test/acme/${child}.git`);
+      }
+      const out: string[] = [];
+      const publishDeps = deps(fixture, companion, out);
+      const resolveContext = publishDeps.resolveContext!;
+      publishDeps.resolveContext = async (cwd) => ({
+        ...(await resolveContext(cwd)),
+        repository: { id: "umbrella", path: umbrella },
+      });
+      publishDeps.deliveryEnvironment = {
+        loadLinkedRepositories: async () => [],
+        loadGitAutoMode: async () => false,
+      };
+      const refs = git(fixture.remote, "show-ref");
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--confirm-merged", "--json"], publishDeps);
+
+      const refused = JSON.parse(out[0]!) as FinishResult;
+      expect(refused.status).toBe("error");
+      expect(refused.message).toBe(
+        `mate: the Working Repository ${umbrella} is an Umbrella Repository and ${named}; pass --repository <org/repo>.`,
+      );
+      expect(process.exitCode).toBe(1);
+      expect(git(fixture.remote, "show-ref")).toBe(refs);
+
+      await runArtifactPublishCommand(
+        [
+          LOGIN_GROUP,
+          "--confirm-merged",
+          ...scoped.flatMap((name) => ["--repository", name]),
+          "--json",
+        ],
+        publishDeps,
+      );
+
+      const result = JSON.parse(out[1]!) as FinishResult;
+      expect(result.status).toBe("ok");
+      expect(
+        publishedRecord(fixture, result)?.match(/state: merged\n\s+source: user/g),
+      ).toHaveLength(scoped.length);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--confirm-merged for a change without a delivery branch says how to record one",
+    async () => {
+      const { fixture, companion, publishDeps, out } = await submittedLogin();
+      const change = proposeLocally(fixture, companion, "acme-unlinked", {
+        state: "submitted",
+        deltas: { widget: requirement("ADDED", "Widget waits", "The widget SHALL wait.") },
+      });
+      fs.writeFileSync(
+        path.join(change, "delivery.yaml"),
+        "version: 1\nchange: acme-unlinked\nstate: submitted\ndeliveries: []\n",
+      );
+      await submitGroups(companion, ["acme-unlinked"], {
+        tmpRoot: fixture.root,
+        stateHome: path.join(fixture.root, "home"),
+      });
+      const refs = git(fixture.remote, "show-ref");
+
+      await runArtifactPublishCommand(
+        ["change/acme-unlinked", "--confirm-merged", "--json"],
+        publishDeps,
+      );
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("acme-unlinked has no single delivery branch to confirm");
+      const remedy = "mate artifact submit acme-unlinked --repository <org/repo> --branch <branch>";
+      expect(result.message).toContain(remedy);
+      expect(process.exitCode).toBe(1);
+      expect(git(fixture.remote, "show-ref")).toBe(refs);
+
+      const branch = "workset/acme-unlinked";
+      await runArtifactSubmitCommand(
+        remedy
+          .replace("<org/repo>", "acme/product")
+          .replace("<branch>", branch)
+          .split(" ")
+          .slice(3),
+        {
+          ensureUnambiguousCompanion: async () => undefined,
+          resolveContext: publishDeps.resolveContext,
+          loadCapabilities: publishDeps.loadCapabilities,
+          ...publishDeps.deliveryEnvironment,
+          runOpenSpec: fixture.runOpenSpec,
+          tmpRoot: fixture.root,
+          stateHome: path.join(fixture.root, "home"),
+          stdout: () => {},
+          stderr: () => {},
+        },
+      );
+      await runArtifactPublishCommand(
+        [`acme_product/${branch}`, "--confirm-merged", "--json"],
+        publishDeps,
+      );
+
+      expect(JSON.parse(out[1]!)).toMatchObject({ status: "ok", commit: mainHead(fixture) });
     },
     TIMEOUT,
   );

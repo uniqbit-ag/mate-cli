@@ -3,6 +3,7 @@ import { changeNameOf, parseAnchor } from "../../../../lib/change-layout";
 import {
   recordDelivery,
   type DeliveryEdit,
+  type DeliveryRefusal,
   type RecordDeliveryDeps,
 } from "../../../../lib/delivery/record-delivery";
 import { isDeliveryGroup } from "../../../../lib/delivery/staging/naming";
@@ -32,7 +33,7 @@ import {
   resolveDeliveryEnvironment,
   type DeliveryEnvironmentDeps,
 } from "../delivery/environment";
-import { commandOutput, renderOutcome } from "../delivery/output";
+import { commandOutput, renderOutcome, sharedRefusalMessage } from "../delivery/output";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import type { CapabilityConfig } from "../../../../lib/orchestrator/types";
 import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
@@ -170,8 +171,14 @@ function publishedBy(result: FinishResult): string[] {
   return result.anchors ?? (result.anchorName ? [result.anchorName] : []);
 }
 
-function deliveryRefusal(changes: string[], reason: string): string {
-  return `mate: the delivery of ${changes.join(", ")} could not be recorded (${reason}).`;
+function refusalMessage(change: string, refusal: DeliveryRefusal): string {
+  if (refusal.reason === "unknown-change") {
+    return `mate: ${refusal.change} has no change folder in the inbox.`;
+  }
+  if (refusal.reason === "no-repository") {
+    return `mate: ${change} has no single delivery branch to confirm. Without any, record it with \`mate artifact submit ${change} --repository <org/repo> --branch <branch>\`; with one in each of several repositories, pass --repository <org/repo>.`;
+  }
+  return sharedRefusalMessage(refusal);
 }
 
 async function defaultLoadCapabilities(context: LaunchContext): Promise<CapabilityConfig[]> {
@@ -506,7 +513,7 @@ export async function runArtifactPublishCommand(
         );
       if (refresh) {
         const outcome = await record(changes);
-        if ("refusal" in outcome) return deliveryRefusal(changes, outcome.refusal.reason);
+        if ("refusal" in outcome) return refusalMessage(changes.join(", "), outcome.refusal);
         if ("results" in outcome) {
           for (const entry of outcome.results) refreshOutcomes.set(entry.change, entry.outcomes);
         }
@@ -516,32 +523,32 @@ export async function runArtifactPublishCommand(
         (await groupOfChange(dir, change, declaredType)).repository;
       const confirmEach = async (
         repositoryOf: (change: string) => Promise<string | undefined>,
-      ): Promise<number | string> => {
-        let confirmed = 0;
+      ): Promise<{ message: string; noBranch: boolean } | null> => {
+        const withoutBranch: string[] = [];
         for (const change of changes) {
           const outcome = await record([change], { confirm: answer }, await repositoryOf(change));
-          if (!("refusal" in outcome)) confirmed += 1;
-          else if (outcome.refusal.reason !== "no-delivery-branch") {
-            return deliveryRefusal([change], outcome.refusal.reason);
-          }
+          if (!("refusal" in outcome)) continue;
+          const message = refusalMessage(change, outcome.refusal);
+          if (outcome.refusal.reason !== "no-delivery-branch") return { message, noBranch: false };
+          withoutBranch.push(message);
         }
-        return confirmed;
+        return withoutBranch.length === changes.length
+          ? { message: withoutBranch.join("\n"), noBranch: true }
+          : null;
       };
       if (repositories.length > 0) {
         for (const repository of repositories) {
           const own = canonicalRepository(environment, repository);
-          const confirmed = await confirmEach(async () => own);
-          if (typeof confirmed === "string") return confirmed;
-          if (confirmed === 0) return deliveryRefusal(changes, `no-delivery-branch in ${own}`);
+          const refused = await confirmEach(async () => own);
+          if (refused) return refused.message;
         }
         return null;
       }
       const working = environment.workingRepo;
       const inWorking = Boolean(working?.slug || working?.umbrellaChildren);
-      let confirmed = await confirmEach(inWorking ? async () => undefined : groupRepository);
-      if (confirmed === 0 && inWorking) confirmed = await confirmEach(groupRepository);
-      if (typeof confirmed === "string") return confirmed;
-      return confirmed > 0 ? null : deliveryRefusal(changes, "no-delivery-branch");
+      let refused = await confirmEach(inWorking ? async () => undefined : groupRepository);
+      if (refused?.noBranch && inWorking) refused = await confirmEach(groupRepository);
+      return refused?.message ?? null;
     };
 
   const hasRemote = !noPush && (await (deps.hasRemote ?? defaultHasRemote)(context.companionPath));
