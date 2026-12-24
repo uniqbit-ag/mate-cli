@@ -13,7 +13,6 @@ export type StudioView =
   | "mcp"
   | "vault"
   | "reports"
-  | "usage"
   | "friction"
   | "graph";
 
@@ -28,7 +27,6 @@ export const STUDIO_VIEWS: readonly StudioView[] = [
   "mcp",
   "vault",
   "reports",
-  "usage",
   "friction",
   "graph",
 ];
@@ -50,7 +48,6 @@ export const SHARED_VIEWS: readonly StudioView[] = [
   "specs",
   "reports",
   "graph",
-  "usage",
   "friction",
 ];
 

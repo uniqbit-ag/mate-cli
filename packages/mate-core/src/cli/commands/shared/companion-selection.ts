@@ -57,8 +57,6 @@ export interface CompanionSelectionOptions {
   sessionRepository?: boolean;
   /** Pin an interactive answer for this process without writing a projection. */
   persistSelection?: boolean;
-  /** Never open the picker; an unresolved ambiguity returns false as it does without a TTY. */
-  interactive?: false;
 }
 
 export function companionChosenAtDispatch(env: NodeJS.ProcessEnv): string | undefined {
@@ -197,7 +195,7 @@ export async function ensureUnambiguousCompanion(
     }
   }
 
-  if (options.interactive === false || !process.stdin.isTTY || !process.stdout.isTTY) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
     return withCompanions(
       `this working repo is linked from multiple companions; re-run in a TTY to choose one, run \`${FRAMEWORK_NAME} wrap --companion <path>\`, or set MATE_ARTIFACT_PATH.`,
       ambiguousMatches,

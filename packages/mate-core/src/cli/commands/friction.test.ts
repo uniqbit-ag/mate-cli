@@ -307,6 +307,14 @@ describe("mate friction list", () => {
     expect(stdout).toEqual([]);
   });
 
+  test.each(["0", "7x", "1.5", "366"])("refuses --days %s", async (days) => {
+    await list(["--days", days]);
+
+    expect(stderr).toEqual(["mate: days must be an integer from 1 through 365"]);
+    expect(process.exitCode).toBe(1);
+    expect(stdout).toEqual([]);
+  });
+
   test("with --json a bad argument prints an error document", async () => {
     await list(["--json", "--acme"]);
 

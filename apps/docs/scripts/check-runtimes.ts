@@ -15,7 +15,6 @@ const FEATURE_COLUMNS: Record<RuntimeFeature, string> = {
   studioTerminal: "Studio terminal",
   triage: "Triage",
   sessionList: "Session list",
-  usage: "Usage",
 };
 const COLUMNS = ["Runtime", "Tier", "Launch", ...RUNTIME_FEATURES.map((f) => FEATURE_COLUMNS[f])];
 

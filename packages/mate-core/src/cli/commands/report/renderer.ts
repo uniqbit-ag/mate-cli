@@ -1,10 +1,8 @@
-import { reportDataToDocument } from "./adapter";
 import { validateReportDocument } from "./contract";
 import { highlightInline, highlightStyleBlock } from "./highlight";
 import { escapeHTML, renderMarkdownSubset } from "./markdown";
 import { DARK_PALETTE, LIGHT_PALETTE, paletteCss, type ReportPalette } from "./palette";
 import type {
-  ReportData,
   ReportDiagramSection,
   ReportDiffSection,
   ReportDocument,
@@ -38,16 +36,6 @@ const carriesCode = (sections: ReportSection[]): boolean =>
       section.type === "diff" ||
       (section.type === "text" && section.format === "markdown"),
   );
-
-type RenderInput = ReportDocument | ReportData;
-
-function isReportDocument(input: RenderInput): input is ReportDocument {
-  return "version" in input;
-}
-
-function normalize(input: RenderInput): ReportDocument {
-  return validateReportDocument(isReportDocument(input) ? input : reportDataToDocument(input));
-}
 
 function valueToString(value: ReportValue): string {
   if (value === null) return "N/A";
@@ -129,13 +117,6 @@ function renderTable(headers: string[], rows: string[][]): string {
   return [renderRow(headers), divider, ...rows.map(renderRow)].join("\n");
 }
 
-function emptyTableMessage(title: string): string {
-  const normalized = title.toLowerCase();
-  return normalized === "spending" || normalized === "savings"
-    ? `No ${normalized} data available.`
-    : "No data available.";
-}
-
 const withDetail = (value: string, detail: string | undefined): string =>
   detail ? `${value} — ${detail}` : value;
 
@@ -170,7 +151,7 @@ function sectionMarkdown(section: ReportSection): string {
             section.columns,
             section.rows.map((row) => row.map(valueToString)),
           )
-        : emptyTableMessage(section.title);
+        : "No data available.";
     case "statuses":
       return markdownList(
         section.items.map(
@@ -197,8 +178,8 @@ function fence(language: string, content: string): string {
   return `\`\`\`${language}\n${content}\n\`\`\``;
 }
 
-export function renderMarkdown(input: RenderInput): string {
-  const data = normalize(input);
+export function renderMarkdown(input: ReportDocument): string {
+  const data = validateReportDocument(input);
   const parts: string[] = [`# ${data.title}`, headerParts(data).join(" · ")];
   if (data.summary.length) parts.push(`## Summary\n\n${markdownMetrics(data.summary)}`);
   for (const section of data.sections) {
@@ -207,9 +188,8 @@ export function renderMarkdown(input: RenderInput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
-export function renderJSON(input: RenderInput): string {
-  if (!isReportDocument(input)) return JSON.stringify(input, null, 2);
-  return JSON.stringify(normalize(input), null, 2);
+export function renderJSON(input: ReportDocument): string {
+  return JSON.stringify(validateReportDocument(input), null, 2);
 }
 
 function emptyHTML(message: string): string {
@@ -440,7 +420,7 @@ function renderHTMLSectionBody(section: ReportSection): string {
     case "table":
       return section.rows.length
         ? renderHTMLTable(section.columns, section.rows)
-        : emptyHTML(emptyTableMessage(section.title));
+        : emptyHTML("No data available.");
     case "statuses":
       return section.items.length
         ? renderHTMLStatuses(section.items)
@@ -556,14 +536,8 @@ const SCHEME_SCRIPT = `(function () {
     if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
   })();`;
 
-export function renderHTML(input: RenderInput): string {
-  const data = normalize(input);
-  const legacy = isReportDocument(input) ? undefined : input;
-
-  const repositoryAttributes = legacy
-    ? ` data-working-repository="${escapeHTML(legacy.workingRepoPath)}" data-companion-repository="${escapeHTML(legacy.companionRepoPath)}"`
-    : "";
-
+export function renderHTML(input: ReportDocument): string {
+  const data = validateReportDocument(input);
   const meta = headerParts(data)
     .map((part) => `<span>${escapeHTML(part)}</span>`)
     .join("");
@@ -591,7 +565,7 @@ export function renderHTML(input: RenderInput): string {
   </style>${codeStyles}
 </head>
 <body>
-  <main class="report" data-report-version="${data.version}"${repositoryAttributes}>
+  <main class="report" data-report-version="${data.version}">
     <header class="report-header">
       <div class="report-heading">
         ${MATE_SYMBOL}

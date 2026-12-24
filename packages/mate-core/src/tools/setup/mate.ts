@@ -170,8 +170,6 @@ To mark mermaid nodes, apply the theme classes \`added\`, \`changed\`, and \`rem
 
 The CLI chooses the delivery surface and never launches a browser. Deliver only through \`mate report --input\`, never a hand-written HTML file or server. For \`delivery.kind: studio\`, present its public \`url\` when supplied; otherwise tell the person to open Studio → Reports and name \`delivery.id\`. For \`temporary-file\`, present \`delivery.path\` as the HTML report locator. For \`runner-output\`, say the report was saved for the runner; no local path is returned. Do not present raw JSON receipts as the human-facing report. The report header retains an icon-only print control, named "Print / Save as PDF", that calls the browser's native print dialog. A final delivery failure exits nonzero and returns an error envelope with the validated document as fallback data; do not claim successful report delivery.
 
-Without \`--input\`, \`mate report\` returns a version 1 \`companion-usage\` JSON snapshot for technical callers, not a ReportDocument or HTML report. Human-facing usage belongs in Studio Usage.
-
 ## Guardrails
 
 - Never read secret-bearing files (\`.env*\` except \`.env.example\`, \`.env.sample\`, \`.env.template\`; keys, \`~/.ssh/\`, \`~/.aws/\`, \`~/.gnupg/\`), not even to check them.

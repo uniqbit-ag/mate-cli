@@ -28,8 +28,6 @@ export interface StudioSearch {
   companion?: string;
   /** The mode asked for; the server's startup profile decides the effective one. */
   studioMode?: StudioMode;
-  usageDays?: number;
-  usageRepository?: string;
   frictionDays?: FrictionViewDays;
   frictionState?: StateFilter;
   frictionType?: SubjectType;
@@ -45,8 +43,6 @@ export function validateStudioSearch(raw: {
   companion?: unknown;
   studioMode?: unknown;
   role?: unknown;
-  usageDays?: unknown;
-  usageRepository?: unknown;
   frictionDays?: unknown;
   frictionState?: unknown;
   frictionType?: unknown;
@@ -62,11 +58,6 @@ export function validateStudioSearch(raw: {
   if (typeof raw.role === "string") params.set(LEGACY_ROLE_PARAM, raw.role);
   const mode = requestedMode(params);
   if (mode) search.studioMode = mode;
-  const days = Number(raw.usageDays);
-  if (/^\d+$/.test(String(raw.usageDays)) && Number.isInteger(days) && days >= 1 && days <= 365)
-    search.usageDays = days;
-  if (typeof raw.usageRepository === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(raw.usageRepository))
-    search.usageRepository = raw.usageRepository;
   const frictionDays = frictionViewDays(raw.frictionDays);
   if (frictionDays) search.frictionDays = frictionDays;
   const frictionState = oneOf(STATE_FILTERS, raw.frictionState);

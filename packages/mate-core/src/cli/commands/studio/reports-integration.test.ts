@@ -5,10 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { reportDataToDocument } from "../report/adapter";
 import { runReportCommand } from "../report/index";
 import { MERMAID_RUNTIME_URL } from "../report/renderer";
-import { REPORT_DOCUMENT_VERSION, type ReportData } from "../report/types";
+import { REPORT_DOCUMENT_VERSION } from "../report/types";
 import { createReportStore, REPORT_LIMITS } from "./reports";
 import { companionDigest } from "./selection";
 import { startStudioServer } from "./server";
@@ -156,24 +155,20 @@ describe("Studio terminal session running `mate report --input`", () => {
     }
   });
 
-  test("keeps a usage report's repository paths intact for an authorized viewer", async () => {
+  test("keeps a report's repository paths intact for an authorized viewer", async () => {
     const session = await studioSession();
     try {
-      const data: ReportData = {
-        days: 7,
+      const { logs } = await report(session.env, {
+        version: REPORT_DOCUMENT_VERSION,
+        title: "Repositories",
         generatedAt: "2026-01-01T00:00:00Z",
-        workingRepoPath: "/Users/acme/work/app",
-        companionRepoPath: "/Users/acme/companions/app",
-        activeAgents: [],
-        enabledCapabilities: [],
-        spending: [],
-        savings: [],
-        toolStatus: [],
-        totalSpending: 0,
-        totalSavings: 0,
-        netSpend: 0,
-      } as unknown as ReportData;
-      const { logs } = await report(session.env, reportDataToDocument(data));
+        metadata: [
+          { label: "Working repository", value: "/Users/acme/work/app" },
+          { label: "Companion repository", value: "/Users/acme/companions/app" },
+        ],
+        summary: [],
+        sections: [],
+      });
       const id = reportId(logs)!;
 
       const served = await fetch(`${session.origin}/studio/reports/${id}`, {

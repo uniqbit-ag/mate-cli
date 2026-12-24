@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### mate no longer shows token usage (breaking)
+
+- Studio's **Usage** view is gone from the sidebar, the command palette and the address `/usage`, which does not redirect. Friction and Reports stay under Insights.
+- **`mate report` no longer collects usage.** It needs `--input <file|->` and otherwise exits 1 with the code `INVALID_OPTIONS`; `--days` is gone. A script that read its `companion-usage` JSON has no replacement in mate.
+- `mate report --input`, with or without `--json`, creates and checks reports as before, and its receipts are unchanged.
+- `@uniqbit/mate-core/studio` no longer exports `CompanionUsageSnapshot` and the `Usage*` types; `StudioView` has no `"usage"` and `StudioServices` no `usage()`.
+
 ### OpenCode asks again before companion-related tool calls
 
 - The mate OpenCode plugin now approves only access to the companion folder (`external_directory`), only when OpenCode would ask, and only when every path is inside the companion by real path. The plugin no longer approves a link inside the companion that points outside. The `external_directory` rules mate writes into the OpenCode config are unchanged and still match such a link by its spelling.
