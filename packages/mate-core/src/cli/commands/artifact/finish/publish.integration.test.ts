@@ -229,18 +229,19 @@ describe.skipIf(!REAL_OPENSPEC)("settling a group whose inbox holds only change 
     TIMEOUT,
   );
 
-  test(
-    "a companion without its own settings stops before anything is written",
-    async () => {
+  test.each(["--refresh", "--confirm-merged"])(
+    "a companion without its own settings stops %s before anything is written",
+    async (flag) => {
       const { fixture, companion, publishDeps } = await submittedLogin();
       const settings = path.join(companion, ".mate", "config", "framework.yaml");
       fs.rmSync(settings);
       delete publishDeps.loadCapabilities;
+      delete publishDeps.settleLinked;
       publishDeps.resolveContext = async () => companionContext(companion) as LaunchContext;
       const refs = git(fixture.remote, "show-ref");
 
       await expect(
-        runArtifactPublishCommand([LOGIN_GROUP, "--confirm-merged", "--json"], publishDeps),
+        runArtifactPublishCommand([LOGIN_GROUP, flag, "--json"], publishDeps),
       ).rejects.toThrow(`${settings} is missing`);
 
       expect(fs.existsSync(settings)).toBe(false);
