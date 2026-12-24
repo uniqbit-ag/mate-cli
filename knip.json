@@ -16,7 +16,8 @@
         "src/hooks/*.ts",
         "src/lib/studio-chat/prepare-bridges.ts"
       ],
-      "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
+      "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"],
+      "ignoreDependencies": ["@fission-ai/openspec", "@opentui/keymap"]
     },
     "apps/mate-mcp": {
       "entry": ["src/**/*.test.ts", "test/**/*.ts"],
@@ -24,7 +25,21 @@
     },
     "apps/mate-cli": {
       "entry": ["src/**/*.test.ts", "scripts/**/*.ts", "src/test/openspec-stub-preload.ts"],
-      "project": ["src/**/*.{ts,tsx,cjs}", "scripts/**/*.ts"]
+      "project": ["src/**/*.{ts,tsx,cjs}", "scripts/**/*.ts"],
+      "ignoreDependencies": ["@release-it/conventional-changelog", "@types/react"]
+    },
+    "packages/mate-studio": {
+      "entry": ["src/**/*.test.{ts,tsx}", "test/**/*.ts", "src/server-context.ts"],
+      "project": ["src/**/*.{ts,tsx,css}", "test/**/*.ts"]
+    },
+    "apps/mate-container": {
+      "entry": ["src/**/*.test.ts", "scripts/*.{ts,mjs}", "src/startup.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.{ts,mjs}"]
+    },
+    "apps/mate-vscode": {
+      "entry": ["src/**/*.test.ts", "scripts/**/*.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+      "ignoreDependencies": ["@vscode/vsce"]
     }
   }
 }
