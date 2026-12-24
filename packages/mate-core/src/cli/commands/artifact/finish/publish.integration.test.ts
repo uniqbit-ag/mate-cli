@@ -16,7 +16,10 @@ import {
 } from "../../../../../test/staging-fixture";
 import { publishSubmitted } from "../../../../lib/delivery/staging/publish";
 import { submitGroups } from "../../../../lib/delivery/staging/submit";
-import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
+import {
+  companionContext,
+  type LaunchContext,
+} from "../../../../lib/orchestrator/framework-context";
 import { runArtifactPublishCommand, type PublishCommandDeps } from "./command";
 import type { FinishResult } from "./engine";
 
@@ -88,6 +91,164 @@ function productCheckout(fixture: StagingFixture, companion: string): string {
   );
   return main;
 }
+
+function linkedProduct(fixture: StagingFixture): string {
+  const product = initRepo(path.join(fixture.root, "product"));
+  git(product, "remote", "add", "origin", "https://git.acme.test/acme/product.git");
+  return product;
+}
+
+function mergeBranches(product: string, ...branches: string[]): void {
+  for (const branch of branches) {
+    git(product, "switch", "-q", "-c", branch);
+    git(product, "commit", "-q", "--allow-empty", "-m", `feat: ${branch}`);
+    git(product, "switch", "-q", "main");
+    git(product, "merge", "-q", "--no-ff", "-m", `Merge ${branch}`, branch);
+  }
+  for (const branch of ["main", ...branches]) {
+    git(product, "update-ref", `refs/remotes/origin/${branch}`, branch);
+  }
+}
+
+const LOGIN_BRANCH = "workset/acme-login";
+const LOGIN_GROUP = `acme_product/${LOGIN_BRANCH}`;
+const inboxFiles = (fixture: StagingFixture): string[] =>
+  git(fixture.remote, "ls-tree", "-r", "--name-only", "mate/inbox").trim().split("\n");
+const inboxRecord = (fixture: StagingFixture, change: string): string | null =>
+  showAt(fixture.remote, "mate/inbox", `openspec/changes/${change}/delivery.yaml`);
+
+describe.skipIf(!REAL_OPENSPEC)("settling a group whose inbox holds only change folders", () => {
+  async function submittedLogin(merged = false) {
+    const fixture = await setup();
+    const companion = fixture.clone("acme-companion");
+    await submit(fixture, companion, "acme-login", {
+      branch: LOGIN_BRANCH,
+      merged,
+      deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
+    });
+    expect(inboxFiles(fixture).filter((file) => file.startsWith(".mate/"))).toEqual([]);
+    const product = linkedProduct(fixture);
+    const out: string[] = [];
+    const publishDeps = deps(fixture, companion, out);
+    publishDeps.settleLinked = async () => ({ recorded: [], warning: null });
+    publishDeps.deliveryEnvironment = {
+      loadLinkedRepositories: async () => [{ id: "product", path: product }],
+      loadGitAutoMode: async () => false,
+    };
+    return { fixture, companion, product, publishDeps, out };
+  }
+
+  const publishedRecord = (fixture: StagingFixture, result: FinishResult): string | null =>
+    showAt(fixture.remote, "main", `openspec/changes/archive/${result.anchorName}/delivery.yaml`);
+
+  test(
+    "--refresh records a merge Git finds and publishes",
+    async () => {
+      const { fixture, product, publishDeps, out } = await submittedLogin();
+      mergeBranches(product, LOGIN_BRANCH);
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--refresh", "--json"], publishDeps);
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+      expect(publishedRecord(fixture, result)).toMatch(/state: merged\n\s+source: git/);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--refresh publishes a merge recorded before",
+    async () => {
+      const { fixture, publishDeps, out } = await submittedLogin(true);
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--refresh", "--json"], publishDeps);
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+      expect(publishedRecord(fixture, result)).toMatch(/state: merged\n\s+source: user/);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--confirm-merged records the answer and publishes",
+    async () => {
+      const { fixture, publishDeps, out } = await submittedLogin();
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--confirm-merged", "--json"], publishDeps);
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+      expect(publishedRecord(fixture, result)).toMatch(/state: merged\n\s+source: user/);
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    ["--confirm-open", "open"],
+    ["--confirm-dropped", "closed-unmerged"],
+  ])(
+    "%s records the answer in the inbox and holds the group",
+    async (flag, state) => {
+      const { fixture, publishDeps, out } = await submittedLogin();
+      const before = mainHead(fixture);
+
+      await runArtifactPublishCommand([LOGIN_GROUP, flag, "--json"], publishDeps);
+
+      expect(JSON.parse(out[0]!)).toMatchObject({ status: "held", reason: "unmerged" });
+      expect(inboxRecord(fixture, "acme-login")).toMatch(
+        new RegExp(`state: ${state}\\n\\s+source: user`),
+      );
+      expect(mainHead(fixture)).toBe(before);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--refresh settles a dependency's group in the same run",
+    async () => {
+      const { fixture, companion, product, publishDeps, out } = await submittedLogin();
+      await submit(fixture, companion, "acme-search", {
+        branch: "workset/acme-search",
+        dependsOn: ["acme-login"],
+        deltas: { widget: requirement("ADDED", "Widget searches", "The widget SHALL search.") },
+      });
+      mergeBranches(product, LOGIN_BRANCH, "workset/acme-search");
+
+      await runArtifactPublishCommand(
+        ["acme_product/workset/acme-search", "--refresh", "--json"],
+        publishDeps,
+      );
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result.status).toBe("ok");
+      expect(result.dependencies?.map(({ group, status }) => [group, status])).toEqual([
+        [LOGIN_GROUP, "ok"],
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a companion without its own settings stops before anything is written",
+    async () => {
+      const { fixture, companion, publishDeps } = await submittedLogin();
+      const settings = path.join(companion, ".mate", "config", "framework.yaml");
+      fs.rmSync(settings);
+      delete publishDeps.loadCapabilities;
+      publishDeps.resolveContext = async () => companionContext(companion) as LaunchContext;
+      const refs = git(fixture.remote, "show-ref");
+
+      await expect(
+        runArtifactPublishCommand([LOGIN_GROUP, "--confirm-merged", "--json"], publishDeps),
+      ).rejects.toThrow(`${settings} is missing`);
+
+      expect(fs.existsSync(settings)).toBe(false);
+      expect(git(fixture.remote, "show-ref")).toBe(refs);
+    },
+    TIMEOUT,
+  );
+});
 
 describe.skipIf(!REAL_OPENSPEC)("mate artifact publish against a companion remote", () => {
   test(
