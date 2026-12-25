@@ -66,7 +66,6 @@ const SHARED = {
 
 function payload(overrides: Partial<StudioWorkPayload> = {}): StudioWorkPayload {
   return {
-    writable: true,
     operator: { id: "dev@acme.test", label: "Acme Developer" },
     gitBacked: true,
     team: { remote: "origin", branch: "main", fetchedAt: "2026-11-02T11:00:00.000Z" },
@@ -192,14 +191,6 @@ describe("Work on a plain installation", () => {
     );
     expect(local).toContain("Claimed by you (Acme Developer)");
     expect(local).toContain("The shared version is newer; take it with mate artifact take");
-  });
-
-  it("is read-only without the write path: no capture, no actions, no dragging", async () => {
-    const scratchpad = render(payload({ writable: false }));
-    expect(scratchpad).not.toContain("What should we build or improve?");
-    const local = render(payload({ writable: false }), "local");
-    expect(local).not.toContain("data-work-action");
-    expect(local).not.toContain("data-work-drag");
   });
 
   it("names stale shared information and the failure", async () => {

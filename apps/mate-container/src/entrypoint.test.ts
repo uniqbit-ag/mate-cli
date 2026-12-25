@@ -79,14 +79,14 @@ const homeFile = (relative: string) => path.join(root, "home", relative);
 
 function stubStartup(
   options: {
-    writable?: boolean;
+    terminal?: boolean;
     gitSync?: boolean;
     allowedHosts?: string;
     publicOrigin?: string;
     audience?: string;
   } = {},
 ): void {
-  const writable = options.writable ?? true;
+  const terminal = options.terminal ?? true;
   writeExecutable(
     "bun",
     `#!/usr/bin/env bash
@@ -101,8 +101,7 @@ cat <<'PLAN'
 MATE_PLAN_COMPANION='${COMPANION}'
 MATE_PLAN_STUDIO_PORT='4097'
 MATE_PLAN_STUDIO_HOST='0.0.0.0'
-MATE_PLAN_STUDIO_WRITABLE='${writable ? "1" : ""}'
-MATE_PLAN_STUDIO_TERMINAL='${writable ? "1" : ""}'
+MATE_PLAN_STUDIO_TERMINAL='${terminal ? "1" : ""}'
 MATE_PLAN_STUDIO_DETACH_MINUTES='30'
 MATE_PLAN_STUDIO_ALLOWED_HOSTS='${options.allowedHosts ?? ""}'
 MATE_PLAN_STUDIO_PUBLIC_ORIGIN='${options.publicOrigin ?? ""}'
@@ -350,7 +349,7 @@ exit 0
 
 withContainer("what the supervisor starts Studio with", () => {
   test(
-    "Studio gets its port, host, write path, terminal, launch companion, and the policy",
+    "Studio gets its port, host, terminal, launch companion, and the policy",
     async () => {
       stubStartup();
       recordingMate();
@@ -401,15 +400,15 @@ withContainer("what the supervisor starts Studio with", () => {
   );
 
   test(
-    "without the write path Studio gets neither --writable nor the terminal",
+    "with the terminal off Studio gets no terminal options",
     async () => {
-      stubStartup({ writable: false });
+      stubStartup({ terminal: false });
       recordingMate();
 
       await runSupervisor();
 
       expect(fs.readFileSync(path.join(root, "argv.log"), "utf8")).toContain(
-        "studio argv: studio serve --port 4097 --host 0.0.0.0 --profile appliance\n",
+        "studio argv: studio serve --port 4097 --host 0.0.0.0 --profile appliance --writable\n",
       );
     },
     CASE_TIMEOUT,
@@ -521,7 +520,7 @@ describe("the supervisor script itself", () => {
     const source = fs.readFileSync(ENTRYPOINT, "utf8");
     const declared = [...source.matchAll(/^STUDIO_ARGS=\((.*)\)$/gm)].map((match) => match[1]);
     expect(declared).toEqual([
-      'studio serve --port "$MATE_PLAN_STUDIO_PORT" --host "$MATE_PLAN_STUDIO_HOST" --profile appliance',
+      'studio serve --port "$MATE_PLAN_STUDIO_PORT" --host "$MATE_PLAN_STUDIO_HOST" --profile appliance --writable',
     ]);
     expect(source.match(/--profile/g)).toHaveLength(1);
   });

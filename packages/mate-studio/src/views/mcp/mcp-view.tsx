@@ -26,23 +26,11 @@ import { saveMcpManager } from "../../server/mcp-manager";
 import { type McpDialog, McpDialogs } from "./mcp-dialogs";
 import { type Cell, cellOf, cycleCell, type EntryKind, KIND_WORD, transportOf } from "./mcp-model";
 
-export function Mcp({ companion, writable }: { companion: string; writable: boolean }) {
+export function Mcp({ companion }: { companion: string }) {
   const query = useQuery(mcpManagerQuery(companion));
-  const filter = useRef<HTMLInputElement>(null);
-  const { button: addServer, retried } = useRetryFocus(
-    query.isSuccess,
-    writable ? undefined : filter,
-  );
+  const { button: addServer, retried } = useRetryFocus(query.isSuccess);
   if (query.data) {
-    return (
-      <McpEditor
-        companion={companion}
-        writable={writable}
-        loaded={query.data}
-        addServer={addServer}
-        filter={filter}
-      />
-    );
+    return <McpEditor companion={companion} loaded={query.data} addServer={addServer} />;
   }
   if (!query.isError) return <ViewLoading title="Reading MCP servers…" />;
   return (
@@ -70,16 +58,12 @@ const stateOf = ({ catalog, audiences }: McpManagerState): McpManagerState => ({
 
 function McpEditor({
   companion,
-  writable,
   loaded,
   addServer,
-  filter,
 }: {
   companion: string;
-  writable: boolean;
   loaded: McpManagerView;
   addServer: RefObject<HTMLButtonElement | null>;
-  filter: Ref<HTMLInputElement>;
 }) {
   const queryClient = useQueryClient();
   const [edit, setEdit] = useState<{ base: McpManagerView; draft: McpManagerState } | null>(null);
@@ -113,11 +97,15 @@ function McpEditor({
     requestAnimationFrame(() => addServer.current?.focus());
   };
   const save = useMutation({
-    mutationFn: (token: string) => saveMcpManager({ data: { companion, next: draft, token } }),
-    onSuccess: (result) => {
+    mutationFn: (input: { next: McpManagerState; token: string }) =>
+      saveMcpManager({ data: { companion, ...input } }),
+    onSuccess: (result, { next }) => {
       if (result.kind === "conflict") return setConflict(result.current);
-      show(result.view);
       setSaved(true);
+      if (draft === next && !dialog.open) return show(result.view);
+      queryClient.setQueryData(mcpManagerQuery(companion).queryKey, result.view);
+      setEdit((held) => (held && held.draft !== next ? { ...held, base: result.view } : null));
+      setConflict(null);
     },
   });
   const apply = (next: McpManagerState) => {
@@ -129,7 +117,7 @@ function McpEditor({
     save.reset();
     show(view);
   };
-  const editable = writable && !save.isPending;
+  const editable = !save.isPending;
   const open = (shown: McpDialog) => (event: { currentTarget: HTMLElement }) => {
     opener.current = event.currentTarget;
     setDialog({ shown, open: true });
@@ -160,12 +148,7 @@ function McpEditor({
     </span>
   );
   const addButton = (entry: EntryKind, ref?: Ref<HTMLButtonElement>) => (
-    <Button
-      ref={ref}
-      size="sm"
-      disabled={!writable}
-      onClick={open({ kind: "form", entry, previous: null })}
-    >
+    <Button ref={ref} size="sm" onClick={open({ kind: "form", entry, previous: null })}>
       <Icon name="plus" className="size-3.5" />
       Add {KIND_WORD[entry]}
     </Button>
@@ -174,13 +157,12 @@ function McpEditor({
   return (
     <div className={cn(PAGE_PAD, "grid gap-3 pb-8")}>
       <SaveBar
-        writable={writable}
         dirty={edit !== null}
         saved={saved}
         pending={save.isPending}
         blocked={invalid !== null || conflict !== null}
         error={invalid ?? (save.isError ? save.error.message || "The save failed." : null)}
-        onSave={() => save.mutate(base.token)}
+        onSave={() => save.mutate({ next: draft, token: base.token })}
         onDiscard={() => discard(conflict ?? loaded)}
       />
       {conflict ? (
@@ -188,7 +170,7 @@ function McpEditor({
           current={conflict}
           pending={save.isPending}
           onLoad={() => discard(conflict)}
-          onOverwrite={() => save.mutate(conflict.token)}
+          onOverwrite={() => save.mutate({ next: draft, token: conflict.token })}
         />
       ) : null}
       {servers.length === 0 && groups.length === 0 ? (
@@ -250,8 +232,7 @@ function McpEditor({
             state={draft}
             effective={derived.effective}
             stale={edit !== null && (preview.isPlaceholderData || !checked?.ok)}
-            writable={editable}
-            filterRef={filter}
+            editable={editable}
             onChange={apply}
           />
         </>
@@ -286,7 +267,6 @@ function Variables({ statuses }: { statuses: McpVariableStatus[] }) {
 }
 
 function SaveBar({
-  writable,
   dirty,
   saved,
   pending,
@@ -295,7 +275,6 @@ function SaveBar({
   onSave,
   onDiscard,
 }: {
-  writable: boolean;
   dirty: boolean;
   saved: boolean;
   pending: boolean;
@@ -304,14 +283,6 @@ function SaveBar({
   onSave: () => void;
   onDiscard: () => void;
 }) {
-  if (!writable) {
-    return (
-      <p className="m-0 text-sm text-muted" data-mcp-read-only="">
-        Studio is read-only. Start it with <code className="font-mono">--writable</code> to change
-        MCP servers.
-      </p>
-    );
-  }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <p className="m-0 mr-auto text-sm text-muted" role="status">
@@ -421,15 +392,13 @@ function SelectionGrid({
   state,
   effective,
   stale,
-  writable,
-  filterRef,
+  editable,
   onChange,
 }: {
   state: McpManagerState;
   effective: McpManagerDerived["effective"];
   stale: boolean;
-  writable: boolean;
-  filterRef: Ref<HTMLInputElement>;
+  editable: boolean;
   onChange: (next: McpManagerState) => void;
 }) {
   const [filter, setFilter] = useState("");
@@ -451,7 +420,7 @@ function SelectionGrid({
             "inline-flex h-7 min-w-24 items-center gap-1.5 rounded-control border px-2 text-xs transition-colors enabled:hover:border-accent disabled:cursor-not-allowed",
             look,
           )}
-          disabled={!writable}
+          disabled={!editable}
           aria-label={`${name} for ${audience ?? "base"}: ${word}`}
           data-mcp-cell={`${audience ?? "base"}/${name}`}
           data-state={held}
@@ -468,7 +437,6 @@ function SelectionGrid({
       title="Selection"
       hint={
         <Input
-          ref={filterRef}
           className="h-7 w-48"
           value={filter}
           placeholder="Filter by name"

@@ -33,7 +33,6 @@ const stale = existsSync(SERVER) && statSync(SERVER).mtimeMs < newestSource();
 
 const servicesFor = (profile: StudioProfile) =>
   ({
-    writable: false,
     services: () => [{ id: "acme", label: "Acme", views: [] }],
     callService: async () => Response.json({}),
     keepsFolder: () => false,
@@ -57,7 +56,6 @@ const page = {
   payload: null,
   error: null,
   collectedAt: null,
-  writable: false,
   vault: null,
   terminal: null,
 };

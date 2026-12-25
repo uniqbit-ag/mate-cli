@@ -5,7 +5,7 @@ import {
   type CompanionAddResult,
 } from "@uniqbit/mate-core/studio";
 
-/** Deletes a registered companion's folder and unregisters it; core refuses unless writable. */
+/** Deletes a registered companion's folder and unregisters it. */
 export const deleteCompanion = createServerFn({ method: "POST" })
   .validator((input: { companion: string }) => {
     if (typeof input?.companion !== "string" || !COMPANION_DIGEST_PATTERN.test(input.companion)) {

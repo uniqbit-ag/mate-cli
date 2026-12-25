@@ -161,7 +161,7 @@ export type VaultMode = "read" | "edit";
 export interface StudioVaultSelection extends SelectionBase {
   view: "vault";
   openPath: string | null;
-  /** Only meaningful with an open file, and only where the write path is reached. */
+  /** Only meaningful with an open file. */
   mode: VaultMode;
   /** A folder of the listed tree; never looked up on disk. */
   openDir: string | null;

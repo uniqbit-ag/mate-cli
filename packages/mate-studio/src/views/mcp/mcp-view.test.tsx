@@ -41,7 +41,10 @@ const server = {
   read: async (): Promise<McpManagerView> => view,
   saves: [] as SaveInput[],
   preview: (_next: McpManagerState): McpManagerPreview => accepted,
-  save: (_input: SaveInput): McpManagerSaveResult => ({ kind: "saved", view }),
+  save: (_input: SaveInput): McpManagerSaveResult | Promise<McpManagerSaveResult> => ({
+    kind: "saved",
+    view,
+  }),
 };
 const real = await import("../../server/mcp-manager");
 mock.module("../../server/mcp-manager", () => ({
@@ -69,12 +72,12 @@ afterEach(() => {
 
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 20)));
 
-async function mount(writable = true) {
+async function mount() {
   const root = router.createRootRoute();
   const route = router.createRoute({
     getParentRoute: () => root,
     path: "/mcp",
-    component: () => <Mcp companion="0123456789" writable={writable} />,
+    component: () => <Mcp companion="0123456789" />,
   });
   const other = router.createRoute({ getParentRoute: () => root, path: "/skills" });
   const app = router.createRouter({
@@ -106,16 +109,6 @@ describe("Mcp", () => {
     server.read = async () => view;
     await press(page.getByRole("button", { name: "Retry" }));
     expect(document.activeElement).toBe(page.getByRole("button", { name: "Add server" }));
-  });
-
-  test("a successful Retry in a read-only Studio moves focus to the filter", async () => {
-    server.read = async () => {
-      throw new Error("framework.yaml is invalid");
-    };
-    const { page, press } = await mount(false);
-    server.read = async () => view;
-    await press(page.getByRole("button", { name: "Retry" }));
-    expect(document.activeElement).toBe(page.getByRole("textbox", { name: /^Filter/ }));
   });
 
   test("leaving with an unsaved draft asks first, and stays when declined", async () => {
@@ -184,6 +177,53 @@ describe("Mcp", () => {
     expect(page.getByRole("status").textContent).toContain("next sync or launch");
   });
 
+  test("a server added while a save runs stays as an unsaved change on the saved version", async () => {
+    const written = { ...view, token: "c".repeat(64) };
+    let finish = () => {};
+    server.save = () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ kind: "saved", view: written });
+      });
+    const { page, cell, press } = await mount();
+    await press(cell("analyst/acme-db"));
+    await press(page.getByRole("button", { name: "Save" }));
+    await press(page.getByRole("button", { name: "Add server" }));
+    const form = within(screen.getByRole("dialog"));
+    fireEvent.change(form.getByLabelText(/^Name/), { target: { value: "acme-new" } });
+    fireEvent.change(form.getByLabelText("Command"), { target: { value: "acme-new-mcp" } });
+    await press(form.getByRole("button", { name: "Add server" }));
+    finish();
+    await settle();
+
+    expect(page.container.querySelector('[data-mcp-server="acme-new"]')).not.toBeNull();
+    expect(page.getByRole("status").textContent).toContain("Unsaved changes");
+    await press(page.getByRole("button", { name: "Save" }));
+    expect(server.saves[1]!.token).toBe(written.token);
+    expect(Object.keys(server.saves[1]!.next.catalog?.servers ?? {})).toContain("acme-new");
+    finish();
+    await settle();
+  });
+
+  test("a save that finishes behind an open dialog keeps the dialog's input", async () => {
+    let finish = () => {};
+    server.save = () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ kind: "saved", view });
+      });
+    const { page, cell, press } = await mount();
+    await press(cell("analyst/acme-db"));
+    await press(page.getByRole("button", { name: "Save" }));
+    await press(page.getByRole("button", { name: "Add server" }));
+    const form = within(screen.getByRole("dialog"));
+    fireEvent.change(form.getByLabelText(/^Name/), { target: { value: "acme-new" } });
+    fireEvent.change(form.getByLabelText("Command"), { target: { value: "acme-new-mcp" } });
+    finish();
+    await settle();
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    await press(form.getByRole("button", { name: "Add server" }));
+    expect(page.container.querySelector('[data-mcp-server="acme-new"]')).not.toBeNull();
+  });
+
   test("a conflict shows the file's current data and keeps the edits", async () => {
     const current: McpManagerView = {
       ...view,
@@ -201,18 +241,5 @@ describe("Mcp", () => {
 
     await press(within(conflict).getByRole("button", { name: /Overwrite/ }));
     expect(server.saves.map((save) => save.token)).toEqual([view.token, current.token]);
-  });
-
-  test("a read-only Studio shows the data with every edit control disabled", async () => {
-    const { page } = await mount(false);
-    expect(page.container.querySelector("[data-mcp-read-only]")?.textContent).toContain(
-      "--writable",
-    );
-    const buttons = [...page.container.querySelectorAll("button")];
-    expect(buttons.length).toBeGreaterThan(0);
-    expect(buttons.filter((button) => !button.disabled)).toEqual([]);
-    expect(page.container.querySelector('[data-mcp-server="acme-docs"]')?.textContent).toContain(
-      "missing",
-    );
   });
 });

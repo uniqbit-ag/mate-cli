@@ -63,7 +63,6 @@ export interface WorkFacts {
 }
 
 export interface WorkContext {
-  writable: boolean;
   operator?: Operator;
   gitBacked: boolean;
 }
@@ -155,8 +154,7 @@ export function unsynced(sharing: SharingFacts): string | null {
 
 export const NO_OPERATOR = "configure Git user.name and user.email in the companion first";
 
-function baseRefusal(facts: WorkFacts, context: WorkContext): WorkRefusal | null {
-  if (!context.writable) return access("Studio is read-only; start it with --writable");
+function baseRefusal(facts: WorkFacts): WorkRefusal | null {
   if (!facts.inventory.actionable) {
     return conflict(facts.inventory.diagnostics[0] ?? "this Workset cannot be acted on");
   }
@@ -173,10 +171,9 @@ function startConflict(facts: WorkFacts, stage: WorksetStageId): WorkRefusal | n
 /** Refuses a session on one change, or on declared work, judged at `stage`: the Workset's by default. */
 export function startRefusalOf(
   facts: WorkFacts,
-  context: WorkContext,
   stage: WorksetStageId = facts.stage.stage,
 ): WorkRefusal | null {
-  return baseRefusal(facts, context) ?? startConflict(facts, stage);
+  return baseRefusal(facts) ?? startConflict(facts, stage);
 }
 
 export function workActionRefusalOf(
@@ -184,7 +181,7 @@ export function workActionRefusalOf(
   facts: WorkFacts,
   context: WorkContext,
 ): WorkRefusal | null {
-  const refused = baseRefusal(facts, context);
+  const refused = baseRefusal(facts);
   if (refused) return refused;
   const { sharing } = facts;
   const hasChanges = activeCount(facts) > 0;

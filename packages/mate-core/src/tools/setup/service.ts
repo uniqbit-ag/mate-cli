@@ -46,7 +46,7 @@ export interface StudioServiceHost {
    * Mate and for a service whose package Studio cannot tell.
    */
   heldBy?: readonly string[];
-  /** Studio was started with `--writable`. */
+  /** Always `true`; an older Mate reports `false` for a Studio started read-only. */
   writable: boolean;
   /** Studio terminal launches skip companion Git synchronization (`--no-git`). */
   noGit: boolean;
@@ -133,9 +133,9 @@ export interface StudioServiceContribution {
 /**
  * How a route is guarded, decided before it runs. `read`: Studio's token where reading needs
  * it; with `private`, always Studio's token and a request from Studio's own page, as for the
- * chat (an older Mate ignores `private`). `write`: same origin and the save token; with
- * `writable`, also `--writable`, refused with that text otherwise. `socket`: a WebSocket,
- * guarded like a write.
+ * chat (an older Mate ignores `private`). `write`: same origin and the save token; `writable`
+ * is ignored, and an older Mate refuses with that text when Studio is read-only. `socket`: a
+ * WebSocket, guarded like a write.
  */
 export type StudioRouteAccess =
   | { kind: "read"; private?: boolean }
@@ -206,6 +206,7 @@ export interface StudioViewMountContext {
   companion: string | null;
   /** The service's route prefix, e.g. `/api/plugins/acme`. */
   apiBase: string;
+  /** Always `true`; an older Mate passes `false` when Studio is read-only. */
   writable: boolean;
   /** Studio's connection state; absent in a Studio older than this field. */
   connection?: StudioConnection;

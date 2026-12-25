@@ -18,7 +18,6 @@ export interface StudioPage {
   payload: StudioCompanionPayload | null;
   error: { companionPath: string; reason: string } | null;
   collectedAt: number | null;
-  writable: boolean;
   vault: StudioVaultPage | null;
   /** `null` unless the terminal is enabled. */
   terminal: StudioTerminalPage | null;

@@ -91,10 +91,7 @@ function acmeService(recorded: Recorded, overrides: Partial<PluginService> = {})
   };
 }
 
-function handlerFor(
-  services: PluginService[],
-  options: { writable?: boolean; env?: NodeJS.ProcessEnv } = {},
-) {
+function handlerFor(services: PluginService[], options: { env?: NodeJS.ProcessEnv } = {}) {
   return createStudioFetch(
     {
       collectStudioInventory: async () => ({
@@ -104,7 +101,6 @@ function handlerFor(
       env: options.env ?? { ACME_SOCKET: path.join(root, "acme.sock") },
     },
     {
-      writable: options.writable ?? true,
       access: createStudioAccess({
         invocation: "interactive",
         terminal: false,
@@ -200,7 +196,7 @@ describe("service routes", () => {
     await handler.close();
   });
 
-  test("guard writes by origin, token and the write path before the route runs", async () => {
+  test("guard writes by origin and token before the route runs", async () => {
     const recorded: Recorded = { calls: [], socket: [] };
     const handler = handlerFor([acmeService(recorded)]);
     const foreign = (await handler(
@@ -214,18 +210,13 @@ describe("service routes", () => {
       }),
     ))!;
     expect(tokenless.status).toBe(401);
-    await handler.close();
+    expect(recorded.calls).toEqual([]);
 
-    const readOnly = handlerFor([acmeService(recorded)], { writable: false });
-    const refused = (await readOnly(request("PUT", "/api/plugins/acme/status")))!;
-    expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain("start Studio with --writable to change acme");
-    const called = await readOnly.services.callService(
+    const called = await handler.services.callService(
       new Request("http://localhost/api/plugins/acme/status", { method: "PUT" }),
     );
-    expect(called.status).toBe(403);
-    expect(recorded.calls).toEqual([]);
-    await readOnly.close();
+    expect(called.status).toBe(200);
+    await handler.close();
   });
 
   test("answer 405 for a method the route does not serve, and 404 for an unknown route", async () => {

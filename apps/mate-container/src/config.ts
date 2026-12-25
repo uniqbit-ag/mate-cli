@@ -27,8 +27,6 @@ export interface ApplianceConfig {
   audience: string | null;
   studioPort: number;
   studioHost: string;
-  studioWritable: boolean;
-  /** Effective: off whenever the write path is off. */
   studioTerminal: boolean;
   studioDetachMinutes: number;
   /** Never printed; reaches Studio through its environment only. */
@@ -54,11 +52,13 @@ export const REMOVED_SETTINGS = [
   "MATE_AGENT_PORT",
   "MATE_AGENT_HOST",
   "MATE_ALLOWED_PLUGINS",
+  "MATE_STUDIO_WRITABLE",
 ] as const;
 const REMOVED_KEYS: Record<(typeof REMOVED_SETTINGS)[number], string> = {
   MATE_AGENT_PORT: "agentPort",
   MATE_AGENT_HOST: "agentHost",
   MATE_ALLOWED_PLUGINS: "allowedPlugins",
+  MATE_STUDIO_WRITABLE: "studioWritable",
 };
 
 const MIN_TOKEN_LENGTH = 32;
@@ -130,17 +130,9 @@ export const SETTINGS: Setting[] = [
     required: false,
   },
   {
-    env: "MATE_STUDIO_WRITABLE",
-    key: "studioWritable",
-    meaning: "Whether Studio's save path is reachable.",
-    default: "true",
-    required: false,
-  },
-  {
     env: "MATE_STUDIO_TERMINAL",
     key: "studioTerminal",
-    meaning:
-      "Whether Studio offers the agent terminal. It needs the save path: with `MATE_STUDIO_WRITABLE` off, the terminal is off too.",
+    meaning: "Whether Studio offers the agent terminal.",
     default: "true",
     required: false,
   },
@@ -293,7 +285,7 @@ function port(setting: Setting, raw: unknown, fallback: number): number {
   return value;
 }
 
-function bool(setting: Setting, raw: unknown, fallback: boolean): boolean {
+function bool(setting: Pick<Setting, "env">, raw: unknown, fallback: boolean): boolean {
   if (raw === null || raw === undefined || raw === "") return fallback;
   if (typeof raw === "boolean") return raw;
   const input = String(raw).trim().toLowerCase();
@@ -511,6 +503,17 @@ function pluginRegistry(
   return { scope, url: parsed.href.endsWith("/") ? parsed.href : `${parsed.href}/`, token: secret };
 }
 
+function refuseReadOnlyStudio(env: NodeJS.ProcessEnv, file: FileConfig): void {
+  const name = "MATE_STUDIO_WRITABLE";
+  const raw = env[name] ?? file[REMOVED_KEYS[name]];
+  if (bool({ env: name }, raw, true)) return;
+  throw new ConfigError(
+    name,
+    String(raw),
+    "Studio has no read-only mode any more and can always save. Remove this setting to start, and set MATE_STUDIO_TERMINAL to false to keep the agent terminal off",
+  );
+}
+
 function settingFor(env: string): Setting {
   const found = SETTINGS.find((candidate) => candidate.env === env);
   if (!found) throw new Error(`no such setting: ${env}`);
@@ -525,7 +528,7 @@ export function resolveConfig(
   const file = readFile(configFile);
 
   const read = (name: string): unknown => rawValue(settingFor(name), env, file)?.value ?? null;
-  const writable = bool(settingFor("MATE_STUDIO_WRITABLE"), read("MATE_STUDIO_WRITABLE"), true);
+  refuseReadOnlyStudio(env, file);
 
   return {
     companionsDir: text(read("MATE_COMPANIONS_DIR"), "/companions"),
@@ -534,9 +537,7 @@ export function resolveConfig(
     audience: audienceName(settingFor("MATE_AUDIENCE"), read("MATE_AUDIENCE")),
     studioPort: port(settingFor("MATE_STUDIO_PORT"), read("MATE_STUDIO_PORT"), 4097),
     studioHost: text(read("MATE_STUDIO_HOST"), "0.0.0.0"),
-    studioWritable: writable,
-    studioTerminal:
-      writable && bool(settingFor("MATE_STUDIO_TERMINAL"), read("MATE_STUDIO_TERMINAL"), true),
+    studioTerminal: bool(settingFor("MATE_STUDIO_TERMINAL"), read("MATE_STUDIO_TERMINAL"), true),
     studioDetachMinutes: positiveInteger(
       settingFor("MATE_STUDIO_DETACH_MINUTES"),
       read("MATE_STUDIO_DETACH_MINUTES"),

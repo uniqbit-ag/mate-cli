@@ -24,12 +24,12 @@ describe("loadStudioApp", () => {
     fs.mkdirSync(path.join(dir, "server"), { recursive: true });
     fs.writeFileSync(
       path.join(dir, "server", "server.js"),
-      "export default { fetch: (request, { context }) => new Response(String(context.studio.writable)) };",
+      "export default { fetch: (request, { context }) => new Response(String(context.studio.marker)) };",
     );
     const app = await loadStudioApp([path.join(root, "missing"), dir]);
     expect(app?.clientDir).toBe(path.join(dir, "client"));
     const response = await app!.fetch(new Request("http://localhost/"), {
-      context: { studio: { writable: true } as never },
+      context: { studio: { marker: true } as never },
     });
     expect(await response.text()).toBe("true");
   });

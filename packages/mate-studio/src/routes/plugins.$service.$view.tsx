@@ -30,7 +30,7 @@ export const Route = createFileRoute("/plugins/$service/$view")({
         context={{
           companion: shell.selected?.digest ?? null,
           apiBase: `${SERVICE_ROUTE_PREFIX}${service}`,
-          writable: shell.writable,
+          writable: true,
         }}
       />
     );

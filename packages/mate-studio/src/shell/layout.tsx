@@ -109,11 +109,7 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
               </div>
             </>
           ) : (
-            <CompanionPicker
-              companions={shell.companions}
-              writable={shell.writable}
-              addsCompanions={shell.addsCompanions}
-            />
+            <CompanionPicker companions={shell.companions} addsCompanions={shell.addsCompanions} />
           )}
         </main>
         {shell.terminal ? <TerminalSidebar terminal={shell.terminal} heldBy={held} /> : null}

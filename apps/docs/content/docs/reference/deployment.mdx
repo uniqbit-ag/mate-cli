@@ -152,8 +152,7 @@ the setting and the value; it is never quietly replaced by a default.
 | `MATE_AUDIENCE`              | The audience of the selected companion this container serves, as declared under `audiences:` in its `framework.yaml`. Unset: the base configuration only. One container serves one audience; an audience the companion does not declare stops startup.            | —                          | no                               |
 | `MATE_STUDIO_PORT`           | The port Studio is served on.                                                                                                                                                                                                                                     | `4097`                     | no                               |
 | `MATE_STUDIO_HOST`           | The interface Studio binds.                                                                                                                                                                                                                                       | `0.0.0.0`                  | no                               |
-| `MATE_STUDIO_WRITABLE`       | Whether Studio's save path is reachable.                                                                                                                                                                                                                          | `true`                     | no                               |
-| `MATE_STUDIO_TERMINAL`       | Whether Studio offers the agent terminal. Off whenever `MATE_STUDIO_WRITABLE` is off.                                                                                                                                                                             | `true`                     | no                               |
+| `MATE_STUDIO_TERMINAL`       | Whether Studio offers the agent terminal.                                                                                                                                                                                                                         | `true`                     | no                               |
 | `MATE_STUDIO_DETACH_MINUTES` | How long a terminal session keeps running with no browser tab attached, in minutes.                                                                                                                                                                               | `30`                       | no                               |
 | `MATE_STUDIO_TOKEN`          | Pins Studio's access token (at least 32 characters). Without it, one is generated per start and its address printed.                                                                                                                                              | —                          | no                               |
 | `MATE_STUDIO_ALLOWED_HOSTS`  | Additional exact `host[:port]` values Studio answers to, comma-separated.                                                                                                                                                                                         | —                          | no                               |
@@ -174,7 +173,6 @@ In the file, each setting appears under its own key:
 companionsDir: /companions
 companion: acme
 studioPort: 4097
-studioWritable: true
 studioTerminal: true
 studioDetachMinutes: 30
 studioToken: ...
@@ -586,7 +584,7 @@ files** with the file names; open it to see each step.
   and so is a search of a folder holding a symlink that leads outside.
   It cannot write, edit, run commands or reach the web. Studio keeps nothing:
   the conversation lives in the browser tab, and switching companion starts a
-  new one. Chat needs neither `--writable` nor `--terminal`.
+  new one. Chat needs no `--terminal`.
 - **Sources.** Under each answer, **Read N files** lists the files it read,
   each opening in the Vault. A file path in the answer links to the Vault only
   when the answer read that file; other paths stay plain text. Web links show
@@ -675,9 +673,8 @@ it without a text editor. A companion that still keeps its servers under
   name only. The mark describes the environment of the Studio process, which
   the sessions it starts inherit. A variable that is set only for a session
   elsewhere shows as missing.
-- **Saving needs `--writable`.** Edits stay in the page until you press
-  **Save**. Read-only Studio shows the same data with editing disabled. A save
-  carries the token from when the view loaded. If `mcp.yaml` or
+- **Nothing is written before you save.** Edits stay in the page until you
+  press **Save**. A save carries the token from when the view loaded. If `mcp.yaml` or
   `framework.yaml` changed in the meantime, nothing is written: the view shows what the file now declares
   and keeps your edits, and you choose to load the file or to overwrite it.
 - **Changes apply at the next sync or launch.** A save writes `mcp.yaml`, and
@@ -698,9 +695,8 @@ the file, reapply the edit, and save again.
 
 ## The agent terminal
 
-The terminal is on by default (`MATE_STUDIO_TERMINAL`) and needs the save path
-(`MATE_STUDIO_WRITABLE`); turning writability off turns it off. It offers only
-agents the companion allows, both of which the image carries at pinned
+The terminal is on by default; `MATE_STUDIO_TERMINAL` turns it off. It offers
+only agents the companion allows, both of which the image carries at pinned
 versions, so nothing is installed when one starts.
 
 - **The launch companion is fixed.** Every launch targets the companion startup
@@ -721,6 +717,23 @@ versions, so nothing is installed when one starts.
 - **The terminal renders with wterm.** Its script, stylesheet and WebAssembly
   core are served by Studio itself, so a terminal loads without network access.
   Links an application marks as links open when they are `http` or `https`.
+
+## Studio has no read-only mode
+
+Studio can always save. Whoever holds the access token can change the
+companion's files and delete companions, so share the token accordingly.
+
+- **`MATE_STUDIO_WRITABLE` is gone.** A container that sets it to `false` does
+  not start, because ignoring it would open saving and the terminal unnoticed.
+  Remove the setting, and set `MATE_STUDIO_TERMINAL` to `false` to keep the
+  terminal off. Set to `true`, it only prints a warning.
+- **`--writable` is no longer needed.** `mate studio` and `mate studio serve`
+  still accept it and print a note. They refuse `--writable=false`.
+- **Without a token, `mate studio serve` stays on this machine.** With
+  `--no-token` or `MATE_STUDIO_NO_TOKEN`, it refuses to start on another
+  interface, or with `--allowed-host` or `--public-origin`. Use a token, or add
+  `--writable` to confirm that anyone who reaches the port has full access. The
+  container always passes that confirmation itself.
 
 ## Migrating from port 4096
 

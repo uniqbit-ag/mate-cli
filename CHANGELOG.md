@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Studio can always save (breaking)
+
+- **Studio has no read-only mode any more.** Every `mate studio` and `mate studio serve` can save and delete companions, so whoever holds the access token can too. Do not share a token for reading only.
+- `--writable` is no longer needed, and `--terminal` works without it. `--writable=false` is refused.
+- **`mate studio serve --no-token` (`MATE_STUDIO_NO_TOKEN`) needs `--writable` to confirm** when others can reach it: with a non-loopback `--host`, an `--allowed-host` or a `--public-origin`.
+- **A container with `MATE_STUDIO_WRITABLE=false` does not start.** Remove the setting; `MATE_STUDIO_TERMINAL=false` keeps the agent terminal off. `true` only warns.
+- `@uniqbit/mate-core/studio` drops `writable` from `StudioServices`, `StudioPage` and `StudioWorkPayload`. Service plugins still get `writable`, always `true`, and a route's `writable` text is ignored.
+
 ### mate no longer shows token usage (breaking)
 
 - Studio's **Usage** view is gone from the sidebar, the command palette and the address `/usage`, which does not redirect. Friction and Reports stay under Insights.

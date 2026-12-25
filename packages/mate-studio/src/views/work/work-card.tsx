@@ -110,10 +110,10 @@ function TextList({
   );
 }
 
-function CardOffers({ card, writable }: { card: StudioWorkCard; writable: boolean }) {
+function CardOffers({ card }: { card: StudioWorkCard }) {
   return card.offers.map((offer) => (
     <span key={`${offer.action}:${offer.subject}`} className="inline-flex gap-1.5">
-      {writable && offer.runAgents.length > 0 ? (
+      {offer.runAgents.length > 0 ? (
         <button
           type="button"
           className={cn(QUIET_BUTTON, "work-action")}
@@ -206,9 +206,9 @@ export function CardHeading({ card }: { card: StudioWorkCard }) {
   );
 }
 
-export function WorkCard({ card, writable }: { card: StudioWorkCard; writable: boolean }) {
-  const actions = writable ? acceptedActions(card) : [];
-  const targets = writable ? dropTargetsOf(card) : {};
+export function WorkCard({ card }: { card: StudioWorkCard }) {
+  const actions = acceptedActions(card);
+  const targets = dropTargetsOf(card);
   const draggable = Object.keys(targets).length > 0;
   const data: WorkDragData = { title: card.title, targets };
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
@@ -251,7 +251,7 @@ export function WorkCard({ card, writable }: { card: StudioWorkCard; writable: b
           {actions.length > 0 || card.offers.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <CardActions card={card} actions={actions} />
-              <CardOffers card={card} writable={writable} />
+              <CardOffers card={card} />
             </div>
           ) : null}
         </div>

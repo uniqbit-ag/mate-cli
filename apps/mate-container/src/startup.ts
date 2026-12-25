@@ -188,7 +188,6 @@ export interface StartupPlan {
   audience: string | null;
   studioPort: number;
   studioHost: string;
-  studioWritable: boolean;
   studioTerminal: boolean;
   studioDetachMinutes: number;
   studioAllowedHosts: string[];
@@ -277,6 +276,7 @@ function restorePlugins(
 const REMOVED_SETTING_NOTES: Record<string, string> = {
   MATE_ALLOWED_PLUGINS:
     "the selected companion's plugin declarations are authoritative, so restrict who can change them",
+  MATE_STUDIO_WRITABLE: "Studio can always save, so the setting can be removed",
 };
 const DEFAULT_REMOVED_NOTE = "the container serves Studio alone and agents start from its terminal";
 
@@ -380,7 +380,6 @@ export function prepareStartup(
     audience: config.audience,
     studioPort: config.studioPort,
     studioHost: config.studioHost,
-    studioWritable: config.studioWritable,
     studioTerminal: config.studioTerminal,
     studioDetachMinutes: config.studioDetachMinutes,
     studioAllowedHosts: config.studioAllowedHosts,
@@ -399,7 +398,6 @@ export function renderPlan(plan: StartupPlan): string {
     `MATE_PLAN_AUDIENCE=${shellQuote(plan.audience ?? "")}`,
     `MATE_PLAN_STUDIO_PORT=${shellQuote(String(plan.studioPort))}`,
     `MATE_PLAN_STUDIO_HOST=${shellQuote(plan.studioHost)}`,
-    `MATE_PLAN_STUDIO_WRITABLE=${shellQuote(plan.studioWritable ? "1" : "")}`,
     `MATE_PLAN_STUDIO_TERMINAL=${shellQuote(plan.studioTerminal ? "1" : "")}`,
     `MATE_PLAN_STUDIO_DETACH_MINUTES=${shellQuote(String(plan.studioDetachMinutes))}`,
     `MATE_PLAN_STUDIO_ALLOWED_HOSTS=${shellQuote(plan.studioAllowedHosts.join(","))}`,

@@ -169,9 +169,9 @@ describe("the generated configuration", () => {
       MATE_COMPANION_REPOS: "file:///seed/acme-companion=acme-companion",
       MATE_COMPANION: "acme-companion",
       MATE_GIT_SYNC: "false",
-      MATE_STUDIO_WRITABLE: "true",
       MATE_STUDIO_TERMINAL: "true",
     });
+    expect(mate.environment).not.toHaveProperty("MATE_STUDIO_WRITABLE");
     expect(Object.keys(compose.volumes).sort()).toEqual(["companions", "mate-home"]);
   });
 

@@ -118,9 +118,7 @@ async function mount(initial: string) {
     }),
     component: function Vault() {
       const search = route.useSearch();
-      return (
-        <VaultLayout companion="0123456789" rootName="acme-companion" writable search={search} />
-      );
+      return <VaultLayout companion="0123456789" rootName="acme-companion" search={search} />;
     },
   });
   const app = router.createRouter({

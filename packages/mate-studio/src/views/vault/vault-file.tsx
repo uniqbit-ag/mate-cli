@@ -75,19 +75,16 @@ function CopyPath({ path }: { path: string }) {
 }
 
 /**
- * An open file, read rendered or edited raw. Without the write path a file is only ever read,
- * whatever the address names. Saving returns to read; leaving edit with unsaved text asks.
+ * An open file, read rendered or edited raw. Saving returns to read; leaving edit with unsaved text asks.
  */
 export function VaultFile({
   companion,
   data,
-  writable,
   search,
   crumbs,
 }: {
   companion: string;
   data: VaultView;
-  writable: boolean;
   search: VaultSearch;
   crumbs: ReactNode;
 }) {
@@ -105,17 +102,11 @@ export function VaultFile({
       </>
     );
   }
-  const editing = writable && search.mode === "edit";
+  const editing = search.mode === "edit";
   return editing ? (
     <Editor key={`${open.path}:edit`} companion={companion} data={data} crumbs={crumbs} />
   ) : (
-    <Reader
-      key={`${open.path}:read`}
-      companion={companion}
-      data={data}
-      writable={writable}
-      crumbs={crumbs}
-    />
+    <Reader key={`${open.path}:read`} companion={companion} data={data} crumbs={crumbs} />
   );
 }
 
@@ -124,12 +115,10 @@ const fileName = (path: string) => path.split("/").at(-1) ?? path;
 function Reader({
   companion,
   data,
-  writable,
   crumbs,
 }: {
   companion: string;
   data: VaultView;
-  writable: boolean;
   crumbs: ReactNode;
 }) {
   const open = data.open!;
@@ -143,22 +132,16 @@ function Reader({
     <div data-vault-root data-vault-mode="read" data-vault-path={open.path}>
       <VaultToolbar crumbs={crumbs}>
         <CopyPath path={open.path} />
-        {writable ? (
-          <Link
-            className={MODE_LINK}
-            id="vault-mode-edit"
-            to="/vault"
-            search={(previous) => ({ ...previous, mode: "edit" as const })}
-            data-vault-mode-link
-          >
-            <Icon name="pencil" className="size-3.5" />
-            Edit
-          </Link>
-        ) : (
-          <span className="text-xs text-muted" title="Start Studio with --writable to edit.">
-            Read only
-          </span>
-        )}
+        <Link
+          className={MODE_LINK}
+          id="vault-mode-edit"
+          to="/vault"
+          search={(previous) => ({ ...previous, mode: "edit" as const })}
+          data-vault-mode-link
+        >
+          <Icon name="pencil" className="size-3.5" />
+          Edit
+        </Link>
       </VaultToolbar>
       <article className={PROSE} aria-label={fileName(open.path)}>
         <MarkdownView nodes={open.markdown} />

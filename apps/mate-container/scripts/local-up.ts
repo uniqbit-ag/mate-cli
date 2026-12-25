@@ -128,7 +128,6 @@ export function composeFile(options: { companion: string; port: number }): strin
     MATE_COMPANION_REPOS: `file:///seed/${name}=${name}`,
     MATE_COMPANION: name,
     MATE_GIT_SYNC: "false",
-    MATE_STUDIO_WRITABLE: "true",
     MATE_STUDIO_TERMINAL: "true",
   };
   if (options.port !== STUDIO_PORT) {

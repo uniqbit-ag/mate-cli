@@ -207,7 +207,6 @@ describe("the application under the serve subcommand", () => {
       },
       {
         app: app(),
-        writable: true,
         access: createStudioAccess({
           invocation: "serve",
           terminal: false,
@@ -307,9 +306,8 @@ describe("friction", () => {
     expect(await services.frictionRecording()).toEqual({ recording: false });
   });
 
-  test("setting the switch without --writable writes only the settings file", async () => {
+  test("setting the switch writes only the settings file", async () => {
     const handler = studio(null);
-    expect(handler.services.writable).toBe(false);
     expect(await handler.services.setFrictionRecording(true)).toEqual({ recording: true });
     expect(readFrictionSwitch(home)).toBe(true);
     expect(files(home)).toEqual([path.join(".mate", "friction", "settings.json")]);
@@ -319,7 +317,7 @@ describe("friction", () => {
     ).toBe(true);
   });
 
-  test("marking without --writable writes only the state file, by studio", async () => {
+  test("marking writes only the state file, by studio", async () => {
     recordEvent();
     const logDir = frictionLogDir(home);
     const log = () =>
@@ -330,7 +328,6 @@ describe("friction", () => {
       );
     const before = log();
     const handler = studio(null);
-    expect(handler.services.writable).toBe(false);
     expect(
       await handler.services.markFriction(FINGERPRINT, "fixed", { note: "acme fix" }),
     ).toMatchObject({ ok: true, state: { state: "fixed", by: "studio", note: "acme fix" } });

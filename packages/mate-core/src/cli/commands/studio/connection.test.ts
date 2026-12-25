@@ -20,7 +20,7 @@ const restartMarked = (status: number) =>
   });
 
 const refusal = () =>
-  Response.json({ reason: "start Studio with --writable to add companions" }, { status: 403 });
+  Response.json({ reason: "a change must come from Studio's own page" }, { status: 403 });
 
 describe("connectionStateOf", () => {
   test.each([

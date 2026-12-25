@@ -47,7 +47,7 @@ beforeEach(async () => {
 
 afterEach(() => team.cleanup());
 
-function handlerFor(options: { writable?: boolean; token?: string; app?: StudioApp } = {}) {
+function handlerFor(options: { token?: string; app?: StudioApp } = {}) {
   return createStudioFetch(
     {
       collectStudioInventory: async () => ({
@@ -80,7 +80,6 @@ function handlerFor(options: { writable?: boolean; token?: string; app?: StudioA
       },
     },
     {
-      writable: options.writable ?? true,
       ...(options.app ? { app: options.app } : {}),
       ...(options.token
         ? {
@@ -193,7 +192,6 @@ describe("a Workset linking a declared artifact type's work", () => {
       "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({
         changes: [{ ...complete("acme-login"), completedTasks: 1 }],
         shipped: [],
@@ -223,7 +221,6 @@ describe("a Workset linking a declared artifact type's work", () => {
       "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({
         changes: [{ ...complete("acme-login"), completedTasks: 1 }],
         shipped: [],
@@ -247,7 +244,6 @@ describe("a Workset linking a declared artifact type's work", () => {
       "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({ changes: [complete("acme-login")], shipped: [] }),
     });
     const card = await cardOf();
@@ -266,7 +262,6 @@ describe("a Workset linking a declared artifact type's work", () => {
       "version: 1\nchange: acme-question\nstate: submitted\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({ changes: [], shipped: [] }),
     });
     expect(await work.reserveStart(companion, { kind: "change", name: "acme-question" })).toContain(
@@ -304,25 +299,6 @@ describe("manual continuation", () => {
 });
 
 describe("guards", () => {
-  test("read-only Studio refuses mutations but may refresh", async () => {
-    writeChange(companion, "acme-login");
-    const handler = handlerFor({ writable: false });
-    expect(await act(handler, { action: "capture", text: "Acme." })).toMatchObject({
-      ok: false,
-      kind: "access",
-    });
-    expect(await act(handler, { action: "share-preview", workset: "acme-login" })).toMatchObject({
-      ok: false,
-      kind: "access",
-    });
-    expect(await act(handler, { action: "refresh" })).toEqual({ ok: true });
-    const work = await handler.services.work(digest);
-    for (const card of work.cards) {
-      for (const reason of Object.values(card.actions)) expect(reason).toContain("read-only");
-    }
-    handler.close();
-  });
-
   test("unknown companions and Worksets are refused", async () => {
     const handler = handlerFor();
     await expect(
@@ -382,7 +358,6 @@ describe("guards", () => {
       "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({ changes: [complete("acme-login")], shipped: [] }),
     });
     expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
@@ -404,7 +379,6 @@ describe("guards", () => {
       "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-login, acme-logout]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({
         changes: [complete("acme-login"), complete("acme-logout")],
         shipped: [],
@@ -429,7 +403,6 @@ describe("guards", () => {
     write(companion, "openspec/changes/acme-login/delivery.yaml", record);
     if (edit) write(companion, "openspec/changes/acme-login/proposal.md", edit);
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({
         changes: [complete("acme-login")],
         shipped: [
