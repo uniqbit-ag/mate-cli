@@ -207,7 +207,7 @@ describe("runStudioCommand", () => {
     { argv: ["--host", "0.0.0.0"], text: "port" },
     { argv: ["--port", "nope"], text: "nope" },
     { argv: ["--port", "65536"], text: "65536" },
-    { argv: ["--port", "4180", "--profile", "factory"], text: "standard or appliance" },
+    { argv: ["--port", "4180", "--profile", "acme"], text: "standard or appliance" },
   ])("rejects invalid serve arguments before binding: $argv", async ({ argv, text }) => {
     let started = false;
     const recorded = recording({

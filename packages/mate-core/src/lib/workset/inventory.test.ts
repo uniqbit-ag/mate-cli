@@ -11,7 +11,6 @@ const record = (id: string, changes: string[] = [], extra: Partial<WorksetRecord
   changes,
   stage: "clarify-intent" as const,
   createdAt: "2026-11-01T00:00:00.000Z",
-  extra: {},
   ...extra,
 });
 

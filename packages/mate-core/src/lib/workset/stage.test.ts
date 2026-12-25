@@ -23,7 +23,6 @@ const record = (overrides: Partial<WorksetRecord> = {}): WorksetRecord => ({
   changes: [],
   stage: "clarify-intent",
   createdAt: "",
-  extra: {},
   ...overrides,
 });
 

@@ -33,7 +33,6 @@ import {
 import {
   type LinkedRepositoryCatalog,
   linkedRepositoryCatalog,
-  type RepositorySourceKind,
 } from "../../../lib/workset/repositories";
 import type { readWorksets, WorksetProblem } from "../../../lib/workset/record";
 import type { WorksetStageId, WorksetTurn } from "../../../lib/workset/stage";
@@ -158,8 +157,6 @@ export interface StudioWorkset {
   stageLabel: string;
   turn: WorksetTurn;
   problems: string[];
-  /** When it was started; absent while Later. */
-  queuedAt?: string;
 }
 
 export interface StudioCompanionPayload {
@@ -177,10 +174,6 @@ export interface StudioCompanionPayload {
   worksets: StudioWorkset[];
   /** `org/repository` identities linked to the companion: what a new Workset may name. */
   linkedRepositories: string[];
-  /** Where each of those comes from, so only the list's own can be removed in Studio. */
-  repositorySources?: Record<string, RepositorySourceKind>;
-  /** Each repository's Git token key, `host/org` of its clone URL, matched against stored token keys. */
-  repositoryKeys?: Record<string, string>;
   /** The companion's ticket setting; the Outcome form offers a Ticket field only for `jira`. */
   ticketFormat: TicketFormat;
   /** Records that could not be read, by path and reason. */
@@ -410,7 +403,6 @@ async function collectWorksets(
       stageLabel: derived.label,
       turn: derived.turn,
       problems: derived.problems,
-      ...(record.queuedAt ? { queuedAt: record.queuedAt } : {}),
     })),
     problems,
   };
@@ -612,10 +604,7 @@ export async function assembleCompanionPayload(
     warnings.push(`linked repositories: ${errorMessage(linkedResult.error)}`);
   }
   const catalog: LinkedRepositoryCatalog =
-    "catalog" in linkedResult
-      ? linkedResult.catalog
-      : { identities: [], aliases: new Map(), kinds: new Map(), keys: new Map(), problem: null };
-  if (catalog.problem) warnings.push(catalog.problem);
+    "catalog" in linkedResult ? linkedResult.catalog : { identities: [], aliases: new Map() };
 
   const specs: StudioSpec[] = await Promise.all(
     (specList.value.specs ?? []).map(async (spec) => ({
@@ -666,8 +655,6 @@ export async function assembleCompanionPayload(
     topology: topology?.ok ? topology.value : null,
     worksets: worksets.worksets,
     linkedRepositories: catalog.identities,
-    repositorySources: Object.fromEntries(catalog.kinds),
-    repositoryKeys: Object.fromEntries(catalog.keys),
     ticketFormat,
     worksetProblems: worksets.problems,
     workflow,

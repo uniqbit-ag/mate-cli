@@ -133,7 +133,7 @@ describe("createStudioFetch", () => {
     for (const address of [
       "http://localhost/",
       "http://localhost/?studioMode=engineering&view=workflow",
-      "http://localhost/?role=product-engineer&view=factory",
+      "http://localhost/?role=product-engineer&view=acme",
       "http://localhost/?studioMode=bogus&profile=standard",
     ]) {
       const page = await fetch.services.page(new URL(address));

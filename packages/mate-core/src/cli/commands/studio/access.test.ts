@@ -169,7 +169,7 @@ describe("accepted hosts", () => {
       const host = { host: `rebind.acme.test:${PORT}`, cookie: COOKIE };
       for (const pathname of [
         "/",
-        `/factory?companion=${state.digest}`,
+        `/acme?companion=${state.digest}`,
         `/api/events?companion=${state.digest}`,
         `/?token=${TOKEN}`,
       ]) {
@@ -343,7 +343,7 @@ describe("per-invocation token requirements", () => {
 
       for (const pathname of [
         `/vault?companion=${state.digest}`,
-        `/_serverFn/getFactory?companion=${state.digest}`,
+        `/_serverFn/getAcme?companion=${state.digest}`,
         `/api/events?companion=${state.digest}`,
         `/api/vault/events?companion=${state.digest}&path=note.md`,
         `/api/reports?companion=${state.digest}`,

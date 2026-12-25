@@ -909,7 +909,7 @@ describe("Workset sessions", () => {
   const resolved = (sessionId: string) => ({
     companionPath: ACME,
     workset: { id: "acme-login", title: "Login with SSO" },
-    argv: ["bun", "cli.mjs", "factory", "attach", "acme-login", "--session", sessionId],
+    argv: ["bun", "cli.mjs", "acme", "attach", "acme-login", "--session", sessionId],
   });
 
   test("start the attach helper the server resolved, under the session id it was given", async () => {
@@ -976,12 +976,12 @@ describe("Workset sessions", () => {
     });
   });
 
-  test("outside factory mode a Workset start is refused", async () => {
+  test("without a Workset resolver a Workset start is refused", async () => {
     const r = registry();
     const v = viewer();
     await r.registry.connect(v).message(JSON.stringify(WORKSET_START));
     expect(r.spawned).toEqual([]);
-    expect(String(v.messages[0]!.reason)).toContain("factory mode");
+    expect(String(v.messages[0]!.reason)).toContain("no service of this Studio");
   });
 
   test("are recorded as live sessions, whose end is announced once after the reap", async () => {

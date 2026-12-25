@@ -59,7 +59,7 @@ describe("the overview", () => {
     ]);
   });
 
-  test("without a style it is plain text, as the factory host calls it", () => {
+  test("without a style it is plain text", () => {
     expect(usage()).toBe(usage(PLAIN_STYLE));
   });
 

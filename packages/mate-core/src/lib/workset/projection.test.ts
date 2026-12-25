@@ -43,7 +43,6 @@ function facts(
       changes: members,
       stage: "ready",
       createdAt: "",
-      extra: {},
     },
     members: members.map((name) => ({ name, kind: "active" as const })),
     branches: [],
