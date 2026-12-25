@@ -511,17 +511,17 @@
     font-family: var(--font-mono);
     font-size: 0.78rem;
   }
-  .factory-sheet {
+  .credential-form {
     display: grid;
     gap: 12px;
   }
-  .factory-sheet-actions {
+  .credential-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  .factory-problems {
+  .credential-problems {
     margin: 0;
     padding: 0;
     color: var(--bad);

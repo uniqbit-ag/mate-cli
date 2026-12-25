@@ -15,7 +15,6 @@ import {
 import type { ArtifactType } from "../delivery/staging/artifact-type";
 import {
   defaultArtifactType,
-  describeWorkflowProblems,
   submitArtifactType,
   submitTypesOf,
 } from "../delivery/staging/registry";
@@ -23,7 +22,6 @@ import {
   DEFAULT_PATH,
   pathNames,
   readWorkflows,
-  unknownPath,
   workflowOf,
   type Workflow,
   type WorkflowPaths,
@@ -122,21 +120,6 @@ export async function findChangeInLinkedCompanions(
     }),
   );
   return others.filter((_, index) => held[index]);
-}
-
-/**
- * The active work of path `name`'s submit type (`default` when absent); none without a workflow.
- * Throws on an invalid declaration or an unknown path.
- */
-export async function pathChanges(companionPath: string, name?: string): Promise<string[]> {
-  const verdict = readWorkflows(companionPath);
-  if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.file, verdict.problems));
-  if (verdict.paths === null) return [];
-  const workflow = workflowOf(verdict.paths, name);
-  if (!workflow) {
-    throw new Error(unknownPath(name ?? DEFAULT_PATH, pathNames(verdict.paths)));
-  }
-  return openWork(companionPath, onePath(workflow)).names();
 }
 
 const HELD_BUDGET_MS = 5_000;

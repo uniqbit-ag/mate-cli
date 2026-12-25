@@ -204,7 +204,7 @@ export type StudioViewLayout = "page" | "workspace";
 export interface StudioViewMountContext {
   /** Digest of the selected companion; `null` when none is selected. */
   companion: string | null;
-  /** The service's route prefix, e.g. `/api/plugins/factory`. */
+  /** The service's route prefix, e.g. `/api/plugins/acme`. */
   apiBase: string;
   writable: boolean;
   /** Studio's connection state; absent in a Studio older than this field. */

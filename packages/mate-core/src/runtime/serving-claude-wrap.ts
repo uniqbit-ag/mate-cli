@@ -9,7 +9,7 @@ import { isDirectory, mainWorktreeOf, readGitLayout } from "./git-layout";
  * worktree as well as from the worktree, so a non-bare clone's main worktree
  * serves its linked worktrees. On Windows, in a bare clone's worktrees, in a
  * main worktree, outside Git and where Mate cannot write the main worktree (a
- * factory Workset mounts only its `.git`), the Checkout serves itself. Reads
+ * container may mount only its `.git`), the Checkout serves itself. Reads
  * files and checks access only.
  */
 export function otherServingClaudeWrapRoot(

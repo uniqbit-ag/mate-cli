@@ -924,7 +924,6 @@ describe("runArtifactPublishCommand — worktree cleanup", () => {
       repositories: ["acme/web"],
       changes,
       createdAt: "2026-07-01T00:00:00.000Z",
-      extra: {},
     } as unknown as WorksetRecord;
   }
 
