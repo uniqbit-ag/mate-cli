@@ -32,12 +32,13 @@
     "test:agent": "bun test/agent-e2e/run.ts",
     "test:image-locks": "bun test/run-isolated.ts --suite=unit scripts/image-locks",
     "test:oxlint-rules": "bun test/run-isolated.ts --suite=unit scripts/oxlint",
+    "test:commit-headers": "bun test/run-isolated.ts --suite=unit scripts/commit-headers",
     "knip": "knip --workspace packages/mate-core --workspace apps/mate-mcp --workspace apps/mate-cli --workspace packages/mate-studio --workspace apps/mate-container --workspace apps/mate-vscode --include files,exports,types,dependencies",
-    "lint": "oxlint apps packages scripts/image-locks scripts/oxlint --no-error-on-unmatched-pattern",
-    "lint:fix": "bunx oxlint apps packages scripts/image-locks scripts/oxlint --fix --no-error-on-unmatched-pattern",
+    "lint": "oxlint apps packages scripts/image-locks scripts/oxlint scripts/commit-headers --no-error-on-unmatched-pattern",
+    "lint:fix": "bunx oxlint apps packages scripts/image-locks scripts/oxlint scripts/commit-headers --fix --no-error-on-unmatched-pattern",
     "secrets": "git ls-files -z | xargs -0 secretlint --no-glob --no-gitignore",
-    "format": "oxfmt apps packages scripts/image-locks scripts/oxlint \"!**/*.generated.*\" --no-error-on-unmatched-pattern",
-    "format:check": "oxfmt apps packages scripts/image-locks scripts/oxlint \"!**/*.generated.*\" --check --no-error-on-unmatched-pattern"
+    "format": "oxfmt apps packages scripts/image-locks scripts/oxlint scripts/commit-headers \"!**/*.generated.*\" --no-error-on-unmatched-pattern",
+    "format:check": "oxfmt apps packages scripts/image-locks scripts/oxlint scripts/commit-headers \"!**/*.generated.*\" --check --no-error-on-unmatched-pattern"
   },
   "devDependencies": {
     "knip": "^6.45.1",
