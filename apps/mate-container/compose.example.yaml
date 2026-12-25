@@ -74,9 +74,7 @@ services:
       # each launch gets --no-git and never contacts the remote.
       # MATE_GIT_SYNC: "true"
 
-      # Studio's save path and its agent terminal, both on by default. The
-      # terminal needs the save path: turning writability off turns it off.
-      MATE_STUDIO_WRITABLE: "true"
+      # Studio's agent terminal, on by default.
       MATE_STUDIO_TERMINAL: "true"
 
       # How long a session keeps running after its browser tab goes away.

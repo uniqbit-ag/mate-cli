@@ -74,11 +74,9 @@ const MENU_ITEM =
 
 function CompanionActions({
   companion,
-  writable,
   onDelete,
 }: {
   companion: ShellCompanion;
-  writable: boolean;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -113,8 +111,6 @@ function CompanionActions({
         <button
           type="button"
           className={cn(MENU_ITEM, "text-bad")}
-          disabled={!writable}
-          aria-describedby={writable ? undefined : `${companion.digest}-delete-note`}
           onClick={() => {
             setOpen(false);
             onDelete();
@@ -123,14 +119,6 @@ function CompanionActions({
           <Icon name="trash" />
           {companion.missing || companion.keepsFolder ? "Remove from list…" : "Delete companion…"}
         </button>
-        {writable ? null : (
-          <p
-            className="m-0 px-2.5 pb-1.5 text-2xs text-muted"
-            id={`${companion.digest}-delete-note`}
-          >
-            Start Studio with --writable to delete.
-          </p>
-        )}
       </PopoverContent>
     </Popover>
   );
@@ -293,7 +281,6 @@ function CompanionRow({
   companion,
   selected,
   onChoose,
-  writable,
   onDelete,
   onIntent,
   roomy = false,
@@ -302,7 +289,6 @@ function CompanionRow({
   selected: boolean;
   onChoose: () => void;
   onIntent?: () => void;
-  writable: boolean;
   onDelete: () => void;
   roomy?: boolean;
 }) {
@@ -341,7 +327,7 @@ function CompanionRow({
         </span>
         {companion.note ? <span className="text-xs text-bad">{companion.note}</span> : null}
       </button>
-      <CompanionActions companion={companion} writable={writable} onDelete={onDelete} />
+      <CompanionActions companion={companion} onDelete={onDelete} />
     </div>
   );
 }
@@ -349,12 +335,10 @@ function CompanionRow({
 export function CompanionSwitcher({
   companions,
   selected,
-  writable = false,
   addsCompanions = false,
 }: {
   companions: ShellCompanion[];
   selected: ShellCompanion | null;
-  writable?: boolean;
   addsCompanions?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -404,7 +388,6 @@ export function CompanionSwitcher({
               onIntent={
                 companion.digest === selected?.digest ? undefined : () => prefetch(companion.digest)
               }
-              writable={writable}
               onDelete={() => {
                 setOpen(false);
                 deletion.ask(companion);
@@ -417,7 +400,7 @@ export function CompanionSwitcher({
             </p>
           ) : null}
           <Separator className="my-1" />
-          {addsCompanions && writable ? (
+          {addsCompanions ? (
             <button
               type="button"
               className="flex items-center gap-2.5 rounded-control border-0 bg-transparent px-2.5 py-2 text-left text-sm text-text hover:bg-surface-soft"
@@ -445,18 +428,16 @@ export function CompanionSwitcher({
         </PopoverContent>
       </Popover>
       {deletion.dialog}
-      {addsCompanions && writable ? adding.dialog : null}
+      {addsCompanions ? adding.dialog : null}
     </>
   );
 }
 
 export function CompanionPicker({
   companions,
-  writable = false,
   addsCompanions = false,
 }: {
   companions: ShellCompanion[];
-  writable?: boolean;
   addsCompanions?: boolean;
 }) {
   const select = useSelectCompanion();
@@ -487,13 +468,12 @@ export function CompanionPicker({
                 roomy
                 onChoose={() => select(companion.digest)}
                 onIntent={() => prefetch(companion.digest)}
-                writable={writable}
                 onDelete={() => deletion.ask(companion)}
               />
             ))}
           </div>
         ) : null}
-        {addsCompanions && writable ? (
+        {addsCompanions ? (
           <div>
             <Button type="button" data-add-companion="" onClick={adding.ask}>
               <Icon name="plus" />
@@ -509,7 +489,7 @@ export function CompanionPicker({
           in a Working Repository.
         </p>
         {deletion.dialog}
-        {addsCompanions && writable ? adding.dialog : null}
+        {addsCompanions ? adding.dialog : null}
       </section>
     </div>
   );

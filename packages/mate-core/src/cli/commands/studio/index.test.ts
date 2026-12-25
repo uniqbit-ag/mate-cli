@@ -139,7 +139,7 @@ describe("runStudioCommand", () => {
     expect(recorded.served).toHaveLength(1);
   });
 
-  test("accepts writable on the interactive invocation", async () => {
+  test("accepts --writable on the interactive invocation, noting it is no longer needed", async () => {
     let options: unknown;
     const recorded = recording({
       startStudioServer: (_deps, next) => {
@@ -148,8 +148,8 @@ describe("runStudioCommand", () => {
       },
     });
     await runStudioCommand(["--writable"], recorded.deps);
-    expect(options).toEqual({ writable: true });
-    expect(recorded.err).toEqual([]);
+    expect(options).toEqual({});
+    expect(recorded.err.join("\n")).toContain("--writable is no longer needed");
   });
 
   test("parses and dispatches the headless serve path without opening a browser", async () => {
@@ -158,7 +158,6 @@ describe("runStudioCommand", () => {
         expect(options).toEqual({
           port: 4180,
           hostname: "0.0.0.0",
-          writable: false,
           invocation: "serve",
           profile: "standard",
         });
@@ -184,7 +183,7 @@ describe("runStudioCommand", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  test("accepts writable on the headless invocation", async () => {
+  test("accepts --writable on the headless invocation, noting it is no longer needed", async () => {
     let options: unknown;
     const recorded = recording({
       startStudioServer: (_deps, next) => {
@@ -196,11 +195,10 @@ describe("runStudioCommand", () => {
     expect(options).toEqual({
       port: 4180,
       hostname: "127.0.0.1",
-      writable: true,
       invocation: "serve",
       profile: "standard",
     });
-    expect(recorded.err).toEqual([]);
+    expect(recorded.err.join("\n")).toContain("--writable is no longer needed");
   });
 
   test.each([
@@ -259,7 +257,6 @@ describe("parseStudioServeArgs", () => {
     expect(parseStudioServeArgs(["--port", "4180", "--host", "0.0.0.0"])).toEqual({
       port: 4180,
       hostname: "0.0.0.0",
-      writable: false,
       invocation: "serve",
       profile: "standard",
     });
@@ -283,11 +280,67 @@ describe("parseStudioServeArgs", () => {
     });
   });
 
+  test.each([
+    [["--host", "0.0.0.0"]],
+    [["--allowed-host", "studio.acme.test"]],
+    [["--public-origin", "https://studio.acme.test"]],
+  ])("a start without a token that others can reach needs --writable: %p", (reach) => {
+    const argv = ["--port", "4180", "--no-token", ...reach];
+    const refusal = parseStudioServeArgs(argv);
+    expect(refusal).toEqual({ error: expect.stringContaining("--writable") });
+    expect(refusal).toEqual({ error: expect.stringContaining("access token") });
+    expect(parseStudioServeArgs([...argv, "--writable"])).toMatchObject({ tokenless: true });
+    expect(parseStudioServeArgs(["--port", "4180", ...reach])).not.toHaveProperty("error");
+  });
+
+  test("a confirmed open start warns about full access, not about the option", async () => {
+    const recorded = recording({ startStudioServer: () => handle() });
+    await runStudioCommand(
+      ["serve", "--port", "4180", "--host", "0.0.0.0", "--no-token", "--writable"],
+      recorded.deps,
+    );
+    expect(recorded.err.join("\n")).toContain("full access");
+    expect(recorded.err.join("\n")).not.toContain("no longer needed");
+    expect(recorded.err.join("\n")).not.toContain("proxy");
+  });
+
+  test("a loopback start without a token warns against a proxy in front of it", async () => {
+    const recorded = recording({ startStudioServer: () => handle() });
+    await runStudioCommand(["serve", "--port", "4180", "--no-token"], recorded.deps);
+    expect(recorded.err.join("\n")).toContain("full access");
+    expect(recorded.err.join("\n")).toContain("do not put it behind a proxy or tunnel");
+  });
+
+  test.each([
+    [["--writable=false"]],
+    [["serve", "--port", "4180", "--host", "0.0.0.0", "--writable=false"]],
+  ])("refuses an explicit read-only start: %p", async (argv) => {
+    const recorded = recording({
+      startStudioServer: () => {
+        throw new Error("must not start");
+      },
+    });
+    await runStudioCommand(argv, recorded.deps);
+    expect(recorded.err.join("\n")).toContain("no read-only mode");
+    expect(recorded.err.join("\n")).toContain("access token, or pass --writable");
+    expect(recorded.served).toEqual([]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("notes --writable=true as it does --writable, but not in the appliance", async () => {
+    const serve = ["serve", "--port", "4180", "--writable=true"];
+    const plain = recording({ startStudioServer: () => handle() });
+    await runStudioCommand(serve, plain.deps);
+    expect(plain.err.join("\n")).toContain("no longer needed");
+    const appliance = recording({ startStudioServer: () => handle() });
+    await runStudioCommand([...serve, "--profile", "appliance"], appliance.deps);
+    expect(appliance.err).toEqual([]);
+  });
+
   test("defaults a host-only bind to loopback when a port is supplied", () => {
     expect(parseStudioServeArgs(["--port", "4180"])).toEqual({
       port: 4180,
       hostname: "127.0.0.1",
-      writable: false,
       invocation: "serve",
       profile: "standard",
     });
@@ -306,8 +359,8 @@ describe("guarded invocations", () => {
         return { ...handle(), address: "http://localhost:54321/?token=abc" };
       },
     });
-    await runStudioCommand(["--writable", "--terminal", "--detach-timeout", "10"], recorded.deps);
-    expect(options).toEqual({ writable: true, terminal: true, detachMinutes: 10 });
+    await runStudioCommand(["--terminal", "--detach-timeout", "10"], recorded.deps);
+    expect(options).toEqual({ terminal: true, detachMinutes: 10 });
     expect(recorded.out).toContain("http://localhost:54321/?token=abc");
     expect(recorded.opened).toEqual(["http://localhost:54321/?token=abc"]);
   });
@@ -355,26 +408,11 @@ describe("guarded invocations", () => {
       },
     });
     await runStudioCommand([], recorded.deps);
-    expect(options).toEqual({ writable: false });
+    expect(options).toEqual({});
   });
 });
 
 describe("terminal flags", () => {
-  test("refuses --terminal without --writable, naming it", async () => {
-    let started = false;
-    const recorded = recording({
-      terminalUnsupportedReason: () => null,
-      startStudioServer: () => {
-        started = true;
-        return handle();
-      },
-    });
-    await runStudioCommand(["--terminal"], recorded.deps);
-    expect(started).toBe(false);
-    expect(recorded.err.join("\n")).toContain("--writable");
-    expect(process.exitCode).toBe(1);
-  });
-
   test("refuses --terminal where no native pseudo-terminal exists; the same call without it starts", async () => {
     let starts = 0;
     const recorded = recording({
@@ -384,13 +422,13 @@ describe("terminal flags", () => {
         return handle();
       },
     });
-    await runStudioCommand(["serve", "--port", "4180", "--writable", "--terminal"], recorded.deps);
+    await runStudioCommand(["serve", "--port", "4180", "--terminal"], recorded.deps);
     expect(starts).toBe(0);
     expect(recorded.err.join("\n")).toContain("Bun 1.3.5");
     expect(process.exitCode).toBe(1);
 
     process.exitCode = 0;
-    await runStudioCommand(["serve", "--port", "4180", "--writable"], recorded.deps);
+    await runStudioCommand(["serve", "--port", "4180"], recorded.deps);
     expect(starts).toBe(1);
     expect(process.exitCode).toBe(0);
   });
@@ -401,7 +439,7 @@ describe("terminal flags", () => {
     [["--detach-timeout", "-3"]],
   ])("rejects an invalid detach window: %p", async (argv) => {
     const recorded = recording({ terminalUnsupportedReason: () => null });
-    await runStudioCommand(["--writable", "--terminal", ...argv], recorded.deps);
+    await runStudioCommand(["--terminal", ...argv], recorded.deps);
     expect(recorded.served).toEqual([]);
     expect(recorded.err.join("\n")).toContain("--detach-timeout");
     expect(process.exitCode).toBe(1);
@@ -441,7 +479,6 @@ describe("terminal flags", () => {
     expect(options).toEqual({
       port: 4180,
       hostname: "127.0.0.1",
-      writable: true,
       invocation: "serve",
       profile: "appliance",
       terminal: true,
@@ -464,7 +501,7 @@ describe("terminal flags", () => {
       },
     });
     await runStudioCommand(
-      ["serve", "--port", "4180", "--writable", "--terminal", "--companion", "/companions/acme"],
+      ["serve", "--port", "4180", "--terminal", "--companion", "/companions/acme"],
       recorded.deps,
     );
     expect(started).toBe(false);
@@ -492,7 +529,6 @@ describe("terminal flags", () => {
     ).toEqual({
       port: 4180,
       hostname: "127.0.0.1",
-      writable: false,
       invocation: "serve",
       profile: "standard",
       allowedHosts: ["studio.acme.test", "admin.acme.test"],

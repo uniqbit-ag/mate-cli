@@ -76,7 +76,6 @@ export interface StudioWorkTeam {
 }
 
 export interface StudioWorkPayload {
-  writable: boolean;
   operator: Operator | null;
   gitBacked: boolean;
   team: StudioWorkTeam;
@@ -89,7 +88,6 @@ export interface StudioWorkPayload {
 export interface WorkInput {
   changes: readonly StudioChange[];
   shipped: readonly StudioShippedChange[];
-  writable: boolean;
   skills?: StudioSkillInventory;
   terminalAgents?: TerminalAgent[];
   linkedRepositories?: string[];
@@ -218,7 +216,6 @@ async function readWorkModel(
     if (declared.facts) changeFacts.set(name, declared.facts);
   }
   const context: WorkContext = {
-    writable: input.writable,
     ...(operator ? { operator } : {}),
     gitBacked,
   };
@@ -285,7 +282,6 @@ async function assembleWork(
     })
     .toSorted((a, b) => a.id.localeCompare(b.id));
   return {
-    writable: input.writable,
     operator: model.context.operator ?? null,
     gitBacked: model.context.gitBacked,
     team: teamOf(model.backlog.status),
@@ -316,11 +312,8 @@ export type WorkResult =
   | { ok: false; kind: WorkRefusalKind; reason: string };
 
 export interface WorkServiceDeps {
-  writable: boolean;
-  inputFor: (companionPath: string, refresh?: boolean) => Promise<Omit<WorkInput, "writable">>;
+  inputFor: (companionPath: string, refresh?: boolean) => Promise<WorkInput>;
 }
-
-const NOT_WRITABLE = "start Studio with --writable to change Work";
 
 function refusal(kind: WorkRefusalKind, reason: string): WorkResult {
   return { ok: false, kind, reason };
@@ -351,11 +344,6 @@ async function capture(
 export function createWorkServices(deps: WorkServiceDeps) {
   const failures = new Map<string, GitFailure>();
 
-  const inputOf = async (companionPath: string): Promise<WorkInput> => ({
-    ...(await deps.inputFor(companionPath)),
-    writable: deps.writable,
-  });
-
   async function act(companionPath: string, request: WorkRequest): Promise<WorkResult> {
     if (request.action === "refresh") {
       const [refreshed] = await Promise.all([
@@ -369,10 +357,9 @@ export function createWorkServices(deps: WorkServiceDeps) {
       failures.delete(companionPath);
       return { ok: true };
     }
-    if (!deps.writable) return refusal("access", NOT_WRITABLE);
     if (request.action === "capture") return capture(companionPath, request);
 
-    const input = await inputOf(companionPath);
+    const input = await deps.inputFor(companionPath);
     const model = await readWorkModel(companionPath, input, failures.get(companionPath));
     const facts = model.facts.get(request.workset);
     if (!facts) return refusal("prerequisite", `no Workset ${request.workset}`);
@@ -451,7 +438,7 @@ export function createWorkServices(deps: WorkServiceDeps) {
   ): Promise<string | null> {
     const model = await readWorkModel(
       companionPath,
-      await inputOf(companionPath),
+      await deps.inputFor(companionPath),
       failures.get(companionPath),
     );
     const facts = [...model.facts.values()].find(({ inventory }) =>
@@ -475,17 +462,17 @@ export function createWorkServices(deps: WorkServiceDeps) {
       subject.kind === "change"
         ? facts.members.find((member) => member.name === subject.name)?.stage
         : undefined;
-    if (declared) return startRefusalOf(facts, model.context, own)?.reason ?? null;
+    if (declared) return startRefusalOf(facts, own)?.reason ?? null;
     const members = activeMembers(inventory);
     if (members.length === 0) {
       if (!inventory.actionable) return inventory.diagnostics[0] ?? "it cannot be started";
       if (!inventory.members.some((member) => member.kind === "active")) return null;
-      return startRefusalOf(facts, model.context)?.reason ?? null;
+      return startRefusalOf(facts)?.reason ?? null;
     }
     const refused =
       own === undefined
         ? workActionRefusalOf("start-manual", facts, model.context)
-        : startRefusalOf(facts, model.context, own);
+        : startRefusalOf(facts, own);
     if (refused) return refused.reason;
     const problems = subject.kind === "change" ? await planProblems(companionPath, members) : [];
     return problems.length > 0 ? problems.join("; ") : null;
@@ -493,7 +480,11 @@ export function createWorkServices(deps: WorkServiceDeps) {
 
   return {
     async work(companionPath: string): Promise<StudioWorkPayload> {
-      return assembleWork(companionPath, await inputOf(companionPath), failures.get(companionPath));
+      return assembleWork(
+        companionPath,
+        await deps.inputFor(companionPath),
+        failures.get(companionPath),
+      );
     },
     act,
     reserveStart,

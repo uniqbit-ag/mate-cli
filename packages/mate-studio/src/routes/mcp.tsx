@@ -21,6 +21,6 @@ export const Route = createFileRoute("/mcp")({
       shellQuery({ companion: search.companion, studioMode: search.studioMode }),
     );
     if (!search.companion || !shell.selected) return null;
-    return <Mcp key={search.companion} companion={search.companion} writable={shell.writable} />;
+    return <Mcp key={search.companion} companion={search.companion} />;
   },
 });

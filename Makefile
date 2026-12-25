@@ -12,11 +12,11 @@ MATE      := $(BUN) apps/mate-cli/src/cli.ts
 STUDIO    := packages/mate-studio
 
 # Studio: `make studio:dev PORT=4200 COMPANION=../my-companion STUDIO_FLAGS=`
-# STUDIO_FLAGS is passed to `studio serve` as given; `--terminal` needs
-# `--writable`, and an empty value serves Studio read-only.
+# STUDIO_FLAGS is passed to `studio serve` as given; an empty value serves
+# Studio without the agent terminal.
 PORT         ?= 4180
 COMPANION    ?=
-STUDIO_FLAGS ?= --writable --terminal
+STUDIO_FLAGS ?= --terminal
 SERVE_ARGS   := --port $(PORT) $(STUDIO_FLAGS) $(if $(COMPANION),--companion $(COMPANION))
 
 # Appliance: `make appliance:up COMPANION=../my-companion`

@@ -38,7 +38,6 @@ function VaultRoute() {
     <VaultLayout
       companion={search.companion}
       rootName={rootName}
-      writable={shell.writable}
       search={{ path: search.path, dir: search.dir, mode: search.mode }}
     />
   );

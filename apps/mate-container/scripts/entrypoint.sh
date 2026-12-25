@@ -44,8 +44,7 @@ unset MATE_PLUGIN_REGISTRY_TOKEN MATE_GIT_CLONE_TOKEN MATE_PLUGIN_REGISTRY
 : "${MATE_PLAN_COMPANION:?startup produced no companion}"
 : "${MATE_PLAN_STUDIO_PORT:?startup produced no Studio port}"
 
-STUDIO_ARGS=(studio serve --port "$MATE_PLAN_STUDIO_PORT" --host "$MATE_PLAN_STUDIO_HOST" --profile appliance)
-[[ -n "$MATE_PLAN_STUDIO_WRITABLE" ]] && STUDIO_ARGS+=(--writable)
+STUDIO_ARGS=(studio serve --port "$MATE_PLAN_STUDIO_PORT" --host "$MATE_PLAN_STUDIO_HOST" --profile appliance --writable)
 if [[ -n "${MATE_PLAN_STUDIO_TERMINAL:-}" ]]; then
   STUDIO_ARGS+=(--terminal --detach-timeout "${MATE_PLAN_STUDIO_DETACH_MINUTES:-30}" --companion "$MATE_PLAN_COMPANION")
   [[ -z "${MATE_PLAN_GIT_SYNC:-}" ]] && STUDIO_ARGS+=(--no-git)

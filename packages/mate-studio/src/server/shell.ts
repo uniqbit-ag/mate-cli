@@ -38,7 +38,6 @@ export interface ShellData {
   profile: StudioProfile;
   collectedAt: number | null;
   metrics: { changes: number; done: number; specs: number } | null;
-  writable: boolean;
   chat: boolean;
   addsCompanions: boolean;
   /** Views plugin services ship as their own modules, in navigation order. */
@@ -142,7 +141,6 @@ export const getShell = createServerFn({ method: "GET" })
             specs: payload.specs.length,
           }
         : null,
-      writable: page.writable,
       chat,
       addsCompanions: context.studio.addsCompanions(),
       pluginViews: pluginViewsFor(context.studio.services(), selected?.digest ?? null),

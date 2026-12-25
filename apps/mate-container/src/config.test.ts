@@ -39,7 +39,6 @@ describe("every setting is readable from both sources", () => {
       MATE_AUDIENCE: "ba",
       MATE_STUDIO_PORT: "5002",
       MATE_STUDIO_HOST: "127.0.0.2",
-      MATE_STUDIO_WRITABLE: "true",
       MATE_STUDIO_TERMINAL: "false",
       MATE_STUDIO_DETACH_MINUTES: "45",
       MATE_STUDIO_TOKEN: "s".repeat(40),
@@ -62,7 +61,6 @@ describe("every setting is readable from both sources", () => {
       audience: "ba",
       studioPort: 5002,
       studioHost: "127.0.0.2",
-      studioWritable: true,
       studioTerminal: false,
       studioDetachMinutes: 45,
       studioToken: "s".repeat(40),
@@ -97,7 +95,6 @@ describe("every setting is readable from both sources", () => {
         studioAllowedHosts: ["studio.acme.test"],
         studioPublicOrigin: "https://studio.acme.test",
         studioHost: "127.0.0.2",
-        studioWritable: false,
         gitSync: true,
         gitUserName: "Appliance",
         gitUserEmail: "appliance@example.com",
@@ -109,8 +106,7 @@ describe("every setting is readable from both sources", () => {
       { url: "https://example.com/acme.git", directory: "acme" },
     ]);
     expect(config.audience).toBe("ba");
-    expect(config.studioWritable).toBe(false);
-    expect(config.studioTerminal).toBe(false);
+    expect(config.studioTerminal).toBe(true);
     expect(config.studioDetachMinutes).toBe(10);
     expect(config.studioAllowedHosts).toEqual(["studio.acme.test"]);
     expect(config.studioPublicOrigin).toBe("https://studio.acme.test");
@@ -123,7 +119,6 @@ describe("every setting is readable from both sources", () => {
     expect(config.companionsDir).toBe("/companions");
     expect(config.audience).toBeNull();
     expect(config.studioPort).toBe(4097);
-    expect(config.studioWritable).toBe(true);
     expect(config.studioTerminal).toBe(true);
     expect(config.studioDetachMinutes).toBe(30);
     expect(config.studioToken).toBeNull();
@@ -162,7 +157,7 @@ describe("an unusable value stops startup rather than defaulting", () => {
   });
 
   test("an unusable boolean is reported", () => {
-    expect(() => resolveConfig({ MATE_STUDIO_WRITABLE: "maybe" }, noFile)).toThrow(ConfigError);
+    expect(() => resolveConfig({ MATE_STUDIO_TERMINAL: "maybe" }, noFile)).toThrow(ConfigError);
   });
 
   test("a Git location with no URL is reported", () => {
@@ -227,12 +222,33 @@ describe("credentials", () => {
 });
 
 describe("the terminal settings", () => {
-  test("turning the write path off turns the terminal off", () => {
-    expect(resolveConfig({ MATE_STUDIO_WRITABLE: "false" }, noFile).studioTerminal).toBe(false);
-    expect(
-      resolveConfig({ MATE_STUDIO_WRITABLE: "false", MATE_STUDIO_TERMINAL: "true" }, noFile)
-        .studioTerminal,
-    ).toBe(false);
+  test.each([
+    { env: { MATE_STUDIO_WRITABLE: "false" }, from: noFile, named: "MATE_STUDIO_WRITABLE" },
+    {
+      env: { MATE_STUDIO_WRITABLE: "off", MATE_STUDIO_TERMINAL: "false" },
+      from: noFile,
+      named: "MATE_STUDIO_WRITABLE",
+    },
+    { env: { MATE_STUDIO_WRITABLE: "maybe" }, from: noFile, named: "MATE_STUDIO_WRITABLE" },
+    {
+      env: {},
+      from: file({ studioWritable: false }),
+      named: "studioWritable in the configuration file",
+    },
+  ])("any other value than on is refused, naming where it is set: $named", (row) => {
+    const refusal = new RegExp(
+      `^${row.named}: .*can always save.*Remove this setting.*MATE_STUDIO_TERMINAL`,
+    );
+    expect(() => resolveConfig(row.env, row.from)).toThrow(refusal);
+  });
+
+  test("a writable setting is named as removed and changes nothing", () => {
+    const config = resolveConfig({ MATE_STUDIO_WRITABLE: "true" }, noFile);
+    expect(config.removed).toEqual(["MATE_STUDIO_WRITABLE"]);
+    expect(config.studioTerminal).toBe(true);
+    expect(resolveConfig({}, file({ studioWritable: true })).removed).toEqual([
+      "MATE_STUDIO_WRITABLE",
+    ]);
   });
 
   test.each([

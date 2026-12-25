@@ -21,7 +21,6 @@ import {
 import { collectStudioInventory, type StudioInventory } from "./inventory";
 import { assembleCompanionPayload, type StudioCompanionResponse } from "./payload";
 import { createReportStore, isReportId, REPORT_LIMITS, type ReportStore } from "./reports";
-import { ConfigError } from "../../../lib/orchestrator/types";
 import { WorksetError } from "../../../lib/workset/record";
 import type { PluginService, StudioSocketHandler } from "../../../tools/setup/service";
 import { collectStudioServices } from "./companion-services";
@@ -83,7 +82,7 @@ import { ChatTurns } from "../../../lib/studio-chat/turns";
 import type { SpecGraphCache } from "./graph";
 import { createStudioSnapshotCache, type StudioSnapshotCache } from "./snapshot";
 import type { StudioPage } from "./views/model";
-import { createVaultManager, resolveVaultPath, VaultPathError, type VaultManager } from "./vault";
+import { createVaultManager, resolveVaultPath, type VaultManager } from "./vault";
 import {
   DEFAULT_DETACH_MINUTES,
   TerminalRegistry,
@@ -177,7 +176,6 @@ export interface StudioServerDeps {
 export interface StudioServerOptions {
   port?: number;
   hostname?: string;
-  writable?: boolean;
   invocation?: StudioInvocation;
   terminal?: boolean;
   allowedHosts?: string[];
@@ -238,7 +236,7 @@ open this address with <code>?token=</code> followed by that value.</p></main></
 type RouteKind =
   | { kind: "read"; methods: readonly string[]; private?: boolean }
   | { kind: "chat"; methods: readonly string[] }
-  | { kind: "write"; methods: readonly string[]; writable?: string }
+  | { kind: "write"; methods: readonly string[] }
   | { kind: "terminal"; methods: readonly string[]; privileged: boolean }
   | { kind: "session"; methods: readonly string[] }
   | { kind: "unmounted-service"; methods: readonly string[] };
@@ -270,12 +268,7 @@ function serviceRouteKind(matched: MatchedServiceRoute, method: string): RouteKi
   const access = matched.access;
   if (!access) return { kind: "read", methods: matched.methods };
   if (access.kind === "read") return { kind: "read", methods: [method], private: access.private };
-  if (access.kind === "socket") return { kind: "write", methods: [method] };
-  return {
-    kind: "write",
-    methods: [method],
-    ...(access.writable ? { writable: access.writable } : {}),
-  };
+  return { kind: "write", methods: [method] };
 }
 
 function routeOf(
@@ -400,7 +393,7 @@ interface StudioFetch {
 
 export interface StudioFetchOptions extends Pick<
   StudioServerOptions,
-  "writable" | "launchCompanion" | "noGit" | "detachMinutes" | "profile"
+  "launchCompanion" | "noGit" | "detachMinutes" | "profile"
 > {
   access?: StudioAccess;
   /** Loopback origin the terminal's processes publish to; read at spawn. */
@@ -428,7 +421,6 @@ export function createStudioFetch(
     deps.snapshots ?? createStudioSnapshotCache({ assembleCompanionPayload: companion });
   const vault = deps.vault ?? createVaultManager();
   let graphs: Promise<SpecGraphCache> | null = null;
-  const writable = options.writable === true;
   const policy = modePolicy(options.profile ?? "standard", { chat: options.localOnly === true });
   const reports = deps.reports ?? createReportStore();
   const env = deps.env ?? process.env;
@@ -454,15 +446,11 @@ export function createStudioFetch(
           collectInventory: inventory,
           launchCompanion,
           launchableAgents: (companionPath) => agentsFor(companionPath),
-          ...(writable
-            ? {
-                reserveWork: (companionPath, action, subject) =>
-                  work.reserveStart(companionPath, {
-                    kind: action.subject === "change" ? "change" : "workset",
-                    name: subject,
-                  }),
-              }
-            : {}),
+          reserveWork: (companionPath, action, subject) =>
+            work.reserveStart(companionPath, {
+              kind: action.subject === "change" ? "change" : "workset",
+              name: subject,
+            }),
         }),
         mateCommand: process.argv.slice(0, 2),
         sessions,
@@ -645,7 +633,7 @@ export function createStudioFetch(
   };
 
   const collectPage = async (url: URL): Promise<StudioPage> => {
-    const page = await collectStudioPage(url, policy, inventory, snapshots, writable);
+    const page = await collectStudioPage(url, policy, inventory, snapshots);
     page.renderedAt = Date.now();
     if (terminal) {
       const target = await effectiveLaunchCompanion(
@@ -675,7 +663,7 @@ export function createStudioFetch(
 
   const serviceHost: StudioServiceHostBase = {
     localOnly: options.localOnly === true,
-    writable,
+    writable: true,
     noGit: options.noGit === true,
     launchCompanion,
     mateCommand: process.argv.slice(0, 2),
@@ -735,14 +723,10 @@ export function createStudioFetch(
     if (!guard || guard.kind === "socket") {
       return new Response(`${request.method} is not served here`, { status: 405 });
     }
-    if (guard.kind === "write" && guard.writable && !writable) {
-      return refused(guard.writable, 403);
-    }
     return matched.route.handle(request, { path: matched.path, url, keepOpen: () => {} });
   };
 
   const work = createWorkServices({
-    writable,
     inputFor: async (companionPath, refresh = false) => {
       const url = new URL("http://studio.local/");
       url.searchParams.set(COMPANION_PARAM, companionDigest(companionPath));
@@ -762,7 +746,6 @@ export function createStudioFetch(
   });
 
   const studioServices: StudioServices = {
-    writable,
     services: () => services.summaries(),
     keepsFolder: (companionPath) => {
       const folder = services.companions?.folder;
@@ -797,7 +780,6 @@ export function createStudioFetch(
       return markdownTree(content, filePath);
     },
     vaultSave: async (digest, filePath, content, token) => {
-      if (!writable) throw new VaultPathError("start Studio with --writable to enable saving");
       return vault.save(await companionPathOf(digest), filePath, content, token);
     },
     mcpManager: async (digest) => {
@@ -810,7 +792,6 @@ export function createStudioFetch(
       return previewMcpManager(next, env);
     },
     mcpManagerSave: async (digest, next, token) => {
-      if (!writable) throw new ConfigError("start Studio with --writable to enable saving");
       const { saveMcpManagerView } = await import("./mcp-manager");
       return saveMcpManagerView(await companionPathOf(digest), next, token, env);
     },
@@ -852,9 +833,6 @@ export function createStudioFetch(
       return readSkillPreview(await companionPathOf(digest), agent, name, file);
     },
     deleteCompanion: async (digest) => {
-      if (!writable) {
-        throw new CompanionRemovalError("start Studio with --writable to delete companions");
-      }
       const companionPath = await companionPathOf(digest);
       const mounted = await ready;
       const pinned = [launchCompanion, ...mounted.pinnedCompanions()].filter(
@@ -875,7 +853,6 @@ export function createStudioFetch(
       return { deletedFolder };
     },
     addCompanion: async (input) => {
-      if (!writable) return { ok: false, reason: "start Studio with --writable to add companions" };
       const source = (await ready).companions;
       if (source === null) {
         return { ok: false, reason: "adding companions needs a service that provides them" };
@@ -931,7 +908,7 @@ export function createStudioFetch(
       return ownPageRefusal(ORIGIN_REASON.chat, request, acceptedOrigin);
     }
     if (route.kind === "terminal" && !terminal) {
-      return refused("start Studio with --writable --terminal to enable the terminal", 404);
+      return refused("start Studio with --terminal to enable the terminal", 404);
     }
     const privileged = route.kind === "write" || route.privileged;
     if (privileged && !access.originMatches(request, acceptedOrigin)) {
@@ -942,9 +919,6 @@ export function createStudioFetch(
       !access.hasToken(request)
     ) {
       return refused(TOKEN_REASON, 401);
-    }
-    if (route.kind === "write" && route.writable && !writable) {
-      return refused(route.writable, 403);
     }
     return null;
   };
@@ -1249,7 +1223,6 @@ async function collectStudioPage(
   policy: StudioModePolicy,
   collectInventory: () => Promise<StudioInventory>,
   snapshots: StudioSnapshotCache,
-  writable: boolean,
 ): Promise<StudioPage> {
   const selection = parse(url, policy);
   const inventory = await collectInventory();
@@ -1261,7 +1234,6 @@ async function collectStudioPage(
     payload: null,
     error: null,
     collectedAt: null,
-    writable,
     vault: null,
     terminal: null,
   };
@@ -1331,7 +1303,6 @@ export function startStudioServer(
     tokenless: options.tokenless,
   });
   const fetchHandler = createStudioFetch(deps, {
-    writable: options.writable,
     access,
     publicOrigin: options.publicOrigin,
     reportOrigin: () => reportOrigin(hostname, boundPort),

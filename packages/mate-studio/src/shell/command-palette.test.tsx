@@ -30,7 +30,6 @@ const shell = (studioMode: StudioMode, chat = false): ShellData => ({
   profile: "standard",
   collectedAt: null,
   metrics: null,
-  writable: false,
   chat,
   addsCompanions: false,
   pluginViews: [

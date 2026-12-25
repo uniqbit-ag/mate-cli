@@ -163,7 +163,6 @@ describe("accepted hosts", () => {
   test("a rebinding hostname can neither read, exchange, nor save", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        writable: true,
         access: access({ invocation: "serve", token: TOKEN }),
       });
       const host = { host: `rebind.acme.test:${PORT}`, cookie: COOKIE };
@@ -197,7 +196,7 @@ describe("save origins", () => {
     { name: "a null origin", origin: "null" },
   ])("$name cannot save to the interactive command", async ({ origin }) => {
     await withFixture(async (state) => {
-      const handler = serve(state, { writable: true, access: access() });
+      const handler = serve(state, { access: access() });
       const response = await save(handler, state, origin ? { origin } : {});
       expect(response.status).toBe(403);
       expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");
@@ -207,7 +206,7 @@ describe("save origins", () => {
 
   test("a same-origin save needs the token cookie on the interactive command", async () => {
     await withFixture(async (state) => {
-      const handler = serve(state, { writable: true, access: access({ token: TOKEN }) });
+      const handler = serve(state, { access: access({ token: TOKEN }) });
       const origin = `http://localhost:${PORT}`;
       expect((await save(handler, state, { origin })).status).toBe(401);
       expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");
@@ -220,7 +219,6 @@ describe("save origins", () => {
   test("a same-site sibling holding the cookie cannot save to a guarded Studio", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        writable: true,
         access: access({ invocation: "serve", token: TOKEN, allowedHosts: ["studio.acme.test"] }),
       });
       const response = await save(handler, state, {
@@ -363,7 +361,6 @@ describe("per-invocation token requirements", () => {
   test("serve requires the token for a save, even same-origin", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        writable: true,
         access: access({ invocation: "serve", token: TOKEN }),
       });
       const origin = `http://localhost:${PORT}`;
@@ -377,7 +374,6 @@ describe("per-invocation token requirements", () => {
   test("the interactive terminal keeps reads open but guards saves and sessions", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        writable: true,
         terminal: true,
         access: access({ terminal: true, token: TOKEN }),
       });
@@ -398,7 +394,6 @@ describe("tokenless serve", () => {
   test("answers reads, saves and terminal sessions without a cookie; Host and Origin still guard", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        writable: true,
         terminal: true,
         access: access({ invocation: "serve", terminal: true, tokenless: true }),
       });
@@ -432,7 +427,6 @@ describe("Studio modes are not access control", () => {
     await withFixture(async (state) => {
       for (const profile of ["standard", "appliance"] as const) {
         const handler = serve(state, {
-          writable: true,
           profile,
           access: access({ invocation: "serve", token: TOKEN }),
         });
@@ -494,7 +488,7 @@ describe("guards by request kind", () => {
       const broker = noteService();
       const handler = createStudioFetch(
         { ...state.deps, services: broker.services },
-        { writable: true, access: access(), app: appFor(state) },
+        { access: access(), app: appFor(state) },
       );
       const response = (await handler(
         new Request(`http://localhost:${PORT}/api/plugins/acme/note`, {
@@ -510,7 +504,7 @@ describe("guards by request kind", () => {
     });
   });
 
-  test("a write without the write path is refused, naming it", async () => {
+  test("a tokened write from Studio's own page runs, whatever writable text its route names", async () => {
     await withFixture(async (state) => {
       const broker = noteService();
       const handler = createStudioFetch(
@@ -523,13 +517,12 @@ describe("guards by request kind", () => {
           headers: { host: `localhost:${PORT}`, origin, cookie: COOKIE },
         }),
       ))!;
-      expect(credential.status).toBe(403);
-      expect(await credential.text()).toContain("--writable");
-      expect(broker.sets).toEqual([]);
+      expect(credential.status).toBe(200);
+      expect(broker.sets).toEqual(["DELETE"]);
 
       const saved = await save(handler, state, { origin, cookie: COOKIE });
-      expect(await saved.text()).toContain("--writable");
-      expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");
+      expect(saved.status).toBe(200);
+      expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("two");
       await handler.close();
     });
   });
@@ -603,7 +596,6 @@ describe("guards by request kind", () => {
   test("a terminal call needs the terminal token; a privileged one also the origin", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        writable: true,
         terminal: true,
         access: access({ terminal: true, token: TOKEN }),
       });
