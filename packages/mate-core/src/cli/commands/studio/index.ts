@@ -39,10 +39,13 @@ const WRITABLE_NOTE = "--writable is no longer needed: Studio can always save.";
 
 const READ_ONLY_OPTION = "--writable=false";
 
-const READ_ONLY_REFUSAL = `${READ_ONLY_OPTION}: Studio has no read-only mode any more and can always save. Drop the option to start`;
+const READ_ONLY_REFUSAL = `${READ_ONLY_OPTION}: Studio has no read-only mode any more and can always save. Drop the option and guard Studio with an access token, or pass --writable to confirm a --no-token start others can reach`;
 
 const OPEN_STUDIO_REFUSAL =
   "--no-token / MATE_STUDIO_NO_TOKEN lets anyone who reaches this port change and delete companions. Drop it to use an access token, or add --writable to confirm";
+
+const PROXY_WARNING =
+  " It can change and delete companions, so do not put it behind a proxy or tunnel.";
 
 export type StudioServeArgs = StudioServerOptions & { port: number; hostname: string };
 
@@ -269,7 +272,7 @@ async function runStudioServeCommand(
   if (parsed.token) log("Access token: the value pinned by --token / MATE_STUDIO_TOKEN.");
   if (parsed.tokenless) {
     warn(
-      `${FRAMEWORK_NAME}: Studio runs without an access token; anyone who reaches this port has full access.`,
+      `${FRAMEWORK_NAME}: Studio runs without an access token; anyone who reaches this port has full access.${localOnly(parsed.hostname, parsed) ? PROXY_WARNING : ""}`,
     );
   }
   await serve(server);

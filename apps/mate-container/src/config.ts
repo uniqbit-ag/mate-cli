@@ -285,11 +285,14 @@ function port(setting: Setting, raw: unknown, fallback: number): number {
   return value;
 }
 
-function bool(setting: Pick<Setting, "env">, raw: unknown, fallback: boolean): boolean {
+function isOn(raw: unknown): boolean {
+  return ["true", "yes", "1", "on"].includes(String(raw).trim().toLowerCase());
+}
+
+function bool(setting: Setting, raw: unknown, fallback: boolean): boolean {
   if (raw === null || raw === undefined || raw === "") return fallback;
-  if (typeof raw === "boolean") return raw;
+  if (isOn(raw)) return true;
   const input = String(raw).trim().toLowerCase();
-  if (["true", "yes", "1", "on"].includes(input)) return true;
   if (["false", "no", "0", "off"].includes(input)) return false;
   throw new ConfigError(setting.env, String(raw), "must be true or false");
 }
@@ -505,10 +508,11 @@ function pluginRegistry(
 
 function refuseReadOnlyStudio(env: NodeJS.ProcessEnv, file: FileConfig): void {
   const name = "MATE_STUDIO_WRITABLE";
-  const raw = env[name] ?? file[REMOVED_KEYS[name]];
-  if (bool({ env: name }, raw, true)) return;
+  const key = REMOVED_KEYS[name];
+  const raw = env[name] ?? file[key];
+  if (raw === null || raw === undefined || raw === "" || isOn(raw)) return;
   throw new ConfigError(
-    name,
+    env[name] === undefined ? `${key} in the configuration file` : name,
     String(raw),
     "Studio has no read-only mode any more and can always save. Remove this setting to start, and set MATE_STUDIO_TERMINAL to false to keep the agent terminal off",
   );

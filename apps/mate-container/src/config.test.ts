@@ -158,7 +158,6 @@ describe("an unusable value stops startup rather than defaulting", () => {
 
   test("an unusable boolean is reported", () => {
     expect(() => resolveConfig({ MATE_STUDIO_TERMINAL: "maybe" }, noFile)).toThrow(ConfigError);
-    expect(() => resolveConfig({ MATE_STUDIO_WRITABLE: "maybe" }, noFile)).toThrow(ConfigError);
   });
 
   test("a Git location with no URL is reported", () => {
@@ -224,13 +223,23 @@ describe("credentials", () => {
 
 describe("the terminal settings", () => {
   test.each([
-    { env: { MATE_STUDIO_WRITABLE: "false" }, from: noFile },
-    { env: { MATE_STUDIO_WRITABLE: "off", MATE_STUDIO_TERMINAL: "false" }, from: noFile },
-    { env: {}, from: file({ studioWritable: false }) },
-  ])("a read-only Studio is refused, naming both settings: $env", ({ env, from }) => {
-    expect(() => resolveConfig(env, from)).toThrow(
-      /MATE_STUDIO_WRITABLE.*can always save.*MATE_STUDIO_TERMINAL/,
+    { env: { MATE_STUDIO_WRITABLE: "false" }, from: noFile, named: "MATE_STUDIO_WRITABLE" },
+    {
+      env: { MATE_STUDIO_WRITABLE: "off", MATE_STUDIO_TERMINAL: "false" },
+      from: noFile,
+      named: "MATE_STUDIO_WRITABLE",
+    },
+    { env: { MATE_STUDIO_WRITABLE: "maybe" }, from: noFile, named: "MATE_STUDIO_WRITABLE" },
+    {
+      env: {},
+      from: file({ studioWritable: false }),
+      named: "studioWritable in the configuration file",
+    },
+  ])("any other value than on is refused, naming where it is set: $named", (row) => {
+    const refusal = new RegExp(
+      `^${row.named}: .*can always save.*Remove this setting.*MATE_STUDIO_TERMINAL`,
     );
+    expect(() => resolveConfig(row.env, row.from)).toThrow(refusal);
   });
 
   test("a writable setting is named as removed and changes nothing", () => {

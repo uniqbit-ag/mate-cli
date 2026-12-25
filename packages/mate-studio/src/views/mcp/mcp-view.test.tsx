@@ -224,6 +224,33 @@ describe("Mcp", () => {
     expect(page.container.querySelector('[data-mcp-server="acme-new"]')).not.toBeNull();
   });
 
+  test("a conflict behind an open dialog takes focus only once the dialog closes", async () => {
+    let finish = () => {};
+    server.save = () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ kind: "conflict", current: { ...view, token: "b".repeat(64) } });
+      });
+    const { page, cell, press } = await mount();
+    await press(cell("analyst/acme-db"));
+    await press(page.getByRole("button", { name: "Save" }));
+    await press(page.getByRole("button", { name: "Add server" }));
+    const form = within(screen.getByRole("dialog"));
+    const name = form.getByLabelText(/^Name/);
+    name.focus();
+    const load = () =>
+      within(page.container.querySelector<HTMLElement>("[data-mcp-conflict]")!).getByText(
+        /Discard my edits/,
+      );
+    const stolen: EventTarget[] = [];
+    page.container.addEventListener("focusin", (event) => stolen.push(event.target!));
+    finish();
+    await settle();
+    expect(stolen.includes(load())).toBe(false);
+    expect(document.activeElement).toBe(name);
+    await press(form.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(load());
+  });
+
   test("a conflict shows the file's current data and keeps the edits", async () => {
     const current: McpManagerView = {
       ...view,

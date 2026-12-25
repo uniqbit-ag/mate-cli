@@ -6,7 +6,15 @@ import type {
   McpManagerView,
   McpVariableStatus,
 } from "@uniqbit/mate-core/studio";
-import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 
 import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
@@ -169,6 +177,10 @@ function McpEditor({
         <Conflict
           current={conflict}
           pending={save.isPending}
+          onReady={(load) => {
+            if (dialog.open) opener.current = load;
+            else load.focus();
+          }}
           onLoad={() => discard(conflict)}
           onOverwrite={() => save.mutate({ next: draft, token: conflict.token })}
         />
@@ -315,19 +327,24 @@ function SaveBar({
 function Conflict({
   current,
   pending,
+  onReady,
   onLoad,
   onOverwrite,
 }: {
   current: McpManagerView;
   pending: boolean;
+  onReady: (load: HTMLButtonElement) => void;
   onLoad: () => void;
   onOverwrite: () => void;
 }) {
   const servers = Object.keys(current.catalog?.servers ?? {});
   const groups = Object.keys(current.catalog?.groups ?? {});
   const load = useRef<HTMLButtonElement>(null);
+  const ready = useEffectEvent(() => {
+    if (load.current) onReady(load.current);
+  });
   useEffect(() => {
-    if (!pending) load.current?.focus();
+    if (!pending) ready();
   }, [pending]);
   return (
     <section

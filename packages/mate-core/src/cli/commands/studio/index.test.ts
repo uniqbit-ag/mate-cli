@@ -301,6 +301,14 @@ describe("parseStudioServeArgs", () => {
     );
     expect(recorded.err.join("\n")).toContain("full access");
     expect(recorded.err.join("\n")).not.toContain("no longer needed");
+    expect(recorded.err.join("\n")).not.toContain("proxy");
+  });
+
+  test("a loopback start without a token warns against a proxy in front of it", async () => {
+    const recorded = recording({ startStudioServer: () => handle() });
+    await runStudioCommand(["serve", "--port", "4180", "--no-token"], recorded.deps);
+    expect(recorded.err.join("\n")).toContain("full access");
+    expect(recorded.err.join("\n")).toContain("do not put it behind a proxy or tunnel");
   });
 
   test.each([
@@ -314,6 +322,7 @@ describe("parseStudioServeArgs", () => {
     });
     await runStudioCommand(argv, recorded.deps);
     expect(recorded.err.join("\n")).toContain("no read-only mode");
+    expect(recorded.err.join("\n")).toContain("access token, or pass --writable");
     expect(recorded.served).toEqual([]);
     expect(process.exitCode).toBe(1);
   });

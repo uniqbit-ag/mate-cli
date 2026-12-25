@@ -560,9 +560,9 @@ by mentions and by the archived changes they shipped in.
   `--profile` accepts only `standard` or `appliance`; any other value stops
   startup before Studio binds its port.
 - **A mode is a lens, not a permission.** It is independent of the audience
-  (`MATE_AUDIENCE`), the terminal, writability and the access token. Changing
-  any of those never enables Engineering in the appliance, and choosing a mode
-  never grants or removes access to an endpoint.
+  (`MATE_AUDIENCE`), the terminal and the access token. Changing any of those
+  never enables Engineering in the appliance, and choosing a mode never
+  grants or removes access to an endpoint.
 - **Addresses name the mode.** Studio's URLs carry `studioMode=engineering` or
   `studioMode=analysis`; the vault's own `mode=read|edit` is separate. Older
   bookmarks with `role=product-engineer` or `role=business-analyst` still open,
@@ -725,6 +725,7 @@ companion's files and delete companions, so share the token accordingly.
 
 - **`MATE_STUDIO_WRITABLE` is gone.** A container that sets it to `false` does
   not start, because ignoring it would open saving and the terminal unnoticed.
+  The same holds for `studioWritable` in the configuration file.
   Remove the setting, and set `MATE_STUDIO_TERMINAL` to `false` to keep the
   terminal off. Set to `true`, it only prints a warning.
 - **`--writable` is no longer needed.** `mate studio` and `mate studio serve`
@@ -734,6 +735,10 @@ companion's files and delete companions, so share the token accordingly.
   interface, or with `--allowed-host` or `--public-origin`. Use a token, or add
   `--writable` to confirm that anyone who reaches the port has full access. The
   container always passes that confirmation itself.
+- **Do not put a Studio without a token behind a proxy or tunnel.** On a
+  loopback address it starts without `--writable`, and Studio cannot see a proxy
+  that forwards to it. Until now such a Studio was read-only; now whoever comes
+  through the proxy can change and delete companions. Use a token there.
 
 ## Migrating from port 4096
 
