@@ -32,6 +32,79 @@ describe("commandTextMask", () => {
   });
 });
 
+const NEXT_LINE = "\necho x > notes/x.md";
+
+describe("commandTextMask on the line after", () => {
+  test.each([
+    'n="$(grep -c case f)"',
+    "n=$(grep -c case f)",
+    "n=`echo case`",
+    "a=(case b)",
+    "n=$(echo a \\\n case f)",
+    "n=$(ls >& case f)",
+    "n=$(x=1 case f)",
+    "n=$(for x in case b; do echo; done)",
+  ])("reads case in %j as a plain word", (command) => {
+    expect(commandTextMask(command + NEXT_LINE).at(-"> notes/x.md".length)).toBe(true);
+  });
+
+  test.each([
+    "case a in a) echo b;; esac",
+    "case a in (a) echo b;; b|c) echo d;; esac",
+    "case a in\n  a) echo b ;;\n  *) echo c ;;\nesac",
+    "case a in a) echo esac;; b) echo 'q';; esac",
+    "case a in a) case b in b) echo;; esac;; esac",
+    "case a in a) (echo) ;& b) echo ;;& c) echo;; esac",
+    "case a in case) echo;; esac",
+    "case a in esac",
+    "case $(echo a) in @(a|b)) echo;; esac",
+    "true && case a in a) echo;; esac",
+    "! case a in a) echo;; esac",
+    "{ case a in a) echo;; esac; }",
+    "(case a in a) echo;; esac)",
+    "f() case a in a) echo;; esac",
+    "if case a in a) echo;; esac; then case b in b) echo;; esac; fi",
+    "for x do case $x in a) echo;; esac; done",
+    "while (( n < 2 )) do case a in a) echo;; esac; done",
+  ])("closes the case statement in %j", (statement) => {
+    for (const command of [statement, `n=$(${statement})`, `n="$(${statement})"`]) {
+      expect(commandTextMask(command + NEXT_LINE).at(-"> notes/x.md".length)).toBe(true);
+    }
+  });
+
+  test.each([
+    '(( n = ")" ))',
+    "(( n = ')' ))",
+    'echo $(( ")" ))',
+    'echo "$(( ")" ))"',
+    '(( n = "(" ))',
+    '(( n = "$(echo ")")" ))',
+    'echo $[ "]" ]',
+  ])("reads the bracket in %j as quoted", (command) => {
+    expect(commandTextMask(command + NEXT_LINE).at(-"> notes/x.md".length)).toBe(true);
+  });
+
+  test.each(['(( n = " ))', "(( n = ' ))", 'echo $(( " ))'])(
+    "lets the unpaired quote in %j hide nothing",
+    (command) => {
+      const text = `${command}${NEXT_LINE}\necho "y"`;
+      expect(commandTextMask(text)[text.indexOf("> notes")]).toBe(true);
+    },
+  );
+
+  test("reads a substitution quoted in arithmetic as command text", () => {
+    const command = '(( n = "$(cat > notes/x.md)" ))';
+    expect(commandTextMask(command)[command.indexOf(">")]).toBe(true);
+  });
+
+  test.each(['echo "case a in a) b > notes/x.md"', "(( n = 2 > 1 ))", '(( n = ")" > 1 ))'])(
+    "keeps the > in %j out of command text",
+    (command) => {
+      expect(commandTextMask(command)[command.indexOf(">")]).toBe(false);
+    },
+  );
+});
+
 describe("stripHeredocBodies", () => {
   test("drops the body and terminator, keeping the marker line", () => {
     expect(stripHeredocBodies("cat <<'EOF' > note.md\nsee > x.md\nEOF\nls")).toBe(
@@ -88,6 +161,15 @@ describe("stripHeredocBodies", () => {
     const command = 'echo "$((1 << 2))"\necho x > a.md';
     expect(stripHeredocBodies(command)).toBe(command);
   });
+
+  test.each(['n="$(grep -c case f)"', '(( n = ")" ))', "case a in\n  a)"])(
+    "drops a body that follows %j",
+    (before) => {
+      expect(stripHeredocBodies(`${before}\ncat <<EOF\nsee > x.md\nEOF\nls`)).toBe(
+        `${before}\ncat <<EOF\nls`,
+      );
+    },
+  );
 
   test("drops an unterminated body to the end", () => {
     expect(stripHeredocBodies("cat <<EOF\nbody > x.md")).toBe("cat <<EOF");

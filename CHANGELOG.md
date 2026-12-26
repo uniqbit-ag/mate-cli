@@ -31,6 +31,10 @@
 - **A missing `framework.yaml` now stops the command.** mate used to write a new file with default settings, which silently replaced the companion's choices. Commands that need the settings now name the missing file: restore it from Git, or run `mate companion setup` in the companion. A script that relied on the automatic file must run `mate companion setup` first.
 - With only missing companions linked, commands that need a companion name the missing folders, and `mate install` installs nothing.
 
+### The write checks read more shell commands correctly
+
+- The checks for artifact paths, secret files and commit attribution read the word `case` as an ordinary argument where it is one, as in `$(grep -c case file)`, and a quoted bracket in arithmetic, as in `(( n = ")" ))`, as text. The lines after such a command were skipped before.
+
 ### Submit checks a change you publish again
 
 - `mate artifact submit` checks a change that was published before and is submitted again as you submit it now. It took the change for published by its name alone, so a delta that no longer applied was pushed without a word, and with a dependent change in the group the check read the old copy from the inbox and warned `preflight-skipped` about a conflict you had already fixed.
