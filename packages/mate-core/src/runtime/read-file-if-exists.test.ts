@@ -21,6 +21,6 @@ test("reads text or bytes, and gives null for a missing file", async () => {
   expect(await readFileIfExists(path.join(dir, "missing"), "utf8")).toBeNull();
 });
 
-test("rejects when something exists that cannot be read", () => {
-  expect(readFileIfExists(dir, "utf8")).rejects.toMatchObject({ code: "EISDIR" });
+test("rejects when something exists that cannot be read", async () => {
+  await expect(readFileIfExists(dir, "utf8")).rejects.toMatchObject({ code: "EISDIR" });
 });
