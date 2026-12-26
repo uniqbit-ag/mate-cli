@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { writeExecutable } from "../../../../../test/executable";
 import { createTempDir } from "../../../../../test/fixtures";
+import { removeTree } from "../../../../../test/remove-tree";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
 import type { FoundAgent, launchAgent } from "../../lib/triage/launch";
 import { launchedTriageSessionDir, triageRoot } from "../../lib/triage/session";
@@ -39,7 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   while (spies.length > 0) spies.pop()?.mockRestore();
   resetActiveDistribution();
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) removeTree(root);
 });
 
 async function setup(installed: string[]) {

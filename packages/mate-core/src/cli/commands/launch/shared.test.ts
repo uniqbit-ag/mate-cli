@@ -738,11 +738,12 @@ describe("ensureUnambiguousCompanion precedence", () => {
   });
 
   test("an explicit companion whose linked folder is missing is named as missing", async () => {
+    const gone = path.resolve("/tmp/companion-gone");
     launchAmbiguityDeps.resolveLinkedCompanions = mock(async () => MATCHES);
-    launchAmbiguityDeps.resolveMissingCompanions = mock(async () => ["/tmp/companion-gone"]);
+    launchAmbiguityDeps.resolveMissingCompanions = mock(async () => [gone]);
 
     const reason = await ensureUnambiguousCompanion("/tmp/repo", {
-      companion: "/tmp/companion-gone",
+      companion: gone,
     });
 
     expect(reason).toStartWith("companion folder not found: /tmp/companion-gone");

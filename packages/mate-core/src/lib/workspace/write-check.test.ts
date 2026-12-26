@@ -16,7 +16,7 @@ const DEFAULTS = {
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-write-check-")));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-write-check-")));
   tempDirs.push(dir);
   return dir;
 }
@@ -175,7 +175,8 @@ describe("links inside the companion", () => {
     fs.mkdirSync(path.join(parent, "outside"));
     fs.symlinkSync(".", path.join(companion, "self"));
     fs.symlinkSync("../outside", path.join(companion, "door"));
-    expect(refusal(companion, `${"self/".repeat(40)}door/acme.md`)).toContain("too many links");
+    const reason = process.platform === "win32" ? "outside the companion" : "too many links";
+    expect(refusal(companion, `${"self/".repeat(40)}door/acme.md`)).toContain(reason);
     expect(check(companion, `${"self/".repeat(39)}acme.md`)).toMatchObject({ ok: true });
   });
 
