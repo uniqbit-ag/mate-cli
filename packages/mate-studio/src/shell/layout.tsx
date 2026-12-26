@@ -12,7 +12,6 @@ import { useStudioClicks } from "../lib/page-actions";
 import { usePrefetchViews } from "../lib/prefetch-views";
 import { useAppearance } from "../stores/appearance";
 import { usePageUi } from "../stores/page-ui";
-import { heldBy, useTerminalUi } from "../stores/terminal-ui";
 import { CommandPalette } from "./command-palette";
 import { CompanionPicker } from "./companion-picker";
 import { ConnectionBanner } from "./connection-banner";
@@ -24,7 +23,6 @@ import { keepOnlyConversationOf } from "../views/chat/conversation-handle";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
 import { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./views";
-import { TerminalSidebar } from "../terminal/terminal-sidebar";
 
 function useRailKey(): void {
   const toggleRail = useAppearance((state) => state.toggleRail);
@@ -55,22 +53,11 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
       )
     : undefined;
   const workspace = pluginView?.layout === "workspace";
-  const workspaceKey = pluginView ? `${pluginView.service}/${pluginView.view}` : null;
-  const released = useTerminalUi((state) => state.released);
-  const held = heldBy(workspace ? workspaceKey : null, released);
   const digest = shell.selected?.digest;
   useStudioEvents(digest);
   useStudioClicks();
   useRailKey();
-  usePrefetchViews(
-    shell.selected ? search : {},
-    shell.studioMode,
-    { chat: shell.chat },
-    shell.enabledModes,
-  );
-  useEffect(() => {
-    useTerminalUi.getState().setWorkspace(workspace ? workspaceKey : null);
-  }, [workspace, workspaceKey]);
+  usePrefetchViews(shell.selected ? search : {}, shell.studioMode, { chat: shell.chat });
   useEffect(() => {
     if (!digest) return;
     keepOnlyConversationOf(digest);
@@ -83,9 +70,7 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
       <div
         className="studio-frame"
         data-companion={digest}
-        data-terminal={shell.terminal ? "" : undefined}
         data-picker={shell.selected ? undefined : ""}
-        data-terminal-held={held ? "" : undefined}
       >
         <NavigationProgress />
         <TopBar shell={shell} search={search} />
@@ -112,10 +97,9 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
             <CompanionPicker companions={shell.companions} addsCompanions={shell.addsCompanions} />
           )}
         </main>
-        {shell.terminal ? <TerminalSidebar terminal={shell.terminal} heldBy={held} /> : null}
       </div>
       <CommandPalette shell={shell} search={search} />
-      {shell.chat ? <ChatCredentialHost apiKeyOnly={shell.profile === "appliance"} /> : null}
+      {shell.chat ? <ChatCredentialHost /> : null}
       <Toasts search={search} />
     </TooltipProvider>
   );

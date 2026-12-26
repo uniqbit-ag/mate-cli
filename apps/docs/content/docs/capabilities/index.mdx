@@ -408,9 +408,6 @@ package manager. A companion that still lists them keeps working:
 - **A global TokenSave install.** mate does not change it. `mate doctor` lists
   its files under Retired Capabilities. Run `tokensave uninstall` when you no
   longer use TokenSave.
-- **The appliance.** Each start removes the TokenSave integration that an
-  earlier image installed into the home volume. A file it cannot clean is
-  reported as a warning, and the appliance starts.
 
 mate no longer includes the Context7 capability either. It is retired
 differently:
@@ -438,6 +435,3 @@ differently:
   enabled:
     servers: [context7]
   ```
-
-- **The appliance.** The image no longer carries `context7-mcp`. A companion
-  that still selects `context7` starts.

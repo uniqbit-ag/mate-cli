@@ -3,7 +3,7 @@ export const STUDIO_HOSTNAME = "127.0.0.1";
 /** Server-sent changes to one open vault file. */
 export const VAULT_EVENTS_ROUTE = "/api/vault/events";
 
-/** `GET` lists a companion's hosted reports; `POST` publishes with a session credential. */
+/** Lists a companion's hosted reports. */
 export const REPORTS_ROUTE = "/api/reports";
 /** A hosted report's HTML is served at this prefix plus its id. */
 export const REPORT_VIEW_PREFIX = "/studio/reports/";
@@ -19,7 +19,7 @@ export const STUDIO_PING_ROUTE = "/api/ping";
 
 /**
  * The Analysis chat: `POST {companion, messages}` streams one read-only agent turn as an
- * AI SDK UI message stream. Only on a localhost-only Studio, or in the appliance.
+ * AI SDK UI message stream. Only on a localhost-only Studio.
  */
 export const CHAT_ROUTE = "/api/chat";
 
@@ -36,13 +36,3 @@ export type StudioEvent =
   | { type: "board" }
   | { type: "reports"; id: string; title: string }
   | { type: "vault-tree"; generation: number };
-
-/** Route prefix for the terminal client; served only when the terminal is enabled. */
-export const TERMINAL_ASSET_PREFIX = "/studio/terminal/";
-
-export const TERMINAL_WASM = `${TERMINAL_ASSET_PREFIX}wterm.wasm`;
-
-/** The terminal's WebSocket, and its session list and end calls. */
-export const TERMINAL_SOCKET_ROUTE = "/api/terminal";
-export const TERMINAL_SESSIONS_ROUTE = "/api/terminal/sessions";
-export const TERMINAL_SESSIONS_END_ROUTE = "/api/terminal/sessions/end";

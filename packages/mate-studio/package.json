@@ -20,7 +20,6 @@
     "@tanstack/react-router-ssr-query": "^1.167.3",
     "@tanstack/react-start": "^1.169.4",
     "@uniqbit/mate-core": "workspace:*",
-    "@wterm/dom": "0.5.7",
     "ai": "7.0.172",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

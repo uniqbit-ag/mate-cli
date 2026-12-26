@@ -5,11 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { VIEW_PLACEHOLDER_CLASS, ViewPlaceholder } from "../shell/navigation-progress";
-import {
-  NARROW_FRAME,
-  TERMINAL_COLLAPSED_ATTRIBUTE,
-  TERMINAL_WIDTH_PROPERTY,
-} from "../stores/terminal-ui";
 import { studioPaletteCss } from "./palette";
 
 const SOURCE = readFileSync(path.join(import.meta.dir, "app.css"), "utf8");
@@ -74,10 +69,8 @@ describe("the stylesheet", () => {
     }
   });
 
-  it("declares no colour literal outside the terminal, which stays black in both appearances", () => {
-    const own = FLAT.replace(rule(".terminal-view"), "");
-    expect(own).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-    expect(rule(".terminal-view")).toContain("background: #000;");
+  it("declares no colour literal", () => {
+    expect(FLAT).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 
   it("loads no resource from another host", () => {
@@ -147,54 +140,7 @@ describe("the views' class names", () => {
   });
 });
 
-describe("the terminal frame", () => {
-  it("adds its column only to a frame that carries the terminal", () => {
-    expect(FLAT).toContain(
-      ".studio-frame[data-terminal] { grid-template-columns: var(--rail-w) minmax(0, 1fr) clamp( 360px, var(--terminal-width, min(560px, 40vw)), 70vw );",
-    );
-    expect(FLAT).toContain(
-      ":root[data-terminal-collapsed] .studio-frame[data-terminal], .studio-frame[data-terminal][data-terminal-held] { grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--terminal-strip, 44px);",
-    );
-  });
-
-  it("collapses the terminal a workspace view holds, like a remembered collapse", () => {
-    expect(FLAT).toContain(".studio-frame[data-terminal][data-terminal-held] .terminal-body,");
-    expect(FLAT).toContain(
-      ".studio-frame[data-terminal][data-terminal-held] .terminal-strip { display: flex; }",
-    );
-  });
-
-  it("collapses only side by side and floats as a drawer below 1200px", () => {
-    const wide = FLAT.slice(FLAT.indexOf("@media (min-width: 1201px)"));
-    expect(wide.slice(0, wide.indexOf(`@media ${NARROW_FRAME}`))).toContain(
-      TERMINAL_COLLAPSED_ATTRIBUTE,
-    );
-    const narrow = FLAT.slice(FLAT.indexOf(`@media ${NARROW_FRAME}`));
-    const drawer = narrow.slice(0, narrow.indexOf(".nav-progress {"));
-    expect(drawer).toContain("position: fixed;");
-    expect(drawer).toContain("box-shadow: var(--drawer-shadow);");
-    expect(drawer).toContain(".terminal-sidebar[data-drawer-open] { transform: none;");
-    expect(drawer).not.toContain("grid-template-columns");
-  });
-
-  it("gives the terminal the navigation sidebar's tint", () => {
-    expect(rule(".terminal-sidebar")).toContain("background: var(--bg-rail);");
-  });
-});
-
 describe("the names the stylesheet shares with the code", () => {
-  it("floats the terminal as a drawer at the frame's narrow query", () => {
-    expect(FLAT).toContain(`@media ${NARROW_FRAME} {`);
-  });
-
-  it("collapses the terminal on the attribute the store sets", () => {
-    expect(FLAT).toContain(`:root[${TERMINAL_COLLAPSED_ATTRIBUTE}] .studio-frame[data-terminal]`);
-  });
-
-  it("sizes the terminal from the width property the store sets", () => {
-    expect(FLAT).toContain(`var(${TERMINAL_WIDTH_PROPERTY},`);
-  });
-
   it("runs the progress bar while a view shows its placeholder", () => {
     expect(renderToStaticMarkup(createElement(ViewPlaceholder))).toContain(
       `class="${VIEW_PLACEHOLDER_CLASS} `,

@@ -3,7 +3,6 @@ import { describe, expect, it } from "bun:test";
 import type { StudioInventory } from "./inventory";
 import {
   companionDigest,
-  modePolicy,
   openFile,
   openFolder,
   parse,
@@ -32,10 +31,9 @@ const inventory: StudioInventory = {
 
 it("lands an address that names the removed Usage view on the dashboard", () => {
   for (const mode of ["engineering", "analysis"] as const) {
-    expect(
-      parse(new URL(`http://studio.local/?view=usage&studioMode=${mode}`), modePolicy("standard"))
-        .view,
-    ).toBe("dashboard");
+    expect(parse(new URL(`http://studio.local/?view=usage&studioMode=${mode}`)).view).toBe(
+      "dashboard",
+    );
   }
 });
 
@@ -85,7 +83,7 @@ describe("parse", () => {
     expect(parse(at(""))).toMatchObject({ view: "dashboard" });
   });
   it("reads every view the sidebar can name", () => {
-    const chat = modePolicy("standard", { chat: true });
+    const chat = { chat: true };
     for (const view of STUDIO_VIEWS) {
       const mode = viewsFor("engineering", chat).includes(view) ? "engineering" : "analysis";
       expect(parse(at(`?view=${view}&studioMode=${mode}`), chat).view).toBe(view);
@@ -450,7 +448,6 @@ describe("moves", () => {
 describe("Studio modes", () => {
   const an = "analysis" as const;
   const en = "engineering" as const;
-  const appliance = modePolicy("appliance");
   const vaultFile: StudioSelection = {
     companionDigest: acme,
     studioMode: en,
@@ -461,7 +458,7 @@ describe("Studio modes", () => {
     openDir: null,
   };
 
-  it("reads an absent or unknown mode as the standard default, Engineering", () => {
+  it("reads an absent or unknown mode as Engineering", () => {
     expect(parse(at("")).studioMode).toBe(en);
     expect(parse(at("?studioMode=bogus&view=workflow"))).toMatchObject({
       studioMode: en,
@@ -470,26 +467,8 @@ describe("Studio modes", () => {
     expect(parse(at(`?studioMode=${an}`)).studioMode).toBe(an);
   });
 
-  it("enables both modes in the standard profile and only Analysis in the appliance", () => {
-    expect(modePolicy()).toEqual({
-      profile: "standard",
-      enabled: [en, an],
-      defaultMode: en,
-      chat: false,
-    });
-    expect(modePolicy("appliance")).toEqual({
-      profile: "appliance",
-      enabled: [an],
-      defaultMode: an,
-      chat: true,
-    });
-    expect(Object.isFrozen(modePolicy("appliance").enabled)).toBe(true);
-  });
-
   it("offers Chat after the Analysis Overview only when chat is enabled", () => {
-    const chat = modePolicy("standard", { chat: true });
-    expect(chat.chat).toBe(true);
-    expect(Object.isFrozen(chat)).toBe(true);
+    const chat = { chat: true };
     expect(viewsFor(an, {})).not.toContain("chat");
     expect(viewsFor(an, chat).slice(0, 2)).toEqual(["dashboard", "chat"]);
     expect(viewsFor(en, chat)).not.toContain("chat");
@@ -500,45 +479,24 @@ describe("Studio modes", () => {
   });
 
   it("lands a Chat address on the Overview where chat is not offered", () => {
-    const chat = modePolicy("standard", { chat: true });
+    const chat = { chat: true };
     expect(parse(at(`?studioMode=${en}&view=chat`), chat)).toMatchObject({
       studioMode: en,
       view: "dashboard",
     });
-    expect(parse(at(`?studioMode=${an}&view=chat`), modePolicy())).toMatchObject({
+    expect(parse(at(`?studioMode=${an}&view=chat`))).toMatchObject({
       studioMode: an,
       view: "dashboard",
     });
-    expect(modePolicy("appliance", { chat: false }).chat).toBe(true);
     const onChat = parse(at(`?studioMode=${an}&view=chat`), chat);
     expect(switchMode(onChat, en, chat).view).toBe("dashboard");
     expect(switchMode(switchMode(onChat, en, chat), an, chat).view).toBe("dashboard");
     expect(switchMode({ ...onChat, studioMode: en }, an, chat).view).toBe("chat");
   });
 
-  it("resolves every appliance request to Analysis", () => {
-    for (const query of [
-      "",
-      "?studioMode=bogus",
-      `?studioMode=${en}`,
-      `?studioMode=${en}&view=workflow`,
-      "?role=product-engineer",
-      "?role=product-engineer&view=skills",
-      "?studioMode=standard",
-      "?profile=standard",
-    ]) {
-      expect(parse(at(query), appliance)).toMatchObject({ studioMode: an, view: "dashboard" });
-    }
-    expect(parseVaultSelection(at(`?studioMode=${en}`), appliance).studioMode).toBe(an);
-  });
-
-  it("offers Friction in both modes and in the appliance", () => {
+  it("offers Friction in both modes", () => {
     for (const mode of [en, an])
       expect(parse(at(`?view=friction&studioMode=${mode}`)).view).toBe("friction");
-    expect(parse(at("?view=friction"), appliance)).toMatchObject({
-      studioMode: an,
-      view: "friction",
-    });
   });
 
   it("reads legacy role bookmarks as aliases only without a canonical mode", () => {
@@ -565,10 +523,6 @@ describe("Studio modes", () => {
       mode: "edit",
     });
     expect(parse(at("?mode=analysis")).studioMode).toBe(en);
-    expect(parse(at("?view=vault&path=a.md&mode=edit"), appliance)).toMatchObject({
-      studioMode: an,
-      mode: "edit",
-    });
   });
 
   it("falls back to the mode's landing view", () => {

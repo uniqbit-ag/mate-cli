@@ -17,10 +17,9 @@ import {
   type WorkContext,
   type WorkFacts,
   type WorkMemberStatus,
-  unsynced,
+  promptRefusalOf,
   workActionRefusalOf,
   openspecStageOf,
-  startRefusalOf,
 } from "../../../lib/workset/projection";
 import { createOutcome, WorksetError } from "../../../lib/workset/record";
 import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/repositories";
@@ -46,18 +45,15 @@ import {
 import { sameMembers, updateClaim } from "../../../lib/workset/transactions";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { pendingSubmittedChanges } from "../../../runtime/pending-records";
-import { WORK_ACTIONS, skillInstalledFor } from "./actions";
+import { type PromptAgent, promptAgentsFor, WORK_ACTIONS } from "./actions";
 import type { StudioSkillInventory } from "./mate-inventory";
 import type { StudioChange, StudioShippedChange } from "./payload";
-import { runtimesWith } from "../../../runtime/agent-runtimes";
-import type { TerminalAgent } from "./terminal";
 
 export interface WorkLaunchOffer {
   action: string;
   subject: string;
   label: string;
-  prompts: Partial<Record<TerminalAgent, string>>;
-  runAgents: TerminalAgent[];
+  prompts: Partial<Record<PromptAgent, string>>;
 }
 
 export interface StudioWorkCard extends WorkCard {
@@ -89,7 +85,7 @@ export interface WorkInput {
   changes: readonly StudioChange[];
   shipped: readonly StudioShippedChange[];
   skills?: StudioSkillInventory;
-  terminalAgents?: TerminalAgent[];
+  allowedAgents: readonly string[];
   linkedRepositories?: string[];
   ticketFormat?: string;
 }
@@ -141,9 +137,7 @@ function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
   if (!input.skills) return [];
   return wantedOffers(facts).flatMap(({ id, subject }) => {
     const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-    const copy = runtimesWith("studioTerminal").filter((agent) =>
-      skillInstalledFor(input.skills!, action.skill, agent),
-    );
+    const copy = promptAgentsFor(action.skill, input.skills!, input.allowedAgents);
     if (copy.length === 0) return [];
     return [
       {
@@ -151,7 +145,6 @@ function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
         subject,
         label: action.label,
         prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
-        runAgents: copy.filter((agent) => input.terminalAgents?.includes(agent)),
       },
     ];
   });
@@ -270,13 +263,12 @@ async function assembleWork(
     .map((facts): StudioWorkCard => {
       const card = projectWorkCard(facts, model.context);
       const entry = facts.inventory;
-      const holdsSharedCopy = card.bucket !== "remote" && !unsynced(facts.sharing);
       return {
         ...card,
         title: entry.record.title,
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
-        offers: holdsSharedCopy ? offersFor(facts, input) : [],
+        offers: promptRefusalOf(facts, model.context) ? [] : offersFor(facts, input),
         needsYou: needsPerson(card, facts.stage.turn),
       };
     })
@@ -306,7 +298,7 @@ export type WorkResult =
   | {
       ok: true;
       preview?: SharePreview;
-      prompts?: Partial<Record<TerminalAgent, string>>[];
+      prompts?: Partial<Record<PromptAgent, string>>[];
       needsTake?: string[];
     }
   | { ok: false; kind: WorkRefusalKind; reason: string };
@@ -424,58 +416,12 @@ export function createWorkServices(deps: WorkServiceDeps) {
       }
       case "start-manual": {
         const offers = offersFor(facts, input);
-        const needsPlan = offers.some((offer) => offer.action === "apply-change");
+        const needsPlan = wantedOffers(facts).some(({ id }) => id === "apply-change");
         const problems = needsPlan ? await planProblems(companionPath, members) : [];
         if (problems.length > 0) return refusal("conflict", problems.join("; "));
         return { ok: true, prompts: offers.map((offer) => offer.prompts) };
       }
     }
-  }
-
-  async function reserveStart(
-    companionPath: string,
-    subject: { kind: "workset" | "change"; name: string },
-  ): Promise<string | null> {
-    const model = await readWorkModel(
-      companionPath,
-      await deps.inputFor(companionPath),
-      failures.get(companionPath),
-    );
-    const facts = [...model.facts.values()].find(({ inventory }) =>
-      subject.kind === "workset"
-        ? inventory.id === subject.name
-        : inventory.members.some(
-            (member) => member.kind === "active" && member.name === subject.name,
-          ),
-    );
-    if (!facts) return `this companion has no ${subject.kind} named ${subject.name}`;
-    const { inventory } = facts;
-    const declared =
-      subject.kind === "change" &&
-      inventory.members.some(
-        (member) =>
-          member.kind === "active" &&
-          member.name === subject.name &&
-          member.artifactType !== undefined,
-      );
-    const own =
-      subject.kind === "change"
-        ? facts.members.find((member) => member.name === subject.name)?.stage
-        : undefined;
-    if (declared) return startRefusalOf(facts, own)?.reason ?? null;
-    const members = activeMembers(inventory);
-    if (members.length === 0) {
-      if (!inventory.actionable) return inventory.diagnostics[0] ?? "it cannot be started";
-      if (!inventory.members.some((member) => member.kind === "active")) return null;
-      return startRefusalOf(facts)?.reason ?? null;
-    }
-    const refused =
-      own === undefined
-        ? workActionRefusalOf("start-manual", facts, model.context)
-        : startRefusalOf(facts, own);
-    if (refused) return refused.reason;
-    const problems = subject.kind === "change" ? await planProblems(companionPath, members) : [];
-    return problems.length > 0 ? problems.join("; ") : null;
   }
 
   return {
@@ -487,6 +433,5 @@ export function createWorkServices(deps: WorkServiceDeps) {
       );
     },
     act,
-    reserveStart,
   };
 }

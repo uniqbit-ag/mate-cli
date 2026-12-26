@@ -10,7 +10,6 @@ import { shellQuery } from "../lib/studio-queries";
 import { canonicalHref, validateStudioSearch } from "../lib/search";
 import { viewAt } from "../shell/views";
 import stylesheet from "../styles/app.css?url";
-import { TERMINAL_PREPAINT_SCRIPT } from "../stores/terminal-ui";
 import { StudioLayout } from "../shell/layout";
 
 const FAVICON_URI = `data:image/svg+xml;base64,${btoa(BRAND_SVGS.favicon)}`;
@@ -49,7 +48,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: stylesheet },
     ],
     styles: [{ children: studioPaletteCss() }],
-    scripts: [{ children: STUDIO_PREPAINT_SCRIPT }, { children: TERMINAL_PREPAINT_SCRIPT }],
+    scripts: [{ children: STUDIO_PREPAINT_SCRIPT }],
   }),
   shellComponent: RootDocument,
   component: RootLayout,

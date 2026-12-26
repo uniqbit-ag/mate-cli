@@ -69,13 +69,11 @@ export {
   COMPANION_DIGEST_PATTERN,
   COMPANION_PARAM,
   companionDigest,
-  effectiveMode,
   IDEA_PLACEHOLDER,
   LANDING_VIEW,
   LEGACY_ROLE_MODES,
   LEGACY_ROLE_PARAM,
   MODE_VIEWS,
-  modePolicy,
   NODE_PARAM,
   openFile,
   openFolder,
@@ -85,7 +83,6 @@ export {
   SHARED_VIEWS,
   STUDIO_MODE_PARAM,
   STUDIO_MODES,
-  STUDIO_PROFILES,
   switchCompanion,
   switchMode,
   switchView,
@@ -93,9 +90,7 @@ export {
   VIEW_PARAM,
   viewsFor,
   type StudioMode,
-  type StudioModePolicy,
   type StudioOffers,
-  type StudioProfile,
   type StudioSelection,
   type StudioView,
 } from "./cli/commands/studio/selection";
@@ -118,10 +113,6 @@ export {
   SERVICE_ROUTE_PREFIX,
   STUDIO_EVENTS_ROUTE,
   STUDIO_PING_ROUTE,
-  TERMINAL_SESSIONS_END_ROUTE,
-  TERMINAL_SESSIONS_ROUTE,
-  TERMINAL_SOCKET_ROUTE,
-  TERMINAL_WASM,
   type StudioEvent,
 } from "./cli/commands/studio/routes";
 export {
@@ -138,7 +129,6 @@ export {
 export type { ChatSession } from "./lib/studio-chat/session";
 export { CREDENTIAL_KIND_LABELS, type CredentialKind } from "./lib/credential-kinds";
 export type { CredentialStatus } from "./lib/agent-credential";
-export type { TerminalAgent } from "./cli/commands/studio/terminal";
 export type {
   VaultEntry,
   VaultOpenFile,
@@ -192,6 +182,8 @@ export { FRAMEWORK_NAME } from "./runtime/framework";
 export { formatCommand } from "./runtime/command-arg";
 export {
   findAction,
+  PROMPT_AGENT_LABELS,
+  type PromptAgent,
   SUBJECT_PATTERN,
   specActionOffers,
   type SpecActionOffer,

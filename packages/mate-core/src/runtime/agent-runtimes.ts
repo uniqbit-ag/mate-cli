@@ -1,4 +1,4 @@
-export const RUNTIME_FEATURES = ["studioTerminal", "triage", "sessionList"] as const;
+export const RUNTIME_FEATURES = ["studioPrompts", "triage", "sessionList"] as const;
 export type RuntimeFeature = (typeof RUNTIME_FEATURES)[number];
 
 export type RuntimeTrait =
@@ -37,7 +37,7 @@ export interface AgentRuntimeDefinition {
 }
 
 const ALL_FEATURES = {
-  studioTerminal: true,
+  studioPrompts: true,
   triage: true,
   sessionList: true,
 } as const;

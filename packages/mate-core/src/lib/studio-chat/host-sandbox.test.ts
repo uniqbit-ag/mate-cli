@@ -533,68 +533,6 @@ describe("createHostSandbox", () => {
     await expect(box.spawn({ command: `node '${other}'` })).rejects.toThrow(/no acme bridge/);
   });
 
-  test("starts a prebuilt bridge as it is, writing nothing into it", async () => {
-    const prebuilt = path.join(root, "chat-bridges");
-    const installed = [
-      'const bind = { host: "127.0.0.1" };',
-      "/* mate-studio-chat: reads stay in the companion, v3 */",
-      "/* mate-studio-chat: no companion settings */",
-      "process.stdout.write(bind.host);",
-    ].join("\n");
-    await fs.mkdir(path.join(prebuilt, "claude-code"), { recursive: true });
-    await fs.writeFile(path.join(prebuilt, "claude-code", "bridge.mjs"), installed);
-    sandbox = await createHostSandbox({
-      workDir: companion,
-      prebuiltBridges: prebuilt,
-      env: { PATH: process.env.PATH },
-    });
-    const link = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap");
-    expect(await fs.readlink(link)).toBe(prebuilt);
-    const proc = await sandbox.spawn({
-      command: `node '${path.join(link, "claude-code", "bridge.mjs")}' --workdir '${companion}'`,
-    });
-    expect(await new Response(proc.stdout).text()).toBe("127.0.0.1");
-    expect(await fs.readFile(path.join(prebuilt, "claude-code", "bridge.mjs"), "utf8")).toBe(
-      installed,
-    );
-    await fs.writeFile(
-      path.join(prebuilt, "claude-code", "bridge.mjs"),
-      'x({ host: "127.0.0.1" }, { hooks: { PreToolUse: [] }, includePartialMessages: true, })',
-    );
-    await expect(
-      sandbox.spawn({ command: `node '${path.join(link, "claude-code", "bridge.mjs")}'` }),
-    ).rejects.toThrow(/prebuilt Claude Code bridge .* is missing or incomplete/);
-  });
-
-  test("refuses to install into prebuilt bridges, naming the missing one", async () => {
-    const prebuilt = path.join(root, "chat-bridges");
-    sandbox = await createHostSandbox({
-      workDir: companion,
-      prebuiltBridges: prebuilt,
-      env: { PATH: process.env.PATH },
-    });
-    const bootstrap = path.join(
-      sandbox.home,
-      ".ai-sdk-harness",
-      ".harness-bootstrap",
-      "claude-code",
-    );
-    const missing = /the prebuilt Claude Code bridge in .*chat-bridges is missing or incomplete/;
-    await expect(
-      sandbox.run({ command: 'mkdir -p "$BOOTSTRAP_DIR"', env: { BOOTSTRAP_DIR: bootstrap } }),
-    ).rejects.toThrow(missing);
-    await expect(
-      sandbox.writeTextFile({ path: path.join(bootstrap, "package.json"), content: "{}" }),
-    ).rejects.toThrow(missing);
-    await expect(
-      sandbox.run({
-        command: "pnpm install --frozen-lockfile --store-dir .pnpm-store",
-        workingDirectory: bootstrap,
-      }),
-    ).rejects.toThrow(missing);
-    expect(await fs.stat(prebuilt).catch(() => null)).toBeNull();
-  });
-
   test("kill ends a group whose leader exited while a member holds the output", async () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");

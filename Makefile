@@ -11,16 +11,12 @@ BUN       ?= bun
 MATE      := $(BUN) apps/mate-cli/src/cli.ts
 STUDIO    := packages/mate-studio
 
-# Studio: `make studio:dev PORT=4200 COMPANION=../my-companion STUDIO_FLAGS=`
-# STUDIO_FLAGS is passed to `studio serve` as given; an empty value serves
-# Studio without the agent terminal.
+# Studio: `make studio:dev PORT=4200 COMPANION=../my-companion`
+# STUDIO_FLAGS is passed to `studio serve` as given.
 PORT         ?= 4180
 COMPANION    ?=
-STUDIO_FLAGS ?= --terminal
+STUDIO_FLAGS ?=
 SERVE_ARGS   := --port $(PORT) $(STUDIO_FLAGS) $(if $(COMPANION),--companion $(COMPANION))
-
-# Appliance: `make appliance:up COMPANION=../my-companion`
-APPLIANCE_ARGS := $(if $(COMPANION),--companion $(COMPANION))
 
 .DEFAULT_GOAL := help
 
@@ -60,20 +56,6 @@ studio\:dev: ## Rebuild Studio on change and serve it (Ctrl-C stops both)
 	trap 'status=$$?; stop_tree "$$watch_pid"; exit $$status' EXIT; \
 	trap 'exit 130' INT TERM; \
 	$(MATE) studio serve $(SERVE_ARGS)
-
-## Appliance (container built from this working tree)
-
-appliance\:up: ## Start the local appliance
-	$(BUN) run appliance:local $(APPLIANCE_ARGS)
-
-appliance\:down: ## Stop the local appliance
-	$(BUN) run appliance:local:down
-
-appliance\:reset: ## Stop the local appliance and delete its volumes
-	$(BUN) run appliance:local:reset
-
-appliance\:logs: ## Follow the local appliance's logs
-	$(BUN) run appliance:local:logs
 
 ## Docs
 

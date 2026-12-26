@@ -2,7 +2,6 @@ import type { StudioInventory, StudioInventoryCompanion } from "../inventory";
 import type { StudioCompanionPayload } from "../payload";
 import type { StoredReport } from "../reports";
 import type { StudioSelection } from "../selection";
-import type { TerminalAgent } from "../terminal";
 import type { VaultFile, VaultTreeNode } from "../vault";
 
 /**
@@ -19,20 +18,11 @@ export interface StudioPage {
   error: { companionPath: string; reason: string } | null;
   collectedAt: number | null;
   vault: StudioVaultPage | null;
-  /** `null` unless the terminal is enabled. */
-  terminal: StudioTerminalPage | null;
   /** When the server rendered the page, for ages on views that show them. */
   renderedAt?: number;
 }
 
 export type StudioReportSummary = Pick<StoredReport, "id" | "title" | "createdAt">;
-
-export interface StudioTerminalPage {
-  /** The launch companion was pinned at start and ignores the page selection. */
-  pinned: boolean;
-  target: { path: string; digest: string } | null;
-  agents: TerminalAgent[];
-}
 
 export interface StudioVaultPage {
   /** `null` while the listing runs; the page then fetches the tree separately. */

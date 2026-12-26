@@ -48,7 +48,7 @@ const OPTION_SHAPE = /^--[\w-]+(?:=\S*)?$/;
 
 function declaredOptions(entry: CommandHelp): Map<string, Declared> {
   const declared = new Map<string, Declared>();
-  for (const row of commandInputs(entry).options ?? []) {
+  for (const row of [...(commandInputs(entry).options ?? []), ...(entry.retiredOptions ?? [])]) {
     const [name = "", value] = row[0].split(" ");
     declared.set(name, { row, takesValue: value !== undefined && !value.startsWith("[") });
   }
@@ -60,7 +60,8 @@ function mostArguments(entry: CommandHelp): number {
   return args.some(([name]) => name.includes("...")) ? Infinity : args.length;
 }
 
-function unknownOption(name: string, entry: CommandHelp, names: readonly string[]): OptionError {
+function unknownOption(name: string, entry: CommandHelp): OptionError {
+  const names = (commandInputs(entry).options ?? []).map(([row]) => row.split(" ")[0]!);
   const instead = entry.insteadOf?.[name];
   const suggestion = closest(name, names);
   return new OptionError(
@@ -96,7 +97,7 @@ export function readOptions(path: string, argv: readonly string[]): Options {
     }
     const [name, inline] = splitInlineValue(arg);
     const option = declared.get(name);
-    if (!option) throw unknownOption(name, entry, [...declared.keys()]);
+    if (!option) throw unknownOption(name, entry);
     if (!option.takesValue) {
       if (inline !== undefined && inline !== "true" && inline !== "false") {
         throw new OptionError(`${name} takes no value; got "${inline}".`, usageHint(path));

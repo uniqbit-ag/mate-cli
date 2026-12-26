@@ -1,580 +1,71 @@
 ---
-title: The Appliance Container
-description: "Running mate as a container: what to mount, what to configure, and what to put in front of it."
+title: Serving Studio
+description: "Serve Studio on a fixed port, reach it from another machine, and serve one audience of a companion."
 ---
 
-The appliance image is mate as a single-tenant deployment: one container, one
-human, one or more Companion Repositories mounted into it. Inside,
-Studio is served on one port: the browser reads
-and edits the companion's markdown there — a served appliance cannot run
-Obsidian — and starts Claude Code or OpenCode from Studio's
-agent terminal. Both runtimes are
-in the image.
+`mate studio` opens Studio on your own machine and stops with the command.
+`mate studio serve` serves it on a fixed port without opening a browser:
 
 ```sh
-docker run \
-  --user 10001:10001 \
-  --volume ./companions:/companions \
-  --publish 127.0.0.1:4097:4097 \
-  ghcr.io/uniqbit-ag/mate-cli/mate-appliance:latest
+mate studio serve --port 4180
 ```
 
-Studio prints its address, carrying a fresh access token, to the container log.
-Open that address once per browser.
-
-A worked example with volumes, ports and the identity mapping is in
-[`apps/mate-container/compose.example.yaml`](https://github.com/uniqbit-ag/mate-cli/blob/main/apps/mate-container/compose.example.yaml).
+It prints the address, carrying a fresh access token. Open that address once per
+browser.
 
 ## Put something in front of it
 
 Studio's port is guarded by an **access token**, a Host check, and an Origin
-check. It has no user
-accounts and does not terminate TLS, and the terminal behind it is shell-level
-access through the agent. Publish the port on a loopback address, as the
-example does, and put a reverse proxy with TLS in front of it — or keep the
-container on a private network and reach it through one.
+check. It has no user accounts and does not terminate TLS. By default it listens
+on this machine only. To reach it from elsewhere, put a reverse proxy with TLS in
+front of it, or bind another address with `--host` on a private network.
 
-- **The token.** Without `MATE_STUDIO_TOKEN`, Studio generates one per start and
-  prints `http://localhost:4097/?token=…` to the log; a restart invalidates
-  open tabs. Pin a value of at least 32 characters, best as `studioToken:` in
-  the configuration file, to keep it stable and out of the log. Then open
-  `https://<your host>/?token=<value>` once.
+- **The token.** Without `--token` or `MATE_STUDIO_TOKEN`, Studio generates one
+  per start and prints it in the address; a restart invalidates open tabs. Pin a
+  value of at least 32 characters, best as `MATE_STUDIO_TOKEN`, to keep it stable
+  and out of the log. Then open `https://<your host>/?token=<value>` once.
 - **Allowed hosts.** Studio answers only to `localhost`, `127.0.0.1`, `[::1]`
-  and its bound address, each on port 4097. When you publish a different host
-  port (`8080:4097`), add `localhost:8080` to `MATE_STUDIO_ALLOWED_HOSTS`; add
-  a proxy's host the same way. Matching is exact.
-- **TLS at a proxy.** Set `MATE_STUDIO_PUBLIC_ORIGIN` to the exact
-  `https://host[:port]` users open; its host is accepted automatically. Studio
-  then issues a `Secure` cookie on that host and matches Origins against it.
-  It never trusts `Forwarded` or `X-Forwarded-*`. The proxy must enforce TLS,
-  forward WebSocket upgrades on `/api/terminal`, pass the `Host` header
-  through, and be the only route to the container's port.
+  and its bound address, each on its own port. Add any other `host[:port]` with
+  `--allowed-host` or `MATE_STUDIO_ALLOWED_HOSTS`. Matching is exact.
+- **TLS at a proxy.** Set `--public-origin` or `MATE_STUDIO_PUBLIC_ORIGIN` to the
+  exact `https://host[:port]` users open; its host is accepted automatically.
+  Studio then issues a `Secure` cookie on that host and matches Origins against
+  it. It never trusts `Forwarded` or `X-Forwarded-*`. The proxy must enforce TLS,
+  forward WebSocket upgrades below `/api/plugins/` when a
+  [service plugin](/docs/reference/service-plugins) uses them, pass the `Host`
+  header through, and be the only route to Studio's port.
 - **No framing.** Studio refuses to be shown in a frame: every response
   carries `frame-ancestors 'none'` and `X-Frame-Options: DENY`. The proxy must
   keep both headers, and a portal cannot embed Studio.
 
-## What to mount
-
-| Path                       | What it is                                                                                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/companions`              | The Companion Repositories this container serves. Mount one companion directly, or a directory holding several.                               |
-| `/etc/mate/appliance.yaml` | The configuration file, for anything you would rather not put in a process listing. Optional; every setting also has an environment variable. |
-
-### The identity, and the volume
-
-The container runs as **uid 10001, gid 10001** (`mate`). It never runs as root.
-That identity has to be able to write the companions directory — chown it on
-the host, or map the container's user to one that already can:
-
-```sh
-sudo chown -R 10001:10001 ./companions
-```
-
-With rootless Podman, map your own user to that identity instead:
-
-```yaml
-userns_mode: "keep-id:uid=10001,gid=10001"
-```
-
-A companions directory the running user cannot read or write is reported at
-startup, naming the directory and the identity, rather than failing later
-inside a session.
-
-### Git remotes over SSH
-
-The image carries an SSH client; it carries no key and no known hosts. To clone
-or synchronize over SSH, mount both into the running user's home, read-only:
-
-```yaml
-volumes:
-  - ./ssh/id_ed25519:/home/mate/.ssh/id_ed25519:ro
-  - ./ssh/known_hosts:/home/mate/.ssh/known_hosts:ro
-```
-
-The key file must be readable by uid 10001 and by nobody else, or `ssh` refuses
-it. A host missing from `known_hosts` fails the connection rather than being
-trusted on first use, because nothing is there to answer the prompt. HTTPS
-remotes need neither.
-
-Agent sessions synchronize Git only when `MATE_GIT_SYNC` is on. Otherwise each
-launch gets `--no-git`, and nothing contacts a remote after the first clone.
-
-### Agent logins survive updates
-
-Signing in to Claude Code or OpenCode with a subscription writes state under the
-container user's home, `/home/mate`. Mount a named volume there and that login,
-with the sessions and history beside it, survives a rebuild, a recreate and an
-update to a newer image:
-
-```yaml
-services:
-  mate:
-    volumes:
-      - mate-home:/home/mate
-
-volumes:
-  mate-home:
-```
-
-`compose.example.yaml` already declares it. Sign in once from Studio's terminal;
-the next container on the same volume is still signed in.
-
-- **The volume holds live subscription credentials.** Treat it like the
-  credentials themselves. It is isolated from the host: the template mounts no
-  host agent directory and no keychain, so a login on your machine is not the
-  container's login.
-- **Resetting.** `docker compose down -v` deletes the volume and signs both
-  agents out. Removing the container alone does not.
-- **Updates.** On every start the container recreates any missing agent home
-  directory so a volume seeded by an older image stays usable. Logins and
-  sessions are not touched.
-- **Leftovers.** A start killed part-way through restoring plugins can leave a
-  generated npm config in the home. It names the registry token rather than
-  holding it, and the next start removes it before doing anything else.
-- **Adopting it.** An existing compose file receives nothing until you copy the
-  `mate-home` volume and its top-level `volumes:` entry. The first start seeds
-  the volume from the image; you sign in once more, and from then on it persists.
-  With rootless Podman, keep the `keep-id` mapping above so uid 10001 can write
-  it. A volume that already exists owned by root has to be chowned to 10001.
-
-## Configuration
-
-Every setting is readable from an environment variable and from the
-configuration file. **The environment wins** where both supply one. A value
-that is present but unusable — a port that is not a port — stops startup naming
-the setting and the value; it is never quietly replaced by a default.
-
-| Setting                      | Meaning                                                                                                                                                                                                                                                           | Default                    | Required                         |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------------------- |
-| `MATE_COMPANIONS_DIR`        | The directory holding the Companion Repositories the container serves.                                                                                                                                                                                            | `/companions`              | no                               |
-| `MATE_COMPANION_REPOS`       | Git locations to check out into the companions directory when nothing is present at their destination. One per line or comma-separated, each `url` or `url=directory`.                                                                                            | —                          | no                               |
-| `MATE_COMPANION`             | Which discovered companion agent sessions run against, by directory name or absolute path.                                                                                                                                                                        | —                          | only when more than one is found |
-| `MATE_AUDIENCE`              | The audience of the selected companion this container serves, as declared under `audiences:` in its `framework.yaml`. Unset: the base configuration only. One container serves one audience; an audience the companion does not declare stops startup.            | —                          | no                               |
-| `MATE_STUDIO_PORT`           | The port Studio is served on.                                                                                                                                                                                                                                     | `4097`                     | no                               |
-| `MATE_STUDIO_HOST`           | The interface Studio binds.                                                                                                                                                                                                                                       | `0.0.0.0`                  | no                               |
-| `MATE_STUDIO_TERMINAL`       | Whether Studio offers the agent terminal.                                                                                                                                                                                                                         | `true`                     | no                               |
-| `MATE_STUDIO_DETACH_MINUTES` | How long a terminal session keeps running with no browser tab attached, in minutes.                                                                                                                                                                               | `30`                       | no                               |
-| `MATE_STUDIO_TOKEN`          | Pins Studio's access token (at least 32 characters). Without it, one is generated per start and its address printed.                                                                                                                                              | —                          | no                               |
-| `MATE_STUDIO_ALLOWED_HOSTS`  | Additional exact `host[:port]` values Studio answers to, comma-separated.                                                                                                                                                                                         | —                          | no                               |
-| `MATE_STUDIO_PUBLIC_ORIGIN`  | The exact `https://host[:port]` users open when a proxy terminates TLS.                                                                                                                                                                                           | —                          | no                               |
-| `MATE_GIT_SYNC`              | Whether agent sessions run the companion's own Git synchronization.                                                                                                                                                                                               | `false`                    | no                               |
-| `MATE_GIT_USER_NAME`         | The Git author name used for any commit the container makes.                                                                                                                                                                                                      | —                          | no                               |
-| `MATE_GIT_USER_EMAIL`        | The Git author email used for any commit the container makes.                                                                                                                                                                                                     | —                          | no                               |
-| `MATE_AGENT_CREDENTIALS`     | The agents' own credentials, passed into every agent session's environment untouched. `NAME=value` pairs, one per line.                                                                                                                                           | —                          | no                               |
-| `MATE_PLUGIN_REGISTRY`       | `<scope>=<registry-url>`, such as `@acme=https://registry.acme.test/api/npm/`. Setting it opts in to restoring the selected companion's locked plugins at startup. Needs `MATE_PLUGIN_REGISTRY_TOKEN`. Startup-only: never forwarded to Studio or agent sessions. |
-| `MATE_PLUGIN_REGISTRY_TOKEN` | The read token for that registry. Startup-only; a registry without it stops startup.                                                                                                                                                                              |
-| `MATE_GIT_CLONE_TOKEN`       | A read token used only to clone a private `MATE_COMPANION_REPOS` location; never written into the remote URL, an argument or the checkout. Startup-only.                                                                                                          |
-| `MATE_SETUP_HINT`            | Text added to the error reported when no companion is found, such as the command that sets one up.                                                                                                                                                                | —                          | no                               |
-| `MATE_APPLIANCE_CONFIG`      | Where the configuration file is read from.                                                                                                                                                                                                                        | `/etc/mate/appliance.yaml` | no                               |
-
-In the file, each setting appears under its own key:
-
-```yaml
-companionsDir: /companions
-companion: acme
-studioPort: 4097
-studioTerminal: true
-studioDetachMinutes: 30
-studioToken: ...
-studioPublicOrigin: https://studio.acme.test
-studioAllowedHosts: [studio.acme.test]
-credentials:
-  ANTHROPIC_API_KEY: ...
-```
-
-Credentials supplied this way reach Studio's environment, and through it each
-agent session's, and nothing else. A pinned token reaches Studio the same way,
-never as an argument, and is removed from each agent's environment.
-They are never written into a Companion Repository, and they do not survive the
-container.
-
-## What startup does, and what it deliberately does not
-
-Startup finds the companions, registers them so Studio lists them, prepares the
-selected one's machine-local dependencies, and starts Studio. It starts no
-agent; agents start from Studio's terminal.
-
-It **registers**; it does not set up. A companion that already carries its own
-configuration keeps it byte for byte: no selection is presented, none is
-changed, and `mate companion setup` is never run on a companion someone else
-configured. Registration exists so Studio's inventory lists the companion and
-can validate the companion its launches are pinned to.
-
-A configured Git location is cloned **only when nothing is present at its
-destination**. An existing checkout is used as it is: never re-cloned, never
-reset. A checkout that came from a different remote than the configuration
-names is reported, naming both, and left intact.
-
-### Dependency preparation is filesystem work
-
-A freshly cloned Companion Repository has no machine-local dependency
-workspace — it is gitignored, and a launch validates it rather than building
-it. The image carries a complete, fully installed one, and startup copies it
-into place.
-
-Unless you opt in to [plugin restore](#restoring-a-companions-plugins), nothing
-is installed at run time. No package manager runs, no dependency version is
-resolved, no package is downloaded, no native build happens, and no
-installation script executes anywhere in the container's process tree. A
-container with no outbound network access starts normally.
-
-The first start of a fresh clone copies the whole workspace — several hundred
-megabytes in tens of thousands of files — onto the companions volume, and says
-nothing until it is done. Through the file sharing of Docker Desktop or a
-Podman machine on macOS or Windows, that can take minutes, and Studio does not
-answer until it finishes. Later starts reuse the workspace.
-
-A missing, corrupt, or incompatible dependency is reported **by name**, and
-startup stops: Studio is not started, no installation fallback is
-attempted, and an existing workspace is left exactly as it was.
-
-### Restoring a companion's plugins
-
-A companion can declare npm plugins in `framework.yaml`. The companions'
-declarations and plugin trees are the only source of which packages run: there
-is no appliance-side allowlist, so **whoever can change a companion repository
-can choose code the appliance executes**. Restrict write access to every
-companion the container serves and review changes to their plugin declarations
-and lockfiles. This is a trust boundary, not a sandbox. `MATE_ALLOWED_PLUGINS` is no longer read; a
-stale value is reported at startup and ignored.
-
-Startup verifies every plugin the selected companion declares before Studio
-and refuses to start when one is missing, broken, or lacks a credential it
-names. Studio also mounts the services of the plugins already installed in
-every other companion the container serves; startup neither restores nor
-verifies those. Two ways to have the selected companion's plugins present:
-
-- **Pre-installed.** Mount a companion whose plugin tree is already installed.
-  Nothing is installed at startup.
-- **Restored at startup (opt-in).** Set `MATE_PLUGIN_REGISTRY` and
-  `MATE_PLUGIN_REGISTRY_TOKEN`. After the companion is checked out and
-  registered, and before verification, the image runs
-  `mate install --yes --frozen-plugins` in it. Plugin versions come only from the
-  committed lockfile and the lockfile is never rewritten; the command may still
-  install other requirements the companion declares. A missing or disagreeing
-  lockfile, a rejected token, or an unavailable package stops startup before
-  Studio. After the restore, startup writes the files the plugins generate,
-  such as agent definitions, into the checkout; it commits nothing, so they show
-  up as uncommitted changes. A restart with a matching installed tree
-  reinstalls nothing.
-
-Restores and startup verification ignore
-[local plugins](/docs/reference/commands#local-plugins).
-`mate install --frozen-plugins` does not read `.mate/config/framework.local.yaml`,
-so a broken or unavailable local entry cannot stop an appliance.
-
-The registry token and `MATE_GIT_CLONE_TOKEN` exist only for startup. They are
-handed to the clone and restore processes alone, redacted from printed
-output, and removed from the environment before Studio starts, so agent
-sessions never inherit them. The scoped npm configuration is written only
-into the container user's home, owner-only, refers to the token by name, and is
-deleted whether the restore succeeds or fails. A `.mate/plugins/.npmrc` in the
-companion that sets a registry is refused, and so is one in the plugin
-workspace of the audience the container serves. Container administrators can still
-read a running container's startup environment; use a short-lived read-only
-token.
-
-### Serving one audience of a companion
-
-One companion can serve several audiences — developers and business analysts,
-say — from one `framework.yaml`. The base configuration is what everyone gets;
-each named audience adds plugins and the capabilities they provide, and may
-override Studio's default agent:
-
-```yaml
-plugins:
-  - package: "@acme/mate-remote-discovery"
-    version: 1.0.0
-studio:
-  terminal:
-    agent: developer
-audiences:
-  ba:
-    capabilities:
-      - name: mate-business-analyst
-    plugins:
-      - package: "@acme/mate-business-analyst"
-        version: 1.0.0
-    studio:
-      terminal:
-        agent: business-analyst
-```
-
-`MATE_AUDIENCE` selects the audience; unset means the base configuration alone,
-exactly as before. Run one container per audience, from the same companion:
-
-```yaml
-services:
-  mate-dev:
-    image: ghcr.io/uniqbit-ag/mate-cli/mate-appliance:latest
-    environment:
-      MATE_COMPANION: acme
-  mate-ba:
-    image: ghcr.io/uniqbit-ag/mate-cli/mate-appliance:latest
-    environment:
-      MATE_COMPANION: acme
-      MATE_AUDIENCE: ba
-```
-
-- **Plugins and capabilities add, the agent overrides.** The effective plugins are
-  the base list followed by the audience's, each with its own `policy` and `config`. The
-  effective default agent is the audience's `studio.terminal.agent`, else the
-  base one. Hydration, strict startup verification and Studio use only the
-  effective set, so a plugin of an inactive audience is never loaded and its
-  missing credential never blocks startup.
-- **One plugin workspace per audience.** Base plugins install into
-  `.mate/plugins/`. Each audience's plugins install into
-  `.mate/plugins/audiences/<name>/`, with their own committed `package.json`
-  and `package-lock.json`. `mate install`, `mate install --frozen-plugins` and
-  `mate companion setup` install the base plugins plus those of the audience
-  `MATE_AUDIENCE` selects, and nothing of any other audience. A frozen restore
-  reads the base lockfile and the selected audience's only.
-- **An install removes the plugins of unselected audiences.** Every install
-  deletes the installed plugins of each audience other than the selected one
-  and names the command that installs them again. Their manifests and lockfiles
-  stay. One machine uses one audience; a plain `mate install` on a machine that
-  used `ba` removes the `ba` plugins until `MATE_AUDIENCE=ba mate install` runs.
-- **Relock an audience under that audience.** An audience's manifest and
-  lockfile are written only by an install that selects it. After changing
-  `audiences.<name>.plugins`, run `MATE_AUDIENCE=<name> mate install` and commit
-  `.mate/plugins/audiences/<name>/package.json` and `package-lock.json`. Until
-  an audience's lockfile is committed, a frozen restore for it refuses.
-- **The local registry file is shared.** A `.mate/plugins/.npmrc` also applies
-  to every audience workspace: the install links it there, and the link is
-  gitignored.
-- **Capabilities follow the audience.** Declare a capability a plugin provides
-  under the audience that loads that plugin, not in the base list: with no
-  audience (or another one) the plugin is not loaded, so a base declaration
-  could not be satisfied and startup would stop. The effective capabilities are
-  the base list plus the active audience's. Built-in capabilities such as
-  `openspec` or `rtk` stay in the base list, because they change what
-  `mate install` writes.
-- **MCP servers follow the audience.** An audience selects from the servers in
-  the companion's [`mcp.yaml`](/docs/capabilities#mcp-manager) with `enable`
-  and `disable`, each holding `servers` and `groups` lists. The selection lives
-  under `audiences` in `mcp.yaml`, not in `framework.yaml`, and names an
-  audience `framework.yaml` declares. It cannot declare servers of its own:
-
-  ```yaml
-  # .mate/config/mcp.yaml
-  audiences:
-    ba:
-      enable:
-        groups: [acme-data]
-      disable:
-        servers: [acme-db]
-  ```
-
-  The effective servers are the base `enabled` ones; then the audience's
-  `enable.groups` are added and its `disable.groups` removed; then its
-  `enable.servers` are added and its `disable.servers` removed. A named server
-  therefore wins over a group. Naming one server or group in both `enable` and
-  `disable` is an error. Sync writes only the base servers into `.mcp.json` and
-  `.opencode/opencode.json`; an audience's `enable` additions reach managed
-  Claude launches only (see below), and its `disable` affects no session yet.
-
-- **Committed files stay base.** Whatever `MATE_AUDIENCE` holds, setup, sync
-  and every wrap write the contributions of base plugins only: compiled-in
-  plugins, the base `plugins` list and this machine's local plugins. No audience
-  plugin's MCP server, guidance, skill, agent, command or gitignore entry reaches
-  a committed companion file, a wrapped Working Repository or `~/.claude.json`,
-  and mate runs no `apply`, `teardown` or `forProvider` hook of an audience
-  plugin there. One checkout serves every audience.
-- **Where an audience's contributions reach.** A managed Claude launch with an
-  active audience, `MATE_AUDIENCE=ba mate claude` or a Studio terminal, adds the
-  MCP servers the audience's plugins declare for Claude and the `mcp.yaml`
-  servers the audience adds, as one extra inline `--mcp-config`. A background
-  launch (`--bg`) carries `MATE_AUDIENCE` to the session, so those servers find
-  their plugins. A bare `claude` session and every OpenCode session get the base
-  set only; `mate opencode` says so when an audience is active. An audience's
-  skills, agents, guidance and hooks reach no session for now. An audience
-  plugin's MCP server reaches a launch only when the plugin declares it as a
-  Claude contribution; a server it registers from `apply` reaches none. A
-  server name the base set already delivers stays base, and the launch warns
-  naming it.
-- **Older mate versions left audience entries behind.** mate before
-  1.0.2-canary.4 wrote the active audience's contributions into committed
-  files. For each capability listed under an audience's `capabilities`, the
-  first companion sync with a newer mate removes the MCP servers and guidance
-  blocks that the companion's context-service record
-  (`.mate/state/context-services.json`) assigns to it and deletes that record
-  entry. It also removes every guidance block keyed with the capability's id
-  from `CLAUDE.md` and `AGENTS.md`. A server the capability declares leaves on
-  the first sync with its audience active, such as `MATE_AUDIENCE=<name> mate
-claude`. Each sync that removes something warns once, naming what it removed.
-  Commit each such change. Skills, agents and commands those versions wrote
-  stay, because nothing records who wrote them.
-- **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
-  an audience raises `engines.mate` to `>=1.0.2-canary.4`, so an older mate
-  refuses the companion instead of writing audience entries back. Everyone who
-  uses the companion must update mate.
-
-- **Validation.** Audience names are lowercase letters, digits and hyphens (up
-  to 64, starting with a letter). An audience in `framework.yaml` may contain
-  only `capabilities`, `plugins` and `studio.terminal.agent`; its MCP selection
-  goes in `mcp.yaml`. A legacy `mcpManager` key there still loads until the
-  next save moves it. A capability may not be built in, or
-  declared in both base and an audience, or twice in one audience. A package may not be declared in both base and an
-  audience, or twice in one audience; two audiences may share a package only at
-  the same version. A hub may not declare audiences.
-- **An undeclared audience stops startup**, naming the requested and the
-  declared ones, before setup or Studio run. `mate install` and `mate doctor`
-  fail the same way; ordinary commands warn once and use the base alone.
-  `mate doctor --json` reports `audiences: { declared, active }`.
-- **Older mate versions do not know audience workspaces.** mate up to 0.20
-  installs every audience's plugins into `.mate/plugins/`, and versions before
-  audiences ignore `audiences:`. The migration below raises `engines.mate` in
-  `framework.yaml`, so the engine guard stops an older mate and names the
-  version needed.
-
-#### Migrating a companion that declares audiences
-
-mate up to 0.20 kept the plugins of every audience in the one workspace
-`.mate/plugins/`. To move a companion to audience workspaces:
-
-1. For each audience, someone with access to its packages runs
-   `MATE_AUDIENCE=<name> mate install` and commits
-   `.mate/plugins/audiences/<name>/package.json` and `package-lock.json`.
-2. Any ordinary `mate install` rewrites `.mate/plugins/package.json` and its
-   lockfile to the base plugins only and raises `engines.mate`. Commit them
-   together with `framework.yaml`.
-3. Upgrade container images after both are merged.
-
-`mate install --frozen-plugins` does not migrate: on a companion whose
-`.mate/plugins/package.json` still lists an audience's package it refuses,
-naming the packages and `mate install`.
-
-Startup carries the audience to the plugin restore, strict verification,
-Studio and every agent session it starts, whether it was set in the
-environment or the configuration file. It is never written into the companion.
-Switching `MATE_AUDIENCE` on one checkout changes no committed file, so one
-checkout serves every audience.
-
-### An unsupported selection is refused by name
-
-The image carries the tools behind every package manager and capability the
-release supports — `bun`, and the command behind RTK; OpenSpec ships inside
-mate itself — so a companion is not refused for a selection the image simply
-lacks.
-
-Where a mounted companion declares something this image does not carry, startup
-says which requirement that is and exits non-zero, rather than letting every
-launch be refused behind its installation gate with repair advice written for
-a developer at a terminal. The retired selections `tokensave`, `graphify`,
-`context7` and `uv` are the exception: startup skips them. A refusal by a launch's own preflight is shown in
-that session's terminal and does not stop the container.
-
-## Two versions, which are not the same thing
-
-The image installs **the exact published release it was built from**, and that
-version is readable from inside a running container:
-
-```sh
-docker run --rm ghcr.io/uniqbit-ag/mate-cli/mate-appliance:latest \
-  --entrypoint mate … --version
-```
-
-It is also on the image as the `ai.mate.version` label, alongside
-`ai.mate.opencode.version` and `ai.mate.claude.version` for the two agent
-runtimes.
-
-That contained version is a different thing from the **minimum compatible
-version** for unattended deployments: `0.17.0-canary.5`, the first
-release whose unattended registration, pinned update policy, prebuilt workspace
-preparation, preinstalled plugin binding, and launch exit status and signal
-forwarding all work in a deployment whose version is fixed by its image. Every
-published image installs its own release, which is at or above that minimum.
-
-Everything the image holds — runtimes, OS packages, tools, npm graphs, the
-prebuilt workspace — is fixed by release-owned inputs and recorded with it.
-Changing any of those versions means a new image.
-
-## Upgrades are a new image
-
-The container's version is a property of the image. It declares the **pinned
-update policy** before its first mate invocation, and every process it starts
-inherits it — registration, preparation, inspection, Studio, and every agent
-session its terminal starts. Under that policy, update handling does nothing at
-all: no command is blocked however new a version is cached, no banner is shown,
-no registry is contacted, and neither the update-state cache nor the record of
-the last update notice is read or written.
-
-A deployment whose version is fixed by its image cannot
-act on advice to upgrade, so being refused for not having taken it would simply
-turn the appliance off. Every other gate still applies.
-
-To change versions, run a different image. Recreate the container too: an
-existing one keeps the image it was created from, even after the tag has moved
-(`docker compose up --force-recreate`).
-
-## Where an image comes from
-
-Every stable and canary release requests its own image. Once all of its npm
-packages are published, the release script dispatches the `publish-image.yml`
-workflow with three inputs, and the image is built on its own; a release is
-complete whether or not that build succeeds.
-
-The same dispatch, run by hand, is the retry. It republishes nothing to npm and
-does not rerun the release:
-
-```sh
-gh workflow run publish-image.yml --repo uniqbit-ag/mate-cli \
-  --field version=0.17.0-canary.9 --field channel=canary --field ref=0.17.0-canary.9
-```
-
-- **`version`** is the exact published version the image installs.
-- **`channel`** is `latest` for a stable release and `canary` for a canary; it
-  names the moving tag the image is added to.
-- **`ref`** is the release tag, which is the bare version, without a `v`.
-
-The workflow builds from that tag's checkout — its recipe, its locks, and its
-verification — not from the default branch. An image therefore contains what
-its release contained: a fix merged after a release reaches an image only with
-the next release.
-
-Before building, the workflow checks that every package the image installs is
-on the registry. npm makes each package of a release visible on its own, so a
-package may not appear as soon as publication finishes. The workflow waits up
-to ten minutes, checking only packages still missing, and continues by itself
-when they appear. A manual re-run is only needed if a package is still missing
-after that wait.
-
-Each architecture is verified offline before anything is pushed. If either one
-fails, no exact-version image is published and the channel tag does not move.
+mate publishes no container image. Images of earlier releases stay available but
+get no updates.
 
 ## Studio modes
 
 Studio has two modes, chosen with the **Mode** switch at the top of its sidebar.
-**Engineering** offers the Overview of active changes, Workflow, Skills and MCP;
-**Analysis** offers an Overview of published state: specs, recently shipped
-changes and hosted reports. Vault, Specs, Usage, Friction, Reports and Graph are
-offered in both. Graph draws the companion's specs with their Areas and repositories, linked
-by mentions and by the archived changes they shipped in.
+**Engineering**, the default, offers the Overview of active changes, Work,
+Workflow, Skills and MCP; **Analysis** offers an Overview of published state:
+specs, recently shipped changes and hosted reports, and Chat where it is
+offered. Vault, Specs, Friction, Reports and Graph are offered in both. Graph
+draws the companion's specs with their Areas and repositories, linked by mentions
+and by the archived changes they shipped in.
 
-- **The appliance offers Analysis only.** Its entrypoint starts Studio with
-  `mate studio serve --profile appliance`. Engineering stays visible in the
-  switch, disabled, with the note that it is unavailable in the appliance. No
-  setting re-enables it.
-- **Local Studio offers both.** `mate studio` and `mate studio serve` use the
-  `standard` profile: Engineering by default, Analysis one click away.
-  `--profile` accepts only `standard` or `appliance`; any other value stops
-  startup before Studio binds its port.
 - **A mode is a lens, not a permission.** It is independent of the audience
-  (`MATE_AUDIENCE`), the terminal and the access token. Changing any of those
-  never enables Engineering in the appliance, and choosing a mode never
-  grants or removes access to an endpoint.
+  (`MATE_AUDIENCE`) and the access token, and choosing one never grants or
+  removes access to an endpoint.
 - **Addresses name the mode.** Studio's URLs carry `studioMode=engineering` or
   `studioMode=analysis`; the vault's own `mode=read|edit` is separate. Older
   bookmarks with `role=product-engineer` or `role=business-analyst` still open,
-  as Engineering and Analysis. Every address passes through the profile, so an
-  Engineering bookmark opens Analysis in the appliance.
+  as Engineering and Analysis.
+- **`--profile` is gone.** `mate studio serve` refuses it; both modes are always
+  offered.
 
 ## Studio Chat
 
-Studio that listens on localhost alone, and the appliance, add **Chat** to
-Analysis, after the Overview: `mate studio`, `mate studio serve` on a loopback
-`--host` without `--public-origin` or `--allowed-host`, or any appliance
-container. Ask about the selected companion; an agent
+Studio that listens on localhost alone adds **Chat** to Analysis, after the
+Overview: `mate studio`, or `mate studio serve` on a loopback `--host` without
+`--public-origin` or `--allowed-host`. Ask about the selected companion; an agent
 answers from its files and shows each file it read or searched as a step under
 the answer. Steps of one tool in a row show as one row, such as **Read 5
 files** with the file names; open it to see each step.
@@ -584,7 +75,7 @@ files** with the file names; open it to see each step.
   and so is a search of a folder holding a symlink that leads outside.
   It cannot write, edit, run commands or reach the web. Studio keeps nothing:
   the conversation lives in the browser tab, and switching companion starts a
-  new one. Chat needs no `--terminal`.
+  new one.
 - **Sources.** Under each answer, **Read N files** lists the files it read,
   each opening in the Vault. A file path in the answer links to the Vault only
   when the answer read that file; other paths stay plain text. Web links show
@@ -623,35 +114,12 @@ files** with the file names; open it to see each step.
   installs the agent's runtime, without Claude binaries, into a folder per
   runtime version under `~/.mate/cache/studio-chat`, which takes a few seconds.
   mate installs of different versions keep separate folders.
-- **The appliance's credentials.** In the container the agent answers with an
-  Anthropic API key only: one set in Studio, where **Credential** offers no
-  subscription token, else `ANTHROPIC_API_KEY` from `credentials:` or the
-  container's environment. Anthropic's terms do not permit a Claude
-  subscription for an agent product like this, so it ignores
-  `CLAUDE_CODE_OAUTH_TOKEN` and never uses a Claude login persisted on the
-  `mate-home` volume; with no key, a question fails at once and names both
-  places to set one. The terminal and agent sessions keep
-  using that login as before. The published image carries no agent runtime for Chat: the first
-  question installs it from its lockfile, without Claude binaries, into a
-  folder per runtime version under `/home/mate/.mate/cache/studio-chat`, and
-  Chat runs the image's `claude`. That needs access to `registry.npmjs.org`
-  and takes a while. The `mate-home` volume
-  keeps it, so later questions and containers skip that. For a container
-  without that access, build the image yourself with
-  `bun scripts/build.ts --chat-bridges /opt/mate/chat-bridges` in
-  `apps/mate-container`: the runtime is then installed in the image, which
-  points Studio at it with `MATE_STUDIO_CHAT_BRIDGES`, and a question installs
-  and downloads nothing.
-- **Guarded like the terminal.** Chat requests need Studio's access token and
-  its own page as origin. Studio runs at most two answers at once, ends one
-  after 10 minutes, and ends all of them when it stops.
-- **Only on this machine, or in the appliance.** The agent reads files as the
-  person running Studio, so a local Studio reachable from elsewhere (another
-  `--host`, a `--public-origin` or an `--allowed-host`) offers no Chat. The
-  single-tenant appliance offers it on any address, and Studio's access token
-  is all that guards it: whoever holds the token can ask read-only questions
-  about the served companions, spending the appliance's credentials. No
-  setting turns it off.
+- **Guarded.** Chat requests need Studio's access token and its own page as
+  origin. Studio runs at most two answers at once, ends one after 10 minutes, and
+  ends all of them when it stops.
+- **Only on this machine.** The agent reads files as the person running Studio,
+  so a Studio reachable from elsewhere (another `--host`, a `--public-origin` or
+  an `--allowed-host`) offers no Chat.
 
 ## Studio MCP
 
@@ -670,9 +138,8 @@ it without a text editor. A companion that still keeps its servers under
   each column resolves to. Audiences themselves are declared in
   `framework.yaml`; the view does not create or rename them.
 - **Variables.** Each variable a server needs is marked set or missing, by
-  name only. The mark describes the environment of the Studio process, which
-  the sessions it starts inherit. A variable that is set only for a session
-  elsewhere shows as missing.
+  name only. The mark describes only the environment of the Studio process.
+  A session you start elsewhere may have other variables set.
 - **Nothing is written before you save.** Edits stay in the page until you
   press **Save**. A save carries the token from when the view loaded. If `mcp.yaml` or
   `framework.yaml` changed in the meantime, nothing is written: the view shows what the file now declares
@@ -683,88 +150,192 @@ it without a text editor. A companion that still keeps its servers under
   into `.mcp.json` and `.opencode/opencode.json`, for the base set plus the
   audience `MATE_AUDIENCE` selects.
 
+## Prompts instead of a terminal
+
+Studio starts no agent session except Chat's read-only answers. Where a skill
+fits, **Work** and **Specs** offer its prompt to copy, one button for each of
+Claude Code and OpenCode that the companion allows (`allowedAgents`) and that
+has the skill. Paste it into a
+session you start with `mate claude` or `mate opencode`. **Work** offers no
+prompt for work you may not start, such as work a colleague claimed.
+
+- `--terminal` and `--detach-timeout` are still accepted by `mate studio` and
+  `mate studio serve`. They have no effect and print a note.
+- `studio.terminal.agent` in `framework.yaml` still loads and has no effect.
+
 ## Saving, and the conflict you will meet
 
-The agent and the human write the same files, in the same companion, at the
-same time. That is not an edge case in this deployment — it is its shape.
-
-Studio's vault refuses a save that would overwrite a change it did not see: a
-save carries the token from when the file was opened, and a save whose token is
-stale comes back as a conflict rather than winning. When that happens, reload
-the file, reapply the edit, and save again.
-
-## The agent terminal
-
-The terminal is on by default; `MATE_STUDIO_TERMINAL` turns it off. It offers
-only agents the companion allows, both of which the image carries at pinned
-versions, so nothing is installed when one starts.
-
-- **The launch companion is fixed.** Every launch targets the companion startup
-  selected (`MATE_COMPANION`), with that companion as its working directory,
-  even while the page browses another registered companion. The terminal
-  control names that target.
-- **A companion can set its persona.** `studio.terminal.agent` in the
-  companion's `framework.yaml` selects an agent for every session when its
-  definition exists, such as one a plugin wrote to `.claude/agents/`; otherwise
-  the session starts plain and says so. The audience being served
-  (`MATE_AUDIENCE`) may override it with its own
-  `audiences.<name>.studio.terminal.agent`.
-- **Sessions outlive their tab.** Closing or reloading the tab, or losing the
-  network, detaches the session; the agent keeps running for the detach window
-  (`MATE_STUDIO_DETACH_MINUTES`, 30 minutes), and reloading or opening Studio in
-  another tab reattaches it.
-- **At most four sessions** run at once, detached ones included.
-- **The terminal renders with wterm.** Its script, stylesheet and WebAssembly
-  core are served by Studio itself, so a terminal loads without network access.
-  Links an application marks as links open when they are `http` or `https`.
+An agent and a person often write the same files, in the same companion, at the
+same time. Studio's vault refuses a save that would overwrite a change it did not
+see: a save carries the token from when the file was opened, and a save whose
+token is stale comes back as a conflict rather than winning. When that happens,
+reload the file, reapply the edit, and save again.
 
 ## Studio has no read-only mode
 
 Studio can always save. Whoever holds the access token can change the
 companion's files and delete companions, so share the token accordingly.
 
-- **`MATE_STUDIO_WRITABLE` is gone.** A container that sets it to `false` does
-  not start, because ignoring it would open saving and the terminal unnoticed.
-  The same holds for `studioWritable` in the configuration file.
-  Remove the setting, and set `MATE_STUDIO_TERMINAL` to `false` to keep the
-  terminal off. Set to `true`, it only prints a warning.
 - **`--writable` is no longer needed.** `mate studio` and `mate studio serve`
   still accept it and print a note. They refuse `--writable=false`.
 - **Without a token, `mate studio serve` stays on this machine.** With
   `--no-token` or `MATE_STUDIO_NO_TOKEN`, it refuses to start on another
   interface, or with `--allowed-host` or `--public-origin`. Use a token, or add
-  `--writable` to confirm that anyone who reaches the port has full access. The
-  container always passes that confirmation itself.
+  `--writable` to confirm that anyone who reaches the port has full access.
 - **Do not put a Studio without a token behind a proxy or tunnel.** On a
   loopback address it starts without `--writable`, and Studio cannot see a proxy
-  that forwards to it. Until now such a Studio was read-only; now whoever comes
-  through the proxy can change and delete companions. Use a token there.
+  that forwards to it. Whoever comes through the proxy can change and delete
+  companions. Use a token there.
 
-## Migrating from port 4096
+## Serving one audience of a companion
 
-Earlier images ran an `opencode web` session on port 4096 beside Studio. That
-session is gone: open Studio and start OpenCode — or Claude Code — from its
-terminal instead.
+One companion can serve several audiences — developers and business analysts,
+say — from one `framework.yaml`. The base configuration is what everyone gets;
+each named audience adds plugins and the capabilities they provide:
 
-- Drop the `4096` port mapping; publish `4097` alone.
-- Remove `MATE_AGENT_PORT` and `MATE_AGENT_HOST`. A container that still sets
-  them starts normally and names them in a warning.
-- Open Studio with the token from the log, or pin one with `MATE_STUDIO_TOKEN`.
-  `mate studio serve` now requires the token for every request, reads
-  included.
-- Companion selection (`MATE_COMPANION`), Git synchronization
-  (`MATE_GIT_SYNC`) and credentials carry over to terminal sessions unchanged.
+```yaml
+plugins:
+  - package: "@acme/mate-remote-discovery"
+    version: 1.0.0
+audiences:
+  ba:
+    capabilities:
+      - name: mate-business-analyst
+    plugins:
+      - package: "@acme/mate-business-analyst"
+        version: 1.0.0
+```
 
-## Stopping
+`MATE_AUDIENCE` selects the audience for the commands started with it; unset
+means the base configuration alone:
 
-The container is Studio.
+```sh
+MATE_AUDIENCE=ba mate studio serve --port 4180
+```
 
-A termination signal stops Studio, which ends every agent session it started —
-attached or detached — giving each 5 seconds after `TERM` before `KILL`; the
-container exits **zero** once they have stopped. An agent session ending does
-not stop the container. If Studio exits on its own, anything it left running is
-stopped and the container exits with **Studio's** status.
+- **Plugins and capabilities add.** The effective plugins are the base list
+  followed by the audience's, each with its own `policy` and `config`. Studio
+  uses only the effective set, so a plugin of an inactive audience is never
+  loaded.
+- **One plugin workspace per audience.** Base plugins install into
+  `.mate/plugins/`. Each audience's plugins install into
+  `.mate/plugins/audiences/<name>/`, with their own committed `package.json`
+  and `package-lock.json`. `mate install`, `mate install --frozen-plugins` and
+  `mate companion setup` install the base plugins plus those of the audience
+  `MATE_AUDIENCE` selects, and nothing of any other audience. A frozen restore
+  reads the base lockfile and the selected audience's only.
+- **An install removes the plugins of unselected audiences.** Every install
+  deletes the installed plugins of each audience other than the selected one
+  and names the command that installs them again. Their manifests and lockfiles
+  stay. One machine uses one audience; a plain `mate install` on a machine that
+  used `ba` removes the `ba` plugins until `MATE_AUDIENCE=ba mate install` runs.
+- **Relock an audience under that audience.** An audience's manifest and
+  lockfile are written only by an install that selects it. After changing
+  `audiences.<name>.plugins`, run `MATE_AUDIENCE=<name> mate install` and commit
+  `.mate/plugins/audiences/<name>/package.json` and `package-lock.json`. Until
+  an audience's lockfile is committed, a frozen restore for it refuses.
+- **The local registry file is shared.** A `.mate/plugins/.npmrc` also applies
+  to every audience workspace: the install links it there, and the link is
+  gitignored.
+- **Capabilities follow the audience.** Declare a capability a plugin provides
+  under the audience that loads that plugin, not in the base list: with no
+  audience (or another one) the plugin is not loaded, so a base declaration
+  could not be satisfied. The effective capabilities are
+  the base list plus the active audience's. Built-in capabilities such as
+  `openspec` or `rtk` stay in the base list, because they change what
+  `mate install` writes.
+- **MCP servers follow the audience.** An audience selects from the servers in
+  the companion's [`mcp.yaml`](/docs/capabilities#mcp-manager) with `enable`
+  and `disable`, each holding `servers` and `groups` lists. The selection lives
+  under `audiences` in `mcp.yaml`, not in `framework.yaml`, and names an
+  audience `framework.yaml` declares. It cannot declare servers of its own:
 
-A stop the container itself caused is a clean stop. Any other status is
-reported as it was: an ordinary non-zero exit stays non-zero, and a `SIGKILL`
-from the out-of-memory killer is not a clean shutdown.
+  ```yaml
+  # .mate/config/mcp.yaml
+  audiences:
+    ba:
+      enable:
+        groups: [acme-data]
+      disable:
+        servers: [acme-db]
+  ```
+
+  The effective servers are the base `enabled` ones; then the audience's
+  `enable.groups` are added and its `disable.groups` removed; then its
+  `enable.servers` are added and its `disable.servers` removed. A named server
+  therefore wins over a group. Naming one server or group in both `enable` and
+  `disable` is an error. Sync writes only the base servers into `.mcp.json` and
+  `.opencode/opencode.json`; an audience's `enable` additions reach managed
+  Claude launches only (see below), and its `disable` affects no session yet.
+
+- **Committed files stay base.** Whatever `MATE_AUDIENCE` holds, setup, sync
+  and every wrap write the contributions of base plugins only: compiled-in
+  plugins, the base `plugins` list and this machine's local plugins. No audience
+  plugin's MCP server, guidance, skill, agent, command or gitignore entry reaches
+  a committed companion file, a wrapped Working Repository or `~/.claude.json`,
+  and mate runs no `apply`, `teardown` or `forProvider` hook of an audience
+  plugin there. One checkout serves every audience.
+- **Where an audience's contributions reach.** A managed Claude launch with an
+  active audience, such as `MATE_AUDIENCE=ba mate claude`, adds the
+  MCP servers the audience's plugins declare for Claude and the `mcp.yaml`
+  servers the audience adds, as one extra inline `--mcp-config`. A background
+  launch (`--bg`) carries `MATE_AUDIENCE` to the session, so those servers find
+  their plugins. A bare `claude` session and every OpenCode session get the base
+  set only; `mate opencode` says so when an audience is active. An audience's
+  skills, agents, guidance and hooks reach no session for now. An audience
+  plugin's MCP server reaches a launch only when the plugin declares it as a
+  Claude contribution; a server it registers from `apply` reaches none. A
+  server name the base set already delivers stays base, and the launch warns
+  naming it.
+- **Older mate versions left audience entries behind.** mate before
+  1.0.2-canary.4 wrote the active audience's contributions into committed
+  files. For each capability listed under an audience's `capabilities`, the
+  first companion sync with a newer mate removes the MCP servers and guidance
+  blocks that the companion's context-service record
+  (`.mate/state/context-services.json`) assigns to it and deletes that record
+  entry. It also removes every guidance block keyed with the capability's id
+  from `CLAUDE.md` and `AGENTS.md`. A server the capability declares leaves on
+  the first sync with its audience active, such as `MATE_AUDIENCE=<name> mate
+claude`. Each sync that removes something warns once, naming what it removed.
+  Commit each such change. Skills, agents and commands those versions wrote
+  stay, because nothing records who wrote them.
+- **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
+  an audience raises `engines.mate` to `>=1.0.2-canary.4`, so an older mate
+  refuses the companion instead of writing audience entries back. Everyone who
+  uses the companion must update mate.
+
+- **Validation.** Audience names are lowercase letters, digits and hyphens (up
+  to 64, starting with a letter). An audience in `framework.yaml` may contain
+  only `capabilities`, `plugins` and `studio.terminal.agent`, which has no effect
+  any more; its MCP selection goes in `mcp.yaml`. A legacy `mcpManager` key there still loads until the
+  next save moves it. A capability may not be built in, or
+  declared in both base and an audience, or twice in one audience. A package may not be declared in both base and an
+  audience, or twice in one audience; two audiences may share a package only at
+  the same version. A hub may not declare audiences.
+- **An undeclared audience is refused.** `mate install` and `mate doctor` fail,
+  naming the requested and the declared ones; ordinary commands warn once and use
+  the base alone. `mate doctor --json` reports `audiences: { declared, active }`.
+- **Older mate versions do not know audience workspaces.** mate up to 0.20
+  installs every audience's plugins into `.mate/plugins/`, and versions before
+  audiences ignore `audiences:`. The migration below raises `engines.mate` in
+  `framework.yaml`, so the engine guard stops an older mate and names the
+  version needed.
+
+### Migrating a companion that declares audiences
+
+mate up to 0.20 kept the plugins of every audience in the one workspace
+`.mate/plugins/`. To move a companion to audience workspaces:
+
+1. For each audience, someone with access to its packages runs
+   `MATE_AUDIENCE=<name> mate install` and commits
+   `.mate/plugins/audiences/<name>/package.json` and `package-lock.json`.
+2. Any ordinary `mate install` rewrites `.mate/plugins/package.json` and its
+   lockfile to the base plugins only and raises `engines.mate`. Commit them
+   together with `framework.yaml`.
+
+`mate install --frozen-plugins` does not migrate: on a companion whose
+`.mate/plugins/package.json` still lists an audience's package it refuses,
+naming the packages and `mate install`.
+
+Switching `MATE_AUDIENCE` on one checkout changes no committed file, so one
+checkout serves every audience.

@@ -13,7 +13,7 @@ const setupDir = join(coreSrc, "tools", "setup");
 const capabilitiesDir = join(coreSrc, "templates", "capabilities");
 const schemasDir = join(capabilitiesDir, "openspec-cap");
 
-const nonSkills = new Set(["mate-home", "mate-companion-mentions", "mate-mcp"]);
+const nonSkills = new Set(["mate-companion-mentions", "mate-mcp"]);
 const nonSkillPrefixes = ["mate-plugin-"];
 
 const BREAKING_START = "{/* breaking:start */}";

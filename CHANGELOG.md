@@ -2,13 +2,28 @@
 
 ## Unreleased
 
+### Studio has no agent terminal any more (breaking)
+
+- Studio no longer starts Claude Code or OpenCode sessions. **Work** and **Specs** keep the prompts to copy, one button each for Claude Code and OpenCode when the companion allows the runtime and has the skill: paste them into a session you start with `mate claude` or `mate opencode`. The read-only Chat stays.
+- `mate studio` and `mate studio serve` still accept `--terminal` and `--detach-timeout`; both do nothing and print a note. `studio.terminal.agent` in `framework.yaml` still loads and has no effect.
+- `mate report` always writes a local file. Its receipt no longer has the delivery kind `studio`, and `MATE_STUDIO_REPORT_URL` and `MATE_STUDIO_REPORT_TOKEN` are ignored. `POST /api/reports` is gone; service plugins publish through `host.reports.publish`, which now also tells open pages, refuses more than 10 MiB of HTML and cuts titles to 200 characters.
+- Service plugins: `host.terminal` stays but reports no terminal and no sessions; Studio ignores `worksetSessions` and `pluginTerminals`, and `@uniqbit/mate-core/plugin-api` no longer exports their types. The service API version stays `1`. Studio pings their WebSockets and closes one that stops answering.
+- **Work** offers no prompt for work you may not start, for example because a colleague claimed it, and none for delivered work.
+- `@uniqbit/mate-core/studio` no longer exports `TerminalAgent` (use `PromptAgent`), `TERMINAL_SESSIONS_ROUTE`, `TERMINAL_SESSIONS_END_ROUTE`, `TERMINAL_SOCKET_ROUTE` and `TERMINAL_WASM`.
+
+### mate publishes no container image any more (breaking)
+
+- The appliance image `mate-appliance` and its setup are gone. Published images stay available but get no updates. Run `mate studio serve` instead, behind a proxy with TLS when others need to reach it.
+- `bun run appliance:local` and its `down`, `reset` and `logs` are gone. To remove a leftover local appliance with its volumes, which hold its agent logins and its companion checkout: `docker compose -p mate-appliance-local down --volumes` (or `podman compose`), then delete `apps/mate-container/.local/`.
+- **`mate studio serve --profile` is gone** and refused as an unknown option. Engineering and Analysis are both always offered, and Chat only on a Studio that listens on localhost alone.
+- `@uniqbit/mate-core/studio` no longer exports `modePolicy`, `effectiveMode`, `STUDIO_PROFILES`, `StudioModePolicy` and `StudioProfile`. `StudioServices.modePolicy` is now `offers`, of type `StudioOffers`.
+
 ### Studio can always save (breaking)
 
 - **Studio has no read-only mode any more.** Every `mate studio` and `mate studio serve` can save and delete companions, so whoever holds the access token can too. Do not share a token for reading only.
-- `--writable` is no longer needed, and `--terminal` works without it. `--writable=false` is refused.
+- `--writable` is no longer needed. `--writable=false` is refused.
 - **`mate studio serve --no-token` (`MATE_STUDIO_NO_TOKEN`) needs `--writable` to confirm** when others can reach it: with a non-loopback `--host`, an `--allowed-host` or a `--public-origin`.
 - **`mate studio serve --no-token` on a loopback address can now save too.** Studio cannot see a proxy or tunnel that forwards to it, so whoever comes through one can change and delete companions. Use a token there.
-- **A container with `MATE_STUDIO_WRITABLE=false`, or `studioWritable: false` in its configuration file, does not start.** Remove the setting; `MATE_STUDIO_TERMINAL=false` keeps the agent terminal off. `true` only warns.
 - `@uniqbit/mate-core/studio` drops `writable` from `StudioServices`, `StudioPage` and `StudioWorkPayload`. Service plugins still get `writable`, always `true`, and a route's `writable` text is ignored.
 - Text typed in the **Vault** editor while a save runs is no longer lost: it stays in the editor as unsaved.
 - A save conflict in the **MCP** view no longer takes focus out of an open dialog.

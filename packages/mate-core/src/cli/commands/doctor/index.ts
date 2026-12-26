@@ -31,7 +31,7 @@ async function collectWithProgress(deps: DoctorDeps): Promise<DoctorReport> {
  * on stderr and exits non-zero, as is an undeclared `MATE_AUDIENCE` or a
  * Capability whose runtime contributions fail to load.
  * `--json` emits the same report as one JSON document. `--frozen-plugins`
- * ignores local plugins, for appliance startup verification.
+ * ignores local plugins, so only committed declarations count.
  */
 export async function runDoctorCommand(argv: string[] = [], deps: DoctorDeps = {}): Promise<void> {
   const options = readOptions("doctor", argv);

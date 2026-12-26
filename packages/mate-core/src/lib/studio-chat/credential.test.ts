@@ -14,8 +14,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
-const credentials = (env: NodeJS.ProcessEnv = {}, appliance = false) =>
-  createChatCredentials({ file: chatCredentialFile(home), env, appliance });
+const credentials = (env: NodeJS.ProcessEnv = {}) =>
+  createChatCredentials({ file: chatCredentialFile(home), env });
 
 describe("the chat credential", () => {
   test("one set in Studio wins over the environment, survives a new store, and clears back", async () => {
@@ -38,48 +38,18 @@ describe("the chat credential", () => {
   });
 
   test("the environment's API key comes before its subscription token", () => {
-    const store = credentials({ ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN }, true);
+    const store = credentials({ ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN });
     expect(store.auth()).toEqual({ name: "ANTHROPIC_API_KEY", value: KEY });
   });
 
-  test("a standard Studio with nothing set lets the harness find the login", () => {
+  test("Studio with nothing set lets the harness find the login", () => {
     expect(credentials().auth()).toBe("login");
     expect(credentials().status()).toEqual({ kind: null, source: "login", setAt: null });
   });
 
-  test("a standard Studio answers on the environment's credential its status names", () => {
+  test("Studio answers on the environment's credential its status names", () => {
     const store = credentials({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN });
     expect(store.auth()).toEqual({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
     expect(store.status()).toEqual({ kind: "subscription", source: "startup", setAt: null });
-  });
-
-  test("the appliance hands over the environment's API key, and with none has no credential", () => {
-    expect(credentials({ ANTHROPIC_API_KEY: KEY }, true).auth()).toEqual({
-      name: "ANTHROPIC_API_KEY",
-      value: KEY,
-    });
-    expect(credentials({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }, true).auth()).toBeNull();
-    expect(credentials({}, true).auth()).toBeNull();
-    expect(credentials({}, true).status()).toEqual({ kind: null, source: null, setAt: null });
-  });
-
-  test("the appliance refuses a subscription token and removes one set before", async () => {
-    await expect(
-      credentials({}, true).set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN }),
-    ).rejects.toThrow("the appliance takes an Anthropic API key only; nothing was stored");
-    expect(fs.existsSync(chatCredentialFile(home))).toBe(false);
-
-    await credentials().set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
-    expect(credentials({}, true).auth()).toBeNull();
-    expect(fs.existsSync(chatCredentialFile(home))).toBe(false);
-    expect(credentials({}, true).status()).toEqual({ kind: null, source: null, setAt: null });
-    await credentials().set({ name: "ANTHROPIC_API_KEY", value: KEY });
-    expect(credentials({}, true).status()).toMatchObject({ kind: "api-key", source: "studio" });
-    credentials().clear();
-    const withKey = credentials({ ANTHROPIC_API_KEY: KEY }, true);
-    expect(withKey.auth()).toEqual({ name: "ANTHROPIC_API_KEY", value: KEY });
-    expect(withKey.status()).toEqual({ kind: "api-key", source: "startup", setAt: null });
-    await withKey.set({ name: "ANTHROPIC_API_KEY", value: KEY });
-    expect(withKey.status()).toMatchObject({ kind: "api-key", source: "studio" });
   });
 });

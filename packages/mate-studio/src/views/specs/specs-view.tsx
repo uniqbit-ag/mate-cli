@@ -9,8 +9,9 @@ import {
   type StudioSpecScope,
   SUBJECT_PATTERN,
 } from "@uniqbit/mate-core/studio";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { CopyPrompts } from "../../components/copy-prompts";
 import { Icon } from "../../components/icon";
 import {
   Combobox,
@@ -209,36 +210,17 @@ function SpecActions({ capability, actions }: { capability: string; actions: Spe
   if (!SUBJECT_PATTERN.test(capability) || actions.length === 0) return null;
   return (
     <span className="spec-actions flex flex-wrap items-center gap-1.5">
-      {actions.map(({ action, runAgents, copyAgents }) => (
-        <Fragment key={action.id}>
-          {runAgents.length > 0 ? (
-            <button
-              type="button"
-              className={cn(ACTION_BUTTON, "spec-action")}
-              data-studio-action={action.id}
-              data-studio-subject={capability}
-              data-studio-agents={runAgents.join(" ")}
-            >
-              <Icon name="play" className="size-3.5" />
-              {action.label}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={cn(ACTION_BUTTON, "spec-copy")}
-            aria-label="Copy prompt"
-            data-studio-copy-prompt={action.id}
-            data-prompt-claude={
-              copyAgents.includes("claude") ? action.prompts.claude(capability) : undefined
-            }
-            data-prompt-opencode={
-              copyAgents.includes("opencode") ? action.prompts.opencode(capability) : undefined
-            }
-          >
-            <Icon name="copy" className="size-3.5" />
-            Copy prompt
-          </button>
-        </Fragment>
+      {actions.map(({ action, copyAgents }) => (
+        <CopyPrompts
+          key={action.id}
+          action={action.id}
+          label={action.label}
+          subject={capability}
+          prompts={Object.fromEntries(
+            copyAgents.map((agent) => [agent, action.prompts[agent](capability)]),
+          )}
+          className={ACTION_BUTTON}
+        />
       ))}
     </span>
   );

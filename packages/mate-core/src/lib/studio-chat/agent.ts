@@ -9,14 +9,11 @@ export interface ChatTurnRequest {
   effort?: ChatEffort;
 }
 
-export const CHAT_NO_CREDENTIAL = "Studio Chat has no Claude credential";
 export const CHAT_CREDENTIAL_REJECTED = "The chat credential was rejected";
 export const CHAT_NO_LOGIN = "Claude Code has no local login on this machine";
 
 export function isCredentialFailure(text: string): boolean {
-  return [CHAT_NO_CREDENTIAL, CHAT_CREDENTIAL_REJECTED, CHAT_NO_LOGIN].some((start) =>
-    text.startsWith(start),
-  );
+  return [CHAT_CREDENTIAL_REJECTED, CHAT_NO_LOGIN].some((start) => text.startsWith(start));
 }
 
 export type ChatHarness = "claude-code" | "opencode";

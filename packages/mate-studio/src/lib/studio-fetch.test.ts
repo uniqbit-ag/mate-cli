@@ -20,7 +20,7 @@ describe("studioFetch", () => {
     Object.defineProperty(redirected, "type", { value: "opaqueredirect" });
     const seen: RequestInit[] = [];
     answering(redirected, seen);
-    await expect(studioFetch("/api/terminal/sessions")).rejects.toThrow("signed-out");
+    await expect(studioFetch("/api/chat/session")).rejects.toThrow("signed-out");
     expect(seen[0]).toMatchObject({ redirect: "manual", credentials: "same-origin" });
   });
 

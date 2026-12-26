@@ -99,12 +99,11 @@ describe("createStudioFetch", () => {
     expect(pages[0]?.payload?.companionPath).toBe(ACME);
   });
 
-  test("resolves every page through the startup profile, never the request", async () => {
+  test("resolves every page through what the server offers, never the request", async () => {
     const standard = capturing();
     await standard.open("http://localhost/?studioMode=analysis&view=specs");
     await standard.open("http://localhost/?role=business-analyst");
     await standard.open("http://localhost/");
-    expect(standard.fetch.services.modePolicy.enabled).toEqual(["engineering", "analysis"]);
     expect(standard.pages.map((page) => page.selection.studioMode)).toEqual([
       "analysis",
       "analysis",
@@ -112,7 +111,7 @@ describe("createStudioFetch", () => {
     ]);
 
     const chatFetch = createStudioFetch(deps(), { localOnly: true });
-    expect(chatFetch.services.modePolicy.chat).toBe(true);
+    expect(chatFetch.services.offers.chat).toBe(true);
     expect(
       (await chatFetch.services.page(new URL("http://localhost/?studioMode=analysis&view=chat")))
         .selection.view,
@@ -124,23 +123,6 @@ describe("createStudioFetch", () => {
         .selection.view,
     ).toBe("dashboard");
     await plain.close();
-
-    const fetch = createStudioFetch(deps(), { profile: "appliance" });
-    expect(fetch.services.modePolicy).toMatchObject({
-      profile: "appliance",
-      enabled: ["analysis"],
-    });
-    for (const address of [
-      "http://localhost/",
-      "http://localhost/?studioMode=engineering&view=workflow",
-      "http://localhost/?role=product-engineer&view=acme",
-      "http://localhost/?studioMode=bogus&profile=standard",
-    ]) {
-      const page = await fetch.services.page(new URL(address));
-      expect(page.selection).toMatchObject({ studioMode: "analysis", view: "dashboard" });
-    }
-    await fetch.close();
-    await standard.fetch.close();
   });
 
   test("assembles nothing when no companion is named", async () => {
@@ -418,7 +400,6 @@ describe("createStudioFetch", () => {
     test("holds the vault's read routes to the access token", async () => {
       const access = createStudioAccess({
         invocation: "serve",
-        terminal: false,
         hostname: "127.0.0.1",
         port: () => 80,
         token: "secret",
@@ -644,13 +625,13 @@ describe("localOnly", () => {
 });
 
 describe("startStudioServer", () => {
-  test("offers the chat on a localhost-only standard Studio and in the appliance", () => {
+  test("offers the chat on a localhost-only Studio alone", () => {
     const chatFor = (options: Parameters<typeof startStudioServer>[1]) => {
       let chat: boolean | undefined;
       startStudioServer(
         deps({
           serve: (serveOptions) => {
-            chat = (serveOptions.fetch as ReturnType<typeof createStudioFetch>).services.modePolicy
+            chat = (serveOptions.fetch as ReturnType<typeof createStudioFetch>).services.offers
               .chat;
             return { port: 4180, stop: () => {} };
           },
@@ -663,14 +644,6 @@ describe("startStudioServer", () => {
     expect(chatFor({ hostname: "0.0.0.0" })).toBe(false);
     expect(chatFor({ publicOrigin: "https://studio.acme.test" })).toBe(false);
     expect(chatFor({ hostname: "0.0.0.0", allowedHosts: ["studio.acme.test"] })).toBe(false);
-    expect(chatFor({ profile: "appliance" })).toBe(true);
-    expect(
-      chatFor({
-        profile: "appliance",
-        hostname: "0.0.0.0",
-        publicOrigin: "https://studio.acme.test",
-      }),
-    ).toBe(true);
   });
 
   test("tells a service whether it listens on this machine alone, whatever the chat", async () => {
@@ -695,7 +668,7 @@ describe("startStudioServer", () => {
         );
       });
     expect(await localOnlyFor({ hostname: "127.0.0.1" })).toBe(true);
-    expect(await localOnlyFor({ profile: "appliance", hostname: "0.0.0.0" })).toBe(false);
+    expect(await localOnlyFor({ hostname: "0.0.0.0" })).toBe(false);
   });
 
   test("binds an operating-system-assigned loopback port and reports its URL", async () => {
@@ -775,6 +748,20 @@ describe("startStudioServer", () => {
     );
 
     expect(timeouts).toEqual([STUDIO_IDLE_TIMEOUT_SECONDS]);
+  });
+
+  test("pings service sockets well within a proxy's 60 seconds", () => {
+    const sockets: StudioServeOptions["websocket"][] = [];
+    startStudioServer(
+      deps({
+        serve: (options) => {
+          sockets.push(options.websocket);
+          return { port: 4180, stop: () => {} };
+        },
+      }),
+    );
+
+    expect(sockets).toEqual([expect.objectContaining({ idleTimeout: 30, sendPings: true })]);
   });
 
   test("keeps an idle vault event stream open past the idle timeout", async () => {

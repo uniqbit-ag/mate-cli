@@ -103,7 +103,6 @@ function handlerFor(services: PluginService[], options: { env?: NodeJS.ProcessEn
     {
       access: createStudioAccess({
         invocation: "interactive",
-        terminal: false,
         hostname: "localhost",
         port: () => 80,
         token: TOKEN,
@@ -134,7 +133,11 @@ describe("mounting services in Studio", () => {
       "no registered companion",
     );
     expect(await recorded.host!.launchTarget(companionDigest(companion))).toBe(companion);
-    expect(recorded.host!.terminal.enabled).toBe(false);
+    const { terminal } = recorded.host!;
+    expect(terminal.enabled).toBe(false);
+    expect(terminal.sessions()).toEqual([]);
+    expect(terminal.busy().size).toBe(0);
+    await terminal.close(companion, "acme", "returned");
     const snapshot = await recorded.host!.companionSnapshot(companionDigest(companion));
     expect(Object.keys(snapshot).toSorted()).toEqual(["collectedAt", "error", "payload"]);
     expect(snapshot.payload !== null || snapshot.error !== null).toBe(true);
@@ -259,6 +262,12 @@ describe("service routes", () => {
       server,
     ))!;
     expect(foreign.status).toBe(403);
+    const tokenless = (await handler(
+      request("GET", "/api/plugins/acme/live", { upgrade: "websocket", cookie: "" }),
+      server,
+    ))!;
+    expect(tokenless.status).toBe(401);
+    expect(upgraded).toHaveLength(1);
     await handler.close();
   });
 
@@ -508,31 +517,31 @@ describe("mounting services", () => {
     expect(mounted.summaries()[1]).not.toHaveProperty("heldBy");
   });
 
-  test("a plugin terminal kind belongs to the first service naming it", async () => {
-    const service = (id: string, title: string): PluginService => ({
+  test("a service that still contributes terminals mounts with its routes", async () => {
+    const service: PluginService = {
       apiVersion: 1,
-      id,
-      label: id,
-      studio: async () => ({
-        pluginTerminals: {
-          kinds: ["acme-login", "Not A Kind"],
-          resolve: async () => ({ companionPath: "/companions/acme", title, argv: ["acme"] }),
-        },
-      }),
-    });
+      id: "acme",
+      label: "Acme",
+      studio: () => {
+        const contribution = {
+          pluginTerminals: { kinds: ["acme-login"], resolve: async () => ({ reason: "acme" }) },
+          worksetSessions: { resolve: async () => ({ reason: "acme" }) },
+          routes: [
+            {
+              path: "/status",
+              methods: { GET: { kind: "read" as const } },
+              handle: async () => Response.json({}),
+            },
+          ],
+        };
+        return contribution;
+      },
+    };
     const host = { env: {} } as unknown as StudioServiceHostBase;
-    const mounted = await mountStudioServices(
-      [{ service: service("acme-a", "A") }, { service: service("acme-b", "B") }],
-      host,
-      () => {},
-    );
+    const warnings: string[] = [];
+    const mounted = await mountStudioServices([{ service }], host, (text) => warnings.push(text));
 
-    expect(mounted.pluginTerminals.kinds()).toEqual(["acme-login"]);
-    expect(await mounted.pluginTerminals.resolve("acme-login", null, "s1")).toMatchObject({
-      title: "A",
-    });
-    expect(await mounted.pluginTerminals.resolve("Not A Kind", null, "s1")).toEqual({
-      reason: 'no plugin of this Studio starts terminal "Not A Kind"',
-    });
+    expect(warnings).toEqual([]);
+    expect(mounted.match("/api/plugins/acme/status", "GET")?.access).toEqual({ kind: "read" });
   });
 });

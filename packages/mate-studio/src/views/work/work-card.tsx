@@ -7,6 +7,7 @@ import {
   type WorksetStageId,
 } from "@uniqbit/mate-core/studio";
 
+import { CopyPrompts } from "../../components/copy-prompts";
 import { Icon } from "../../components/icon";
 import { buttonVariants } from "../../components/ui/button-variants";
 import { type Marker, ROW, StatusWord } from "../../components/view-parts";
@@ -112,32 +113,11 @@ function TextList({
 
 function CardOffers({ card }: { card: StudioWorkCard }) {
   return card.offers.map((offer) => (
-    <span key={`${offer.action}:${offer.subject}`} className="inline-flex gap-1.5">
-      {offer.runAgents.length > 0 ? (
-        <button
-          type="button"
-          className={cn(QUIET_BUTTON, "work-action")}
-          data-studio-action={offer.action}
-          data-studio-subject={offer.subject}
-          data-studio-agents={offer.runAgents.join(" ")}
-          aria-label={`${offer.label} ${offer.subject} in the terminal`}
-        >
-          <Icon name="play" className="size-3.5" />
-          {offer.label}
-        </button>
-      ) : null}
-      <button
-        type="button"
-        className={cn(QUIET_BUTTON, "work-copy")}
-        data-studio-copy-prompt={offer.action}
-        data-prompt-claude={offer.prompts.claude}
-        data-prompt-opencode={offer.prompts.opencode}
-        aria-label={`Copy the ${offer.label.toLowerCase()} prompt for ${offer.subject}`}
-      >
-        <Icon name="copy" className="size-3.5" />
-        {offer.label} prompt
-      </button>
-    </span>
+    <CopyPrompts
+      key={`${offer.action}:${offer.subject}`}
+      {...offer}
+      className={cn(QUIET_BUTTON, "work-copy")}
+    />
   ));
 }
 

@@ -284,17 +284,6 @@ function NavLink({
   );
 }
 
-const MODE_NOTE_ID = "studio-mode-note";
-
-function unavailableNote(shell: ShellData): string | null {
-  const disabled = STUDIO_MODES.filter((mode) => !shell.enabledModes.includes(mode));
-  if (disabled.length === 0) return null;
-  const names = disabled.map((mode) => MODE_TITLES[mode]).join(" and ");
-  return shell.profile === "appliance"
-    ? `${names} is unavailable in the appliance.`
-    : `${names} is unavailable here.`;
-}
-
 function ModeSwitch({
   shell,
   search,
@@ -308,16 +297,14 @@ function ModeSwitch({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const note = unavailableNote(shell);
   return (
     <div className="grid gap-1">
       <ToggleGroup
         aria-label="Mode"
-        aria-describedby={note ? MODE_NOTE_ID : undefined}
         value={[shell.studioMode]}
         onValueChange={(next) => {
           const mode = next[0] as StudioMode | undefined;
-          if (!mode || mode === shell.studioMode || !shell.enabledModes.includes(mode)) return;
+          if (!mode || mode === shell.studioMode) return;
           holdShellForMode(queryClient, search, shell, mode);
           void navigate({
             to: viewsFor(mode, { chat: shell.chat }).includes(view) ? VIEW_PATHS[view] : "/",
@@ -326,29 +313,19 @@ function ModeSwitch({
         }}
         className="mode-switch grid grid-cols-2 gap-0.5 rounded-control border border-rule bg-page p-0.5 rail-min:grid-cols-1"
       >
-        {STUDIO_MODES.map((mode) => {
-          const enabled = shell.enabledModes.includes(mode);
-          return (
-            <Tooltip key={mode} label={MODE_TITLES[mode]} disabled={!collapsed}>
-              <ToggleGroupItem
-                look="segment"
-                value={mode}
-                disabled={!enabled}
-                aria-describedby={enabled ? undefined : MODE_NOTE_ID}
-                aria-label={collapsed ? MODE_TITLES[mode] : undefined}
-              >
-                <Icon name={MODE_ICONS[mode]} className="hidden size-3.5 rail-min:block" />
-                <span className="rail-min:hidden">{MODE_TITLES[mode]}</span>
-              </ToggleGroupItem>
-            </Tooltip>
-          );
-        })}
+        {STUDIO_MODES.map((mode) => (
+          <Tooltip key={mode} label={MODE_TITLES[mode]} disabled={!collapsed}>
+            <ToggleGroupItem
+              look="segment"
+              value={mode}
+              aria-label={collapsed ? MODE_TITLES[mode] : undefined}
+            >
+              <Icon name={MODE_ICONS[mode]} className="hidden size-3.5 rail-min:block" />
+              <span className="rail-min:hidden">{MODE_TITLES[mode]}</span>
+            </ToggleGroupItem>
+          </Tooltip>
+        ))}
       </ToggleGroup>
-      {note ? (
-        <p className="m-0 px-1 text-2xs text-muted rail-min:sr-only" id={MODE_NOTE_ID}>
-          {note}
-        </p>
-      ) : null}
     </div>
   );
 }

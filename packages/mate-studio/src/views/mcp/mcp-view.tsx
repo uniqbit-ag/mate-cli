@@ -216,9 +216,8 @@ function McpEditor({
               ))}
             </ul>
             <p className="m-0 border-t border-rule-soft px-4 py-2 text-xs text-muted">
-              Set and missing describe the environment Studio runs in, which the sessions it starts
-              inherit. A variable set only for a session elsewhere shows as missing. Values never
-              reach this page.
+              Set and missing describe only the environment Studio runs in. A session started
+              elsewhere may differ. Values never reach this page.
             </p>
           </ListCard>
           <ListCard title="Groups" count={groups.length} hint={addButton("groups")}>

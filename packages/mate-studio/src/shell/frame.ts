@@ -8,10 +8,8 @@ import {
 
 import type { IconName } from "../components/icon";
 import type { StudioSearch } from "../lib/search";
-import { useMediaQuery } from "../lib/use-media-query";
 import { afterRefresh } from "../lib/studio-queries";
 import { getShell } from "../server/shell";
-import { NARROW_FRAME, useTerminalUi } from "../stores/terminal-ui";
 
 const MODE_ORDER: readonly StudioView[] = [
   "dashboard",
@@ -75,27 +73,4 @@ export function useRefresh(search: StudioSearch) {
     mutationFn: () => getShell({ data: { ...search, refresh: true } }),
     onSuccess: () => afterRefresh(queryClient, search.companion),
   });
-}
-
-const narrowFrame = (): boolean => window.matchMedia(NARROW_FRAME).matches;
-
-/** Whether the terminal is a drawer; false on the server. */
-export function useNarrowFrame(): boolean {
-  return useMediaQuery(NARROW_FRAME);
-}
-
-function focusDrawer(): void {
-  requestAnimationFrame(() => document.getElementById("terminal-drawer-close")?.focus());
-}
-
-export function toggleTerminal(): void {
-  const ui = useTerminalUi.getState();
-  if (!narrowFrame()) return ui.setCollapsed(!ui.collapsed);
-  ui.setDrawerOpen(!ui.drawerOpen);
-  if (!ui.drawerOpen) focusDrawer();
-}
-
-export function openTerminal(): void {
-  useTerminalUi.getState().reveal();
-  if (narrowFrame()) focusDrawer();
 }

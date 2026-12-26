@@ -9,7 +9,6 @@ export type StudioInvocation = "interactive" | "serve";
 
 export interface StudioAccessOptions {
   invocation: StudioInvocation;
-  terminal: boolean;
   hostname: string;
   /** Read at request time: the port is known only once the server has bound. */
   port: () => number;
@@ -31,7 +30,7 @@ export interface StudioAccess {
   acceptedOrigin(request: Request): string | null;
   originMatches(request: Request, acceptedOrigin: string): boolean;
   hasToken(request: Request): boolean;
-  requires(kind: "read" | "save" | "terminal"): boolean;
+  requires(kind: "read" | "save"): boolean;
 }
 
 export function generateStudioToken(): string {

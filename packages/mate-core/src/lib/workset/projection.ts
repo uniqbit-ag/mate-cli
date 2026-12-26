@@ -168,14 +168,6 @@ function startConflict(facts: WorkFacts, stage: WorksetStageId): WorkRefusal | n
   return first(notOwn(facts), conflict(unsynced(facts.sharing)));
 }
 
-/** Refuses a session on one change, or on declared work, judged at `stage`: the Workset's by default. */
-export function startRefusalOf(
-  facts: WorkFacts,
-  stage: WorksetStageId = facts.stage.stage,
-): WorkRefusal | null {
-  return baseRefusal(facts) ?? startConflict(facts, stage);
-}
-
 export function workActionRefusalOf(
   action: WorkActionId,
   facts: WorkFacts,
@@ -219,6 +211,12 @@ export function workActionRefusalOf(
       if (!hasChanges) return conflict("propose the change first");
       return startConflict(facts, stage);
   }
+}
+
+/** Why Studio offers no prompt for this work; work without open changes needs none proposed first. */
+export function promptRefusalOf(facts: WorkFacts, context: WorkContext): WorkRefusal | null {
+  if (activeCount(facts) > 0) return workActionRefusalOf("start-manual", facts, context);
+  return first(baseRefusal(facts), startConflict(facts, facts.stage.stage));
 }
 
 export function workActionRefusal(

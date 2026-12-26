@@ -6,13 +6,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import {
-  packRelease,
-  withPublishedPackageVersions,
-  withReleaseVersions,
-  type PackageMetadata,
-  type PackedTarball,
-} from "../../../mate-container/src/image-pins";
 
 import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
 
@@ -20,28 +13,6 @@ const tempRoots: string[] = [];
 
 beforeAll(lockStudioDist, 180_000);
 afterAll(unlockStudioDist);
-
-function smokeInputs(
-  manifest: string,
-  lock: string,
-  version: string,
-  packages: PackageMetadata[],
-  packed: ReadonlyMap<string, PackedTarball>,
-): { manifest: string; lock: string } {
-  const integrities = new Map([...packed].map(([name, tarball]) => [name, tarball.integrity]));
-  const updated = JSON.parse(
-    withPublishedPackageVersions(lock, version, packages, integrities),
-  ) as {
-    packages: Record<string, { resolved?: string }>;
-  };
-  for (const [name, tarball] of packed) {
-    updated.packages[`node_modules/${name}`]!.resolved = `file:${tarball.tarball}`;
-  }
-  return {
-    manifest: withReleaseVersions(manifest, version),
-    lock: `${JSON.stringify(updated, null, 2)}\n`,
-  };
-}
 
 afterEach(async () => {
   await Promise.all(
@@ -51,7 +22,7 @@ afterEach(async () => {
 
 async function packInto(packageRoot: string, destination: string): Promise<string> {
   await fs.mkdir(destination, { recursive: true });
-  const pack = spawnSync("bun", ["pm", "pack", "--destination", destination], {
+  const pack = spawnSync("npm", ["pack", "--pack-destination", destination], {
     cwd: packageRoot,
     env: { ...process.env, CI: "1" },
     encoding: "utf8",
@@ -64,33 +35,6 @@ async function packInto(packageRoot: string, destination: string): Promise<strin
 }
 
 describe("published package", () => {
-  test("rejects release dependency drift before installing", () => {
-    const manifest = JSON.stringify({ dependencies: { "@uniqbit/mate-core": "1.4.0" } });
-    const lock = JSON.stringify(
-      {
-        packages: {
-          "": { dependencies: { "@uniqbit/mate-core": "1.4.0" } },
-          "node_modules/@uniqbit/mate-core": {
-            version: "1.4.0",
-            resolved: "https://example.invalid/acme.tgz",
-            integrity: "sha512-acme",
-          },
-        },
-      },
-      null,
-      2,
-    );
-    expect(() =>
-      smokeInputs(
-        manifest,
-        lock,
-        "1.5.0",
-        [{ name: "@uniqbit/mate-core", version: "1.5.0", dependencies: { "acme-dep": "1.0.0" } }],
-        new Map([["@uniqbit/mate-core", { tarball: "/acme.tgz", integrity: "sha512-acme" }]]),
-      ),
-    ).toThrow("acme-dep");
-  });
-
   test("packs the bin bootstrap (wrappers ship in @uniqbit/mate-core)", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-package-smoke-"));
     tempRoots.push(root);
@@ -118,32 +62,29 @@ describe("published package", () => {
     const cliRoot = path.join(import.meta.dirname, "../..");
     const workspaceRoot = path.resolve(cliRoot, "../..");
     const coreRoot = path.join(workspaceRoot, "packages", "mate-core");
-    const manifest = JSON.parse(
-      await fs.readFile(path.join(cliRoot, "package.json"), "utf8"),
-    ) as PackageMetadata;
-    const coreManifest = JSON.parse(
-      await fs.readFile(path.join(coreRoot, "package.json"), "utf8"),
-    ) as PackageMetadata;
-    const packed = packRelease(manifest.version, workspaceRoot, root);
-    const locks = path.join(workspaceRoot, "apps/mate-container/locks");
-    const imageManifest = await fs.readFile(path.join(locks, "global-tools.package.json"), "utf8");
-    const imageLock = await fs.readFile(path.join(locks, "global-tools.package-lock.json"), "utf8");
-    const smoke = smokeInputs(
-      imageManifest,
-      imageLock,
-      manifest.version,
-      [coreManifest, manifest],
-      packed,
-    );
+    const manifest = JSON.parse(await fs.readFile(path.join(cliRoot, "package.json"), "utf8")) as {
+      version: string;
+    };
+    const coreTarball = await packInto(coreRoot, path.join(root, "core"));
+    const cliTarball = await packInto(cliRoot, path.join(root, "cli"));
 
     const project = path.join(root, "project");
     await fs.mkdir(project, { recursive: true });
-    await fs.writeFile(path.join(project, "package.json"), smoke.manifest, "utf8");
-    await fs.writeFile(path.join(project, "package-lock.json"), smoke.lock, "utf8");
+    await fs.writeFile(
+      path.join(project, "package.json"),
+      JSON.stringify({
+        private: true,
+        dependencies: {
+          "@uniqbit/mate": `file:${cliTarball}`,
+          "@uniqbit/mate-core": `file:${coreTarball}`,
+        },
+      }),
+      "utf8",
+    );
 
     const install = spawnSync(
       "npm",
-      ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
+      ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
       {
         cwd: project,
         env: { ...process.env, CI: "1" },
@@ -152,18 +93,14 @@ describe("published package", () => {
     );
     expect(`${install.stderr}\n${install.stdout}`).not.toContain("error:");
     expect(install.status).toBe(0);
-    const installedLock = JSON.parse(
+    const installed = JSON.parse(
       await fs.readFile(path.join(project, "node_modules/.package-lock.json"), "utf8"),
-    ) as {
-      packages: Record<string, { version?: string; integrity?: string }>;
-    };
-    const committedLock = JSON.parse(imageLock) as typeof installedLock;
-    for (const [key, entry] of Object.entries(installedLock.packages)) {
-      if (key === "node_modules/@uniqbit/mate" || key === "node_modules/@uniqbit/mate-core")
-        continue;
-      expect(entry.version).toBe(committedLock.packages[key]?.version);
-      expect(entry.integrity).toBe(committedLock.packages[key]?.integrity);
-    }
+    ) as { packages: Record<string, { resolved?: string }> };
+    const cores = Object.entries(installed.packages).filter(([key]) =>
+      key.endsWith("node_modules/@uniqbit/mate-core"),
+    );
+    expect(cores.map(([key]) => key)).toEqual(["node_modules/@uniqbit/mate-core"]);
+    expect(cores[0]![1].resolved).toContain(path.basename(coreTarball));
 
     const mate = path.join(project, "node_modules", ".bin", "mate");
     const installedMateRoot = path.join(project, "node_modules", "@uniqbit", "mate");

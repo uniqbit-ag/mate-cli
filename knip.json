@@ -13,8 +13,7 @@
         "opencode-plugin/**/*.ts",
         "pi-extension/**/*.ts",
         "claude-capability-plugins/*/hooks/**/*.{ts,js,mjs}",
-        "src/hooks/*.ts",
-        "src/lib/studio-chat/prepare-bridges.ts"
+        "src/hooks/*.ts"
       ],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"],
       "ignoreDependencies": ["@fission-ai/openspec", "@opentui/keymap"]
@@ -31,10 +30,6 @@
     "packages/mate-studio": {
       "entry": ["src/**/*.test.{ts,tsx}", "test/**/*.ts", "src/server-context.ts"],
       "project": ["src/**/*.{ts,tsx,css}", "test/**/*.ts"]
-    },
-    "apps/mate-container": {
-      "entry": ["src/**/*.test.ts", "scripts/*.{ts,mjs}", "src/startup.ts"],
-      "project": ["src/**/*.ts", "scripts/**/*.{ts,mjs}"]
     },
     "apps/mate-vscode": {
       "entry": ["src/**/*.test.ts", "scripts/**/*.ts"],

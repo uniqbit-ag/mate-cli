@@ -1,9 +1,11 @@
-import type {
-  SharePreview,
-  StudioWorkCard,
-  StudioWorkPayload,
-  WorkRequest,
-  WorkResult,
+import {
+  PROMPT_AGENT_LABELS,
+  type PromptAgent,
+  type SharePreview,
+  type StudioWorkCard,
+  type StudioWorkPayload,
+  type WorkRequest,
+  type WorkResult,
 } from "@uniqbit/mate-core/studio";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -309,14 +311,19 @@ function StartManualDialog({ companion, card }: { companion: string; card: Studi
         )
       }
     >
-      {prompts ? (
+      {prompts?.length === 0 ? (
+        <p className="m-0 text-sm" role="status">
+          It is yours to continue. Studio has no prompt to copy for it.
+        </p>
+      ) : null}
+      {prompts && prompts.length > 0 ? (
         <div className="grid gap-2">
           {prompts.flatMap((entry) =>
             Object.entries(entry).map(([agent, prompt]) => (
               <CommandLine
                 key={`${agent}:${prompt}`}
                 text={prompt ?? ""}
-                label={`${agent} prompt`}
+                label={`prompt for ${PROMPT_AGENT_LABELS[agent as PromptAgent]}`}
               />
             )),
           )}

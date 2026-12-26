@@ -7,7 +7,7 @@ import type { UIMessage, UIMessageChunk } from "ai";
 
 import { CHAT_CREDENTIAL_REJECTED, type ChatHarness } from "./agent";
 import { ClaudeExecutableError } from "./claude-executable";
-import { type ChatAuth, NO_CHAT_CREDENTIAL } from "./credential";
+import type { ChatAuth } from "./credential";
 import {
   CHAT_INSTRUCTIONS,
   chatFailure,
@@ -141,31 +141,6 @@ describe("createHarnessChatAgent", () => {
     expect(recorded.settings.map(({ harness }) => harness)).toEqual(Array(3).fill("claude-code"));
   });
 
-  test("starts its sandbox on the prebuilt bridges MATE_STUDIO_CHAT_BRIDGES names", async () => {
-    const request = {
-      companionPath: "/companions/acme",
-      messages: question,
-      signal: new AbortController().signal,
-    };
-    const before = process.env.MATE_STUDIO_CHAT_BRIDGES;
-    try {
-      delete process.env.MATE_STUDIO_CHAT_BRIDGES;
-      const local = fakes([{ type: "finish" }]);
-      await drain(local.agent.turn(request));
-      expect(local.recorded.sandboxes[0]).not.toHaveProperty("prebuiltBridges");
-      process.env.MATE_STUDIO_CHAT_BRIDGES = "/opt/acme/chat-bridges";
-      const appliance = fakes([{ type: "finish" }]);
-      await drain(appliance.agent.turn(request));
-      expect(appliance.recorded.sandboxes[0]).toMatchObject({
-        workDir: "/companions/acme",
-        prebuiltBridges: "/opt/acme/chat-bridges",
-      });
-    } finally {
-      if (before === undefined) delete process.env.MATE_STUDIO_CHAT_BRIDGES;
-      else process.env.MATE_STUDIO_CHAT_BRIDGES = before;
-    }
-  });
-
   describe("the system claude", () => {
     const request = () => ({
       companionPath: "/companions/acme",
@@ -173,22 +148,15 @@ describe("createHarnessChatAgent", () => {
       signal: new AbortController().signal,
     });
 
-    test("passes the claude on PATH to the sandbox, but not with prebuilt bridges", async () => {
-      const local = fakes([{ type: "finish" }], undefined, undefined, { prebuiltBridges: "" });
-      await drain(local.agent.turn(request()));
-      expect(local.recorded.sandboxes[0]).toMatchObject({ claudeExecutable: SYSTEM_CLAUDE });
-      const appliance = fakes([{ type: "finish" }], undefined, undefined, {
-        prebuiltBridges: "/opt/acme/chat-bridges",
-      });
-      await drain(appliance.agent.turn(request()));
-      expect(appliance.recorded.sandboxes[0]).not.toHaveProperty("claudeExecutable");
-      expect(appliance.recorded.resolved).toBe(0);
+    test("passes the claude on PATH to the sandbox", async () => {
+      const { agent, recorded } = fakes([{ type: "finish" }]);
+      await drain(agent.turn(request()));
+      expect(recorded.sandboxes[0]).toMatchObject({ claudeExecutable: SYSTEM_CLAUDE });
     });
 
     test("a missing or too old claude fails the turn with its reason before any install", async () => {
       const reason = "Claude Code 1.0.0 is too old: the chat needs 2.1.319 or later.";
       const { agent, recorded } = fakes([{ type: "finish" }], undefined, undefined, {
-        prebuiltBridges: "",
         resolveClaude: async () => {
           throw new ClaudeExecutableError(reason);
         },
@@ -206,15 +174,16 @@ describe("createHarnessChatAgent", () => {
         const versioned = path.join(root, "claude-code@1.0.1");
         await fs.mkdir(legacy);
         await fs.mkdir(versioned);
-        const failing = fakes([{ type: "finish" }], undefined, () => null, {
-          prebuiltBridges: "",
+        const failing = fakes([{ type: "finish" }], undefined, undefined, {
           legacyBootstrap: legacy,
+          resolveClaude: async () => {
+            throw new ClaudeExecutableError("no claude");
+          },
         });
         await drain(failing.agent.turn(request()));
         expect(await fs.readdir(root)).toContain("claude-code");
         const studio = () =>
           fakes([{ type: "finish" }], undefined, undefined, {
-            prebuiltBridges: "",
             legacyBootstrap: legacy,
           });
         await drain(studio().agent.turn(request()));
@@ -343,14 +312,6 @@ describe("createHarnessChatAgent", () => {
       await ask(agent);
       expect(recorded.settings[0]!.credential).toEqual(KEY);
       expect(recorded.settings[1]).not.toHaveProperty("credential");
-    });
-
-    test("none fails the turn before loading, sandboxing or installing anything", async () => {
-      const { agent, recorded } = fakes([{ type: "finish" }], undefined, () => null);
-      expect(await ask(agent)).toEqual([{ type: "error", errorText: NO_CHAT_CREDENTIAL }]);
-      expect(recorded.loads).toEqual([]);
-      expect(recorded.sandboxes).toEqual([]);
-      expect(recorded.settings).toEqual([]);
     });
 
     test("a rejected credential names its kind, never its value", async () => {

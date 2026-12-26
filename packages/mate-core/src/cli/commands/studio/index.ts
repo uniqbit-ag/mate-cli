@@ -15,9 +15,7 @@ import {
   type StudioServerHandle,
   type StudioServerOptions,
 } from "./server";
-import { STUDIO_PROFILES, type StudioProfile } from "./selection";
 import { loadStudioApp, type StudioApp } from "./studio-app";
-import { terminalUnsupportedReason } from "./terminal";
 import { errorMessage } from "../../../runtime/error-message";
 
 export interface StudioCommandDeps {
@@ -25,7 +23,6 @@ export interface StudioCommandDeps {
   serveUntilInterrupted?: typeof serveUntilInterrupted;
   openInBrowser?: (url: string) => Promise<void>;
   collectStudioInventory?: () => Promise<StudioInventory>;
-  terminalUnsupportedReason?: () => string | null;
   /** Studio's built application; `null` keeps the server's own views. */
   loadStudioApp?: () => Promise<StudioApp | null>;
   env?: NodeJS.ProcessEnv;
@@ -33,9 +30,9 @@ export interface StudioCommandDeps {
   warn?: (message: string) => void;
 }
 
-const PROFILE_VALUES = STUDIO_PROFILES.join(" or ");
-
 const WRITABLE_NOTE = "--writable is no longer needed: Studio can always save.";
+
+const RETIRED_TERMINAL_OPTIONS = ["--terminal", "--detach-timeout"] as const;
 
 const READ_ONLY_OPTION = "--writable=false";
 
@@ -49,18 +46,13 @@ const PROXY_WARNING =
 
 export type StudioServeArgs = StudioServerOptions & { port: number; hostname: string };
 
-export type StudioInteractiveArgs = Pick<StudioServerOptions, "terminal" | "detachMinutes">;
-
-function interactiveArgs(options: Options): StudioInteractiveArgs | { error: string } {
-  const terminal = options.has("--terminal");
-  const detach = options.value("--detach-timeout");
-  if (detach !== undefined && (!/^\d+$/.test(detach) || Number(detach) < 1)) {
-    return { error: `invalid --detach-timeout value: ${detach} (whole minutes, at least 1)` };
-  }
-  return {
-    ...(terminal ? { terminal: true } : {}),
-    ...(detach === undefined ? {} : { detachMinutes: Number(detach) }),
-  };
+function noteRetiredOptions(options: Options, warn: (message: string) => void): void {
+  const given = RETIRED_TERMINAL_OPTIONS.filter((name) => options.has(name));
+  if (given.length === 0) return;
+  const verb = given.length > 1 ? "are" : "is";
+  warn(
+    `${FRAMEWORK_NAME}: ${given.join(" and ")} ${verb} no longer needed: Studio has no terminal any more.`,
+  );
 }
 
 export function parseStudioServeArgs(
@@ -69,18 +61,12 @@ export function parseStudioServeArgs(
 ): StudioServeArgs | { error: string } {
   const options = readOptions("studio serve", argv);
   if (argv.includes(READ_ONLY_OPTION)) return { error: READ_ONLY_REFUSAL };
-  const shared = interactiveArgs(options);
-  if ("error" in shared) return shared;
 
   const portValue = options.value("--port");
   if (portValue === undefined) return { error: "studio serve requires --port" };
   const port = Number(portValue);
   if (!/^\d+$/.test(portValue) || port < 1 || port > 65535) {
     return { error: `invalid --port value: ${portValue}` };
-  }
-  const profile = options.value("--profile") ?? "standard";
-  if (!STUDIO_PROFILES.includes(profile as StudioProfile)) {
-    return { error: `invalid --profile value: ${profile} (${PROFILE_VALUES})` };
   }
   const hostname = options.value("--host") ?? STUDIO_HOSTNAME;
   const companion = options.value("--companion");
@@ -119,9 +105,7 @@ export function parseStudioServeArgs(
   const served: StudioServeArgs = {
     port,
     hostname,
-    ...shared,
     invocation: "serve",
-    profile: profile as StudioProfile,
     ...(token !== undefined ? { token } : {}),
     ...(tokenless ? { tokenless: true } : {}),
     ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
@@ -154,8 +138,8 @@ function splitHosts(value: string): string[] {
  * browser at it. Runs in the foreground on an operating-system-assigned
  * loopback port and dies with the process: no daemon, no stop command, and no
  * state written anywhere.
- * @remarks Every start can save and is guarded by a per-start access token;
- * `--terminal` adds the agent terminal. Neither invocation resolves a Repository Link, so it runs
+ * @remarks Every start can save and is guarded by a per-start access token.
+ * Neither invocation resolves a Repository Link, so it runs
  * from any directory.
  */
 export async function runStudioCommand(
@@ -171,15 +155,12 @@ export async function runStudioCommand(
   }
 
   const options = readOptions("studio", argv);
-  const parsed = argv.includes(READ_ONLY_OPTION)
-    ? { error: READ_ONLY_REFUSAL }
-    : interactiveArgs(options);
-  if ("error" in parsed) {
-    warn(commandError(parsed.error));
+  if (argv.includes(READ_ONLY_OPTION)) {
+    warn(commandError(READ_ONLY_REFUSAL));
     process.exitCode = 1;
     return;
   }
-  if (!terminalAvailable(parsed, deps, warn)) return;
+  noteRetiredOptions(options, warn);
   if (options.has("--writable")) warn(`${FRAMEWORK_NAME}: ${WRITABLE_NOTE}`);
 
   const start = deps.startStudioServer ?? startStudioServer;
@@ -188,7 +169,7 @@ export async function runStudioCommand(
 
   let server;
   try {
-    server = start({}, await withStudioApp(parsed, deps));
+    server = start({}, await withStudioApp({}, deps));
   } catch (error) {
     warn(commandError(`studio could not bind a port: ${errorMessage(error)}`));
     process.exitCode = 1;
@@ -209,19 +190,6 @@ export async function runStudioCommand(
   await serve(server);
 }
 
-function terminalAvailable(
-  options: Pick<StudioServerOptions, "terminal">,
-  deps: StudioCommandDeps,
-  warn: (message: string) => void,
-): boolean {
-  if (!options.terminal) return true;
-  const reason = (deps.terminalUnsupportedReason ?? terminalUnsupportedReason)();
-  if (!reason) return true;
-  warn(commandError(`--terminal ${reason}`));
-  process.exitCode = 1;
-  return false;
-}
-
 async function runStudioServeCommand(
   argv: string[],
   deps: StudioCommandDeps,
@@ -234,9 +202,9 @@ async function runStudioServeCommand(
     process.exitCode = 1;
     return;
   }
-  if (!terminalAvailable(parsed, deps, warn)) return;
-  const confirms = parsed.profile === "appliance" || needsConfirmation(parsed);
-  if (readOptions("studio serve", argv).has("--writable") && !confirms) {
+  const options = readOptions("studio serve", argv);
+  noteRetiredOptions(options, warn);
+  if (options.has("--writable") && !needsConfirmation(parsed)) {
     warn(`${FRAMEWORK_NAME}: ${WRITABLE_NOTE}`);
   }
 
@@ -278,10 +246,10 @@ async function runStudioServeCommand(
   await serve(server);
 }
 
-async function withStudioApp<T extends StudioServerOptions>(
-  options: T,
+async function withStudioApp(
+  options: StudioServerOptions,
   deps: StudioCommandDeps,
-): Promise<T> {
+): Promise<StudioServerOptions> {
   const app = await (deps.loadStudioApp ?? loadStudioApp)();
   return app ? { ...options, app } : options;
 }

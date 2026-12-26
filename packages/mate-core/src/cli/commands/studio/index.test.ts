@@ -159,7 +159,6 @@ describe("runStudioCommand", () => {
           port: 4180,
           hostname: "0.0.0.0",
           invocation: "serve",
-          profile: "standard",
         });
         return {
           ...handle(),
@@ -196,7 +195,6 @@ describe("runStudioCommand", () => {
       port: 4180,
       hostname: "127.0.0.1",
       invocation: "serve",
-      profile: "standard",
     });
     expect(recorded.err.join("\n")).toContain("--writable is no longer needed");
   });
@@ -205,7 +203,6 @@ describe("runStudioCommand", () => {
     { argv: ["--host", "0.0.0.0"], text: "port" },
     { argv: ["--port", "nope"], text: "nope" },
     { argv: ["--port", "65536"], text: "65536" },
-    { argv: ["--port", "4180", "--profile", "acme"], text: "standard or appliance" },
   ])("rejects invalid serve arguments before binding: $argv", async ({ argv, text }) => {
     let started = false;
     const recorded = recording({
@@ -241,24 +238,11 @@ describe("runStudioCommand", () => {
 });
 
 describe("parseStudioServeArgs", () => {
-  test("reads the profile in both flag forms, standard when absent", () => {
-    for (const argv of [
-      ["--port", "4180", "--profile", "appliance"],
-      ["--port", "4180", "--profile=appliance"],
-    ]) {
-      expect(parseStudioServeArgs(argv)).toMatchObject({ profile: "appliance" });
-    }
-    expect(parseStudioServeArgs(["--port", "4180", "--profile", "standard"])).toMatchObject({
-      profile: "standard",
-    });
-  });
-
   test("parses a port and optional host", () => {
     expect(parseStudioServeArgs(["--port", "4180", "--host", "0.0.0.0"])).toEqual({
       port: 4180,
       hostname: "0.0.0.0",
       invocation: "serve",
-      profile: "standard",
     });
   });
 
@@ -327,14 +311,19 @@ describe("parseStudioServeArgs", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("notes --writable=true as it does --writable, but not in the appliance", async () => {
+  test("notes --writable=true as it does --writable", async () => {
     const serve = ["serve", "--port", "4180", "--writable=true"];
     const plain = recording({ startStudioServer: () => handle() });
     await runStudioCommand(serve, plain.deps);
     expect(plain.err.join("\n")).toContain("no longer needed");
-    const appliance = recording({ startStudioServer: () => handle() });
-    await runStudioCommand([...serve, "--profile", "appliance"], appliance.deps);
-    expect(appliance.err).toEqual([]);
+  });
+
+  test("refuses the removed --profile before binding", async () => {
+    const recorded = recording();
+    await expect(
+      runStudioCommand(["serve", "--port", "4180", "--profile", "appliance"], recorded.deps),
+    ).rejects.toThrow("Unknown option: --profile");
+    expect(recorded.served).toEqual([]);
   });
 
   test("defaults a host-only bind to loopback when a port is supplied", () => {
@@ -342,7 +331,6 @@ describe("parseStudioServeArgs", () => {
       port: 4180,
       hostname: "127.0.0.1",
       invocation: "serve",
-      profile: "standard",
     });
   });
 });
@@ -350,17 +338,13 @@ describe("parseStudioServeArgs", () => {
 describe("guarded invocations", () => {
   const TOKEN = "p".repeat(40);
 
-  test("opens the tokened address on the interactive terminal invocation", async () => {
-    let options: unknown;
+  test("opens the tokened address", async () => {
     const recorded = recording({
-      terminalUnsupportedReason: () => null,
-      startStudioServer: (_deps, next) => {
-        options = next;
+      startStudioServer: () => {
         return { ...handle(), address: "http://localhost:54321/?token=abc" };
       },
     });
-    await runStudioCommand(["--terminal", "--detach-timeout", "10"], recorded.deps);
-    expect(options).toEqual({ terminal: true, detachMinutes: 10 });
+    await runStudioCommand([], recorded.deps);
     expect(recorded.out).toContain("http://localhost:54321/?token=abc");
     expect(recorded.opened).toEqual(["http://localhost:54321/?token=abc"]);
   });
@@ -412,43 +396,40 @@ describe("guarded invocations", () => {
   });
 });
 
-describe("terminal flags", () => {
-  test("refuses --terminal where no native pseudo-terminal exists; the same call without it starts", async () => {
-    let starts = 0;
-    const recorded = recording({
-      terminalUnsupportedReason: () => "requires Bun 1.3.5 or later",
-      startStudioServer: () => {
-        starts += 1;
-        return handle();
-      },
-    });
-    await runStudioCommand(["serve", "--port", "4180", "--terminal"], recorded.deps);
-    expect(starts).toBe(0);
-    expect(recorded.err.join("\n")).toContain("Bun 1.3.5");
-    expect(process.exitCode).toBe(1);
-
-    process.exitCode = 0;
-    await runStudioCommand(["serve", "--port", "4180"], recorded.deps);
-    expect(starts).toBe(1);
-    expect(process.exitCode).toBe(0);
-  });
-
+describe("retired terminal options", () => {
   test.each([
-    [["--detach-timeout", "0"]],
-    [["--detach-timeout", "1.5"]],
-    [["--detach-timeout", "-3"]],
-  ])("rejects an invalid detach window: %p", async (argv) => {
-    const recorded = recording({ terminalUnsupportedReason: () => null });
-    await runStudioCommand(["--terminal", ...argv], recorded.deps);
-    expect(recorded.served).toEqual([]);
-    expect(recorded.err.join("\n")).toContain("--detach-timeout");
-    expect(process.exitCode).toBe(1);
+    {
+      argv: ["--terminal", "--detach-timeout", "10"],
+      note: "--terminal and --detach-timeout are no longer needed: Studio has no terminal any more.",
+    },
+    {
+      argv: ["--detach-timeout", "10"],
+      note: "--detach-timeout is no longer needed: Studio has no terminal any more.",
+    },
+  ])("start Studio as without them, with one note: $argv", async ({ argv, note }) => {
+    for (const command of [[], ["serve", "--port", "4180"]]) {
+      const started: unknown[] = [];
+      const start = (args: readonly string[]) => {
+        const recorded = recording({
+          startStudioServer: (_deps, next) => {
+            started.push(next);
+            return handle();
+          },
+        });
+        return runStudioCommand([...command, ...args], recorded.deps).then(() => recorded.err);
+      };
+      expect((await start(argv)).filter((line) => line.includes(note))).toHaveLength(1);
+      expect((await start([])).join("\n")).not.toContain("terminal");
+      expect(started[0]).toEqual(started[1]);
+      expect(process.exitCode).toBe(0);
+    }
   });
+});
 
-  test("accepts the appliance settings and pins a registered launch companion", async () => {
+describe("serve settings", () => {
+  test("accepts the proxy settings and pins a registered launch companion", async () => {
     let options: unknown;
     const recorded = recording({
-      terminalUnsupportedReason: () => null,
       collectStudioInventory: async () => ({
         companions: [{ path: "/companions/acme", health: "ready", pairings: [] }],
       }),
@@ -463,7 +444,6 @@ describe("terminal flags", () => {
         "--port",
         "4180",
         "--writable",
-        "--terminal",
         "--companion",
         "/companions/acme",
         "--allowed-host",
@@ -471,8 +451,6 @@ describe("terminal flags", () => {
         "--public-origin",
         "https://studio.acme.test",
         "--no-git",
-        "--profile",
-        "appliance",
       ],
       recorded.deps,
     );
@@ -480,8 +458,6 @@ describe("terminal flags", () => {
       port: 4180,
       hostname: "127.0.0.1",
       invocation: "serve",
-      profile: "appliance",
-      terminal: true,
       allowedHosts: ["studio.acme.test"],
       publicOrigin: "https://studio.acme.test",
       launchCompanion: "/companions/acme",
@@ -493,7 +469,6 @@ describe("terminal flags", () => {
   test("refuses an unregistered launch companion without binding", async () => {
     let started = false;
     const recorded = recording({
-      terminalUnsupportedReason: () => null,
       collectStudioInventory: async () => ({ companions: [] }),
       startStudioServer: () => {
         started = true;
@@ -501,7 +476,7 @@ describe("terminal flags", () => {
       },
     });
     await runStudioCommand(
-      ["serve", "--port", "4180", "--terminal", "--companion", "/companions/acme"],
+      ["serve", "--port", "4180", "--companion", "/companions/acme"],
       recorded.deps,
     );
     expect(started).toBe(false);
@@ -530,7 +505,6 @@ describe("terminal flags", () => {
       port: 4180,
       hostname: "127.0.0.1",
       invocation: "serve",
-      profile: "standard",
       allowedHosts: ["studio.acme.test", "admin.acme.test"],
       publicOrigin: "https://studio.acme.test",
     });

@@ -328,3 +328,31 @@ describe("focus after an action", () => {
     );
   });
 });
+
+describe("continuing manually without a prompt", () => {
+  it("says there is none to copy", async () => {
+    onAction = async () => ({ ok: true, prompts: [] });
+    const instance = router.createRouter({
+      routeTree: router.createRootRoute(),
+      history: router.createMemoryHistory({ initialEntries: ["/?companion=0123456789"] }),
+    });
+    await instance.load();
+    const page = mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <router.RouterContextProvider router={instance}>
+          <Work
+            payload={payload({ cards: [card({ actions: { "start-manual": null } })] })}
+            search={{ companion: "0123456789", bucket: "local" }}
+          />
+        </router.RouterContextProvider>
+      </QueryClientProvider>,
+    );
+    const shown = within(page.container);
+    fireEvent.click(shown.getByRole("button", { name: "Continue manually" }));
+    fireEvent.click(within(page.getByRole("dialog")).getByRole("button", { name: "Continue" }));
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    const dialog = page.getByRole("dialog");
+    expect(dialog.textContent).toContain("Studio has no prompt to copy for it.");
+    expect(dialog.textContent).not.toContain("A copied prompt runs");
+  });
+});

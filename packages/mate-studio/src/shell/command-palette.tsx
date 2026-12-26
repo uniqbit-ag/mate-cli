@@ -20,7 +20,6 @@ import {
   insightViews,
   libraryViews,
   modeViews,
-  openTerminal,
   useRefresh,
   VIEW_ICONS,
 } from "./frame";
@@ -149,16 +148,6 @@ function useCommands(shell: ShellData, search: StudioSearch, open: boolean): Com
             },
           ],
     ),
-    ...(shell.terminal
-      ? [
-          {
-            id: "terminal",
-            label: "Open the agent terminal",
-            icon: "terminal",
-            run: openTerminal,
-          } as Command,
-        ]
-      : []),
     { id: "refresh", label: "Refresh", icon: "refresh", run: () => refresh.mutate() },
     {
       id: "appearance",

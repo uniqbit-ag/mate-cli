@@ -7,6 +7,7 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import {
   type StudioMode,
+  STUDIO_MODES,
   type StudioOffers,
   type StudioView,
   viewsFor,
@@ -70,22 +71,19 @@ const whenIdle = (run: () => void): (() => void) => {
 
 /**
  * While the page is idle, one item at a time: the code of every view the mode offers, the
- * mode's companion views, the Vault's root listing and the Reports list, then each other
- * enabled mode's Overview, so no first visit waits.
+ * mode's companion views, the Vault's root listing and the Reports list, then the other
+ * mode's Overview, so no first visit waits.
  */
 export function usePrefetchViews(
   search: StudioSearch,
   studioMode: StudioMode,
   offers: StudioOffers,
-  enabledModes: readonly StudioMode[] = [],
 ) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { companion } = search;
   const requestedMode = search.studioMode;
   const chat = offers.chat === true;
-  // A string, so a new array with the same modes does not restart the effect.
-  const otherModes = enabledModes.filter((mode) => mode !== studioMode).join(",");
   useEffect(() => {
     if (!companion) return;
     let stopped = false;
@@ -108,7 +106,7 @@ export function usePrefetchViews(
         });
         if (offered.includes("vault")) await load(vaultQuery(companion, {}));
         if (offered.includes("reports")) await load(reportsQuery(companion));
-        for (const mode of otherModes ? (otherModes.split(",") as StudioMode[]) : []) {
+        for (const mode of STUDIO_MODES.filter((other) => other !== studioMode)) {
           await load(companionViewQuery("dashboard", { companion, studioMode: mode }));
         }
       })();
@@ -117,5 +115,5 @@ export function usePrefetchViews(
       stopped = true;
       cancel();
     };
-  }, [companion, requestedMode, studioMode, chat, otherModes, queryClient, router]);
+  }, [companion, requestedMode, studioMode, chat, queryClient, router]);
 }

@@ -1338,12 +1338,9 @@ file with a ReportDocument version 1, or `-` for stdin. It renders HTML, never
 starts a browser and never writes `REPORT.md`. Its `report-delivery` version 1
 receipt identifies:
 
-- `delivery.kind: "studio"`: a report id and configured public URL, or a
-  `surface: "reports"` locator when no public origin exists.
 - `delivery.kind: "temporary-file"`: a local HTML `path` the caller can present.
-
-Successful Studio hosting takes precedence over temporary files. Hosting failure
-falls back locally.
+- `delivery.kind: "runner-output"`: saved to the file `MATE_REPORT_OUTPUT` names;
+  the receipt leaves out its path.
 
 A failure exits nonzero and returns one
 `{ "kind": "error", "version": 1, "error": { "code": "…", "message": "…" } }`

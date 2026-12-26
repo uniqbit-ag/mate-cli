@@ -26,20 +26,14 @@ const TABS: readonly CredentialTab[] = [
   },
 ];
 
-export function ChatCredentialSheet({
-  apiKeyOnly = false,
-  onClose,
-}: {
-  apiKeyOnly?: boolean;
-  onClose: () => void;
-}) {
+export function ChatCredentialSheet({ onClose }: { onClose: () => void }) {
   return (
     <CredentialSheet
       title="Chat credential"
       query={chatCredentialQuery()}
       set={setChatCredential}
       clear={clearChatCredential}
-      tabs={apiKeyOnly ? TABS.slice(0, 1) : TABS}
+      tabs={TABS}
       statusText={chatCredentialText}
       savedText="Saved. The next question uses it."
       onClose={onClose}
@@ -47,10 +41,8 @@ export function ChatCredentialSheet({
   );
 }
 
-export function ChatCredentialHost({ apiKeyOnly = false }: { apiKeyOnly?: boolean }) {
+export function ChatCredentialHost() {
   const open = useChatUi((state) => state.credentialOpen);
   const setOpen = useChatUi((state) => state.setCredentialOpen);
-  return open ? (
-    <ChatCredentialSheet apiKeyOnly={apiKeyOnly} onClose={() => setOpen(false)} />
-  ) : null;
+  return open ? <ChatCredentialSheet onClose={() => setOpen(false)} /> : null;
 }

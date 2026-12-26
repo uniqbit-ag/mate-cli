@@ -9,31 +9,19 @@
 # tarball (file: dependency) before packing the CLI. All package.json edits
 # are reverted on exit.
 #
-# Usage: ./pack-local.sh [n] [--no-install] [--core-ref <spec>]
-#   n                 local prerelease counter (default 0)
-#   --no-install      pack only; print the tarball paths instead of installing
-#   --core-ref <spec> the CLI's @uniqbit/mate-core dependency (default: the
-#                     packed core tarball's path on this machine), e.g. a path
-#                     inside a container image the tarballs are copied into
+# Usage: ./pack-local.sh [n] [--no-install]
+#   n             local prerelease counter (default 0)
+#   --no-install  pack only; print the tarball paths instead of installing
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-USAGE="Usage: ./pack-local.sh [n] [--no-install] [--core-ref <spec>]"
+USAGE="Usage: ./pack-local.sh [n] [--no-install]"
 LOCAL_N="0"
 INSTALL=1
-CORE_REF=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-install) INSTALL=0 ;;
-    --core-ref)
-      if [[ $# -lt 2 || -z "$2" ]]; then
-        echo "$USAGE" >&2
-        exit 1
-      fi
-      CORE_REF="$2"
-      shift
-      ;;
     [0-9]*) LOCAL_N="$1" ;;
     *)
       echo "$USAGE" >&2
@@ -70,7 +58,7 @@ restore() {
 }
 trap restore EXIT
 
-CORE_REF="${CORE_REF:-file:$OUT_DIR/uniqbit-mate-core-$VERSION.tgz}"
+CORE_REF="file:$OUT_DIR/uniqbit-mate-core-$VERSION.tgz"
 
 node - "$VERSION" "$CORE_PKG" "$CLI_PKG" "$CORE_REF" <<'EOF'
 const fs = require("fs");

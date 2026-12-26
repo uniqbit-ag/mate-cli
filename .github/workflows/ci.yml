@@ -48,9 +48,6 @@ jobs:
         id: changes
         with:
           filters: |
-            container:
-              - "apps/mate-container/**"
-              - ".github/workflows/ci.yml"
             vscode:
               - "apps/mate-vscode/**"
               - ".github/workflows/ci.yml"
@@ -89,21 +86,8 @@ jobs:
       - name: Check engine floors
         run: bun apps/mate-cli/scripts/check-engine-floors.ts
 
-      - name: Check image lock drift
-        run: bun run image-locks:check
-
-      - name: Test image lock tooling
-        run: bun run test:image-locks
-
       - name: Test lint rules
         run: bun run test:oxlint-rules
-
-      - name: Test mate-container
-        if: steps.changes.outputs.container == 'true'
-        env:
-          # The runner's preinstalled Podman would be found first.
-          MATE_CONTAINER_RUNTIME: docker
-        run: bun run --filter @uniqbit/mate-container test
 
       - name: Test mate-vscode
         if: steps.changes.outputs.vscode == 'true'

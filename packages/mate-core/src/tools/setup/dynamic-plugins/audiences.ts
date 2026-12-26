@@ -29,13 +29,6 @@ export function audienceEntry(raw: unknown, audience: string | null): unknown {
   return Object.hasOwn(raw.audiences, audience) ? raw.audiences[audience] : undefined;
 }
 
-function studioAgent(value: unknown): unknown {
-  if (!isRecord(value) || !isRecord(value.studio) || !isRecord(value.studio.terminal)) {
-    return undefined;
-  }
-  return value.studio.terminal.agent;
-}
-
 /**
  * The base set at the root, whichever shape the file uses: `audiences.base`
  * keys are lifted to the root and `base` leaves `audiences`. A file in the
@@ -196,14 +189,6 @@ export function describeUnknownAudience(
 ): string {
   const declared = resolution.declared.length > 0 ? resolution.declared.join(", ") : "none";
   return `unknown audience "${resolution.requested}" (${AUDIENCE_ENV}); declared audiences: ${declared}`;
-}
-
-/**
- * The active audience's Studio default agent, else the base one. Returned
- * as found: the caller owns rejecting a value that is not a safe name.
- */
-export function effectiveStudioAgent(raw: unknown, audience: string | null): unknown {
-  return studioAgent(audienceEntry(raw, audience)) ?? studioAgent(normalizeBaseAudience(raw));
 }
 
 export async function readFrameworkRawOrNull(companionPath: string): Promise<unknown> {

@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -18,7 +17,6 @@ export function isolatedTestEnv(
   base: NodeJS.ProcessEnv,
   home: string,
   realHome: string,
-  options: { containers?: boolean } = {},
 ): NodeJS.ProcessEnv {
   const noUpdateAvailable = "lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: null\n";
   fs.mkdirSync(path.join(home, ".mate"), { recursive: true });
@@ -40,7 +38,6 @@ export function isolatedTestEnv(
   };
   const testControls = new Set([
     "MATE_RUN_REAL_AGENT_TESTS",
-    "MATE_CONTAINER_RUNTIME",
     "MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH",
   ]);
   for (const name of Object.keys(env)) {
@@ -84,43 +81,5 @@ export function isolatedTestEnv(
   for (const [name, dir] of caches) {
     if (env[name] === undefined && fs.existsSync(dir)) env[name] = dir;
   }
-  if (options.containers !== false) Object.assign(env, containerRuntimeEnv(base, realHome));
   return env;
-}
-
-/**
- * The container runtime finds its daemon through files under HOME: Podman's
- * machine connection on macOS, Docker's context. Resolved here, while HOME is
- * still the real one, and handed on through each runtime's own variables.
- */
-function containerRuntimeEnv(base: NodeJS.ProcessEnv, realHome: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  const dockerConfig = path.join(realHome, ".docker");
-  if (base.DOCKER_CONFIG === undefined && fs.existsSync(dockerConfig)) {
-    env.DOCKER_CONFIG = dockerConfig;
-  }
-  if (base.CONTAINER_HOST === undefined) {
-    const connection = defaultPodmanConnection(base);
-    if (connection?.URI) {
-      env.CONTAINER_HOST = connection.URI;
-      if (connection.Identity) env.CONTAINER_SSHKEY = connection.Identity;
-    }
-  }
-  return env;
-}
-
-type PodmanConnection = { Default?: boolean; URI?: string; Identity?: string };
-
-function defaultPodmanConnection(base: NodeJS.ProcessEnv): PodmanConnection | undefined {
-  const listed = spawnSync("podman", ["system", "connection", "list", "--format", "json"], {
-    encoding: "utf8",
-    env: base,
-  });
-  if (listed.status !== 0) return undefined;
-  try {
-    const connections = JSON.parse(listed.stdout) as PodmanConnection[];
-    return connections.find((connection) => connection.Default);
-  } catch {
-    return undefined;
-  }
 }

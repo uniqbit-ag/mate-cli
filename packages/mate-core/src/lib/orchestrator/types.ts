@@ -139,14 +139,13 @@ export interface PluginDeclaration {
 }
 
 export interface StudioTerminalConfig {
-  /** Persona selected with `--agent` when Studio's terminal starts a provider. */
+  /** Has no effect: Studio has no terminal any more. Kept so that files that set it still load. */
   agent?: string;
 }
 
 /**
  * A named slice of a companion's configuration, activated by `MATE_AUDIENCE`.
- * Plugins and capabilities add to the base lists; `studio.terminal.agent`
- * overrides the base. Capabilities here name what a declared plugin provides,
+ * Plugins and capabilities add to the base lists. Capabilities here name what a declared plugin provides,
  * never a built-in one, so what `install` writes does not depend on the audience.
  */
 export interface AudienceConfig {
