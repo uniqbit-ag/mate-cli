@@ -210,6 +210,14 @@ export async function read(file: string) {
       "a block that does more file work",
       `try { await fs.stat(file); return await fs.readFile(file); } catch (error) { ${RETHROW} }`,
     ],
+    [
+      "a block that does more file work in an inner try",
+      `try { const text = await fs.readFile(file, "utf8"); try { await fs.rename(file, "acme"); } finally { await fs.rm(file); } return text; } catch (error) { ${RETHROW} }`,
+    ],
+    [
+      "an encoding the helper does not offer",
+      `try { return await fs.readFile(file, "latin1"); } catch (error) { ${RETHROW} }`,
+    ],
     ["another file call", `try { return await fs.readdir(file); } catch (error) { ${RETHROW} }`],
   ])("accepts %s", (_form, body) => {
     expect(reports(rule, `${CORE}/lib/acme.ts`, source(body))).toBe(0);
@@ -238,6 +246,7 @@ describe("mate/no-inline-regexp-escape", () => {
   });
 
   test.each([
+    ["escaping for Markdown", escaping("/[\\\\*_{}[\\]()#+.!-]/g")],
     ["escaping for a gitignore pattern", escaping("/[\\\\*?[\\]]/g")],
     ["another replacement", `export const dots = (text: string) => text.replace(/[.]/g, "-");\n`],
   ])("accepts %s", (_form, source) => {

@@ -148,11 +148,16 @@ function handlesOnlyMissing(param, body) {
   );
 }
 
-const isReadFile = (node) =>
-  methodCall(node, "readFile") ||
-  (node?.type === "CallExpression" &&
-    node.callee.type === "Identifier" &&
-    node.callee.name === "readFile");
+const isReadFile = (node) => {
+  const called =
+    methodCall(node, "readFile") ||
+    (node?.type === "CallExpression" &&
+      node.callee.type === "Identifier" &&
+      node.callee.name === "readFile");
+  if (!called) return false;
+  const [file, encoding] = node.arguments;
+  return file !== undefined && (encoding === undefined || encoding.value === "utf8");
+};
 
 const noInlineOptionalRead = {
   meta: { type: "suggestion" },
@@ -173,6 +178,7 @@ const noInlineOptionalRead = {
       },
       "TryStatement:exit"(node) {
         const { awaited } = openTries.pop();
+        openTries.at(-1)?.awaited.push(...awaited);
         const inBlock = awaited.filter(
           ({ range }) => range[0] >= node.block.range[0] && range[1] <= node.block.range[1],
         );
@@ -191,8 +197,10 @@ const noInlineOptionalRead = {
 
 const ESCAPES_MATCH = "\\$&";
 
-const matchesDot = ({ pattern, flags }) =>
-  new RegExp(pattern, flags.replace(/[gy]/g, "")).test(".");
+const escapesForRegExp = ({ pattern, flags }) => {
+  const characters = new RegExp(pattern, flags.replace(/[gy]/g, ""));
+  return characters.test(".") && !characters.test("_");
+};
 
 const noInlineRegExpEscape = {
   meta: { type: "suggestion" },
@@ -202,7 +210,7 @@ const noInlineRegExpEscape = {
         if (!methodCall(node, "replace") && !methodCall(node, "replaceAll")) return;
         const [from, to] = node.arguments;
         if (!from?.regex || to?.type !== "Literal" || to.value !== ESCAPES_MATCH) return;
-        if (!matchesDot(from.regex)) return;
+        if (!escapesForRegExp(from.regex)) return;
         context.report({
           node,
           message: `Use escapeRegExp(${context.sourceCode.getText(node.callee.object)}) from runtime/escape-regexp instead of listing the special characters here. For a glob, split on the wildcard or replace its escaped form afterwards.`,
