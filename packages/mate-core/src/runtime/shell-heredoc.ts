@@ -44,7 +44,7 @@ const COMMAND_LEAD =
 const COMPOUND_FOLLOWS =
   /^\s*(?:for\s+\w+|(?:for\s*)?\(\(.*\)\)|\[\[\s.*\s\]\]|function(?:\s+[^\s()]+)+)\s*$/s;
 const COMPOUND_FOLLOWS_WITHIN = 1000;
-const BRACKET_EXPRESSION = /\[[!^]?\]?[^\]\s'"`$\\]*\]/y;
+const BRACKET_EXPRESSION = /\[[!^]?\]?[^\]\s'"`$\\]{0,200}\](?!\+?=)/y;
 const CASE_CLAUSE_END = /;(?:;&?|[&|])/y;
 
 type AmbiguousTextMode = "ambiguousIsCommand" | "ambiguousIsText";

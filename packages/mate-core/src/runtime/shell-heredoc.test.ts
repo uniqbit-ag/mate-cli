@@ -68,6 +68,7 @@ describe("commandTextMask on the line after", () => {
     "for x do case $x in a) echo;; esac; done",
     "case a in(a) echo b;; esac",
     "case a in [(]) echo b;; [!)]) echo c;; esac",
+    "case a in [*)a[1]=2;; esac",
     "cat =(case a in a) echo b;; esac)",
     "case \\\n a in a) echo b;; esac",
     "case a in ((a|b)) echo b;; esac",
