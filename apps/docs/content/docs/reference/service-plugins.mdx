@@ -117,7 +117,8 @@ The `host` gives the service:
 | `connection`                | The resolved daemon connection, or `null`.                                             |
 | `localOnly`                 | Studio binds a loopback address with no public origin and no allowed hosts.            |
 | `heldBy`                    | Digests of the companions that hold the service's package; absent when not known.      |
-| `writable`, `noGit`         | Studio was started with `--writable`, or with `--no-git`.                              |
+| `writable`                  | Always `true`; an older mate passes `false` for a read-only Studio.                    |
+| `noGit`                     | Studio was started with `--no-git`.                                                    |
 | `launchCompanion`           | The companion Studio was started for, when pinned.                                     |
 | `mateCommand`               | The mate invocation, for an argv the service hands the terminal.                       |
 | `companionPath(digest)`     | The registered companion a page names; throws for an unknown one.                      |
@@ -137,9 +138,8 @@ which Studio checks before the route runs:
   a request from Studio's own page with its token, as for the chat, also in
   interactive Studio. A script or another process without that token cannot
   read the route.
-- `write`: a request from Studio's own page with its token. With `writable`
-  set, Studio must also run with `--writable`; otherwise it refuses with that
-  text.
+- `write`: a request from Studio's own page with its token. A `writable` text is
+  ignored; only an older mate refuses with it, when its Studio is read-only.
 - `socket`: a WebSocket, guarded like a write. `socket(request)` returns the
   handler that receives the connection, or `null` to refuse it.
 
@@ -174,7 +174,7 @@ The entry is a browser ES module with a `mount` export:
 ```ts
 import type { StudioViewMount } from "@uniqbit/mate-core/plugin-api";
 
-export const mount: StudioViewMount = (element, { companion, apiBase, writable }) => {
+export const mount: StudioViewMount = (element, { companion, apiBase }) => {
   element.textContent = `Acme for ${companion ?? "no companion"}`;
   // Fetch your routes from apiBase, e.g. `${apiBase}/status`.
   return () => element.replaceChildren();

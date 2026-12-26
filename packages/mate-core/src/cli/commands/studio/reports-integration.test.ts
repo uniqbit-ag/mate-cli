@@ -47,7 +47,7 @@ async function studioSession() {
         limits: { termGraceMs: 10, reapMs: 10 } as never,
       },
     },
-    { invocation: "serve", writable: true, terminal: true, token: TOKEN },
+    { invocation: "serve", terminal: true, token: TOKEN },
   );
   const origin = `http://localhost:${server.port}`;
   const cookie = `mate_studio_${server.port}=${TOKEN}`;

@@ -40,7 +40,6 @@ function harness() {
   };
   const server = startStudioServer(deps, {
     invocation: "serve",
-    writable: true,
     terminal: true,
     token: TOKEN,
     app: pageApp,

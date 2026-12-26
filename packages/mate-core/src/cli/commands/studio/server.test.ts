@@ -432,7 +432,7 @@ describe("createStudioFetch", () => {
     });
   });
 
-  test("serves the vault through the services, while read-only saves are refused", async () => {
+  test("serves the vault through the services", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-studio-server-"));
     try {
       await fs.writeFile(path.join(root, "note.md"), "one");
@@ -446,17 +446,13 @@ describe("createStudioFetch", () => {
       const view = await handler.services.vault(digest, { path: "note.md", wait: true });
       expect(view.tree).toHaveLength(1);
       expect(view.open).toMatchObject({ path: "note.md", content: "one" });
-      await expect(
-        handler.services.vaultSave(digest, "note.md", "two", view.open!.token),
-      ).rejects.toThrow("--writable");
-      expect(await fs.readFile(path.join(root, "note.md"), "utf8")).toBe("one");
       await handler.close();
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
   });
 
-  test("a writable vault saves the current version and refuses a stale one", async () => {
+  test("the vault saves the current version and refuses a stale one", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-studio-server-"));
     try {
       await fs.writeFile(path.join(root, "note.md"), "one");
@@ -468,7 +464,7 @@ describe("createStudioFetch", () => {
           }),
           vault: createVaultManager({ watch: () => ({ close() {} }) }),
         },
-        { writable: true },
+        {},
       );
       const { open } = await handler.services.vault(digest, { path: "note.md", wait: true });
       const saved = await handler.services.vaultSave(digest, "note.md", "two", open!.token);
@@ -554,7 +550,7 @@ describe("createStudioFetch", () => {
           }),
           vault: createVaultManager({ watch: () => ({ close() {} }) }),
         },
-        { writable: true, launchCompanion: path.join(base, "acme-link") },
+        { launchCompanion: path.join(base, "acme-link") },
       );
       await expect(handler.services.deleteCompanion(companionDigest(root))).rejects.toThrow(
         "Studio was started for this companion",
@@ -578,7 +574,7 @@ describe("createStudioFetch", () => {
           }),
           vault: createVaultManager({ watch: () => ({ close() {} }) }),
         },
-        { writable: true },
+        {},
       );
       const preview = await handler.services.vaultPreview(digest, "note.md", "## Launch plan");
       expect(preview).toEqual([{ t: "h2", c: ["Launch plan"] }]);

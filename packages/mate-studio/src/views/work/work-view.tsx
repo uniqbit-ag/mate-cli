@@ -234,7 +234,6 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
               cards={byBucket(name)}
               empty={name === "remote" && anyShared ? REMOTE_EMPTY_WITH_SHARED : EMPTY[name]}
               selected={bucket === name}
-              writable={payload.writable}
             >
               {name === "scratchpad" ? <Capture payload={payload} companion={companion} /> : null}
             </Lane>
@@ -254,9 +253,7 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
           ))}
         </ul>
       ) : null}
-      {payload.writable ? (
-        <WorkDialogs companion={companion} payload={payload} dialog={dialog} />
-      ) : null}
+      <WorkDialogs companion={companion} payload={payload} dialog={dialog} />
     </section>
   );
 }
@@ -313,14 +310,12 @@ function Lane({
   cards,
   empty,
   selected,
-  writable,
   children,
 }: {
   bucket: WorkBucket;
   cards: StudioWorkCard[];
   empty: string;
   selected: boolean;
-  writable: boolean;
   children?: ReactNode;
 }) {
   const { setNodeRef, action, over } = useDropTarget(`lane:${bucket}`, bucket);
@@ -362,7 +357,7 @@ function Lane({
           aria-label={BUCKET_LABELS[bucket]}
         >
           {cards.map((card) => (
-            <WorkCard key={card.id} card={card} writable={writable} />
+            <WorkCard key={card.id} card={card} />
           ))}
         </ul>
       )}
@@ -410,7 +405,6 @@ function Capture({ payload, companion }: { payload: StudioWorkPayload; companion
   const [repository, setRepository] = useState(payload.linkedRepositories[0] ?? "");
   const [ticket, setTicket] = useState("");
   const save = useWorkAction(companion);
-  if (!payload.writable) return null;
   const fields = {
     ...(payload.linkedRepositories.length > 1 ? { repository } : {}),
     ...(ticket.trim() ? { ticket: ticket.trim() } : {}),
