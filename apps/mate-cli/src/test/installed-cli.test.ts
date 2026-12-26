@@ -229,7 +229,7 @@ describe.skipIf(!installedBin)("installed CLI", () => {
       });
 
       test("renders a report and records friction", async () => {
-        const { working } = project;
+        const { root, working } = project;
         const document = {
           version: 1,
           title: "Acme report",
@@ -238,10 +238,9 @@ describe.skipIf(!installedBin)("installed CLI", () => {
           summary: [],
           sections: [{ id: "notes", title: "Notes", type: "text", content: "Acme" }],
         };
-        const report = await run(working, "report", ["--input", "-", "--json"], {
-          input: JSON.stringify(document),
-        });
-        expect(JSON.parse(report.stdout)).toEqual(document);
+        const input = path.join(root, "report.json");
+        await fs.writeFile(input, JSON.stringify(document));
+        expect(await runJson(working, "report", ["--input", input])).toEqual(document);
         await run(working, "friction on");
         expect((await runJson(working, "friction status")).recording).toBe(true);
         const { id } = await runJson(working, "friction report", [
