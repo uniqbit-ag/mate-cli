@@ -126,10 +126,81 @@ const noInlineContainment = {
   },
 };
 
+const statementsOf = (node) => (node.type === "BlockStatement" ? node.body : [node]);
+
+const throwsAgain = (node, name) =>
+  node?.type === "ThrowStatement" &&
+  node.argument.type === "Identifier" &&
+  node.argument.name === name;
+
+function handlesOnlyMissing(param, body) {
+  if (param?.type !== "Identifier" || body.type !== "BlockStatement") return false;
+  const [check, next, ...rest] = body.body;
+  if (check?.type !== "IfStatement" || check.alternate || rest.length > 0) return false;
+  const { test } = check;
+  if (test.type !== "BinaryExpression" || test.right.value !== "ENOENT") return false;
+  const [first] = statementsOf(check.consequent);
+  if (test.operator === "!==") {
+    return throwsAgain(first, param.name) && next?.type !== "ThrowStatement";
+  }
+  return (
+    test.operator === "===" && first?.type !== "ThrowStatement" && throwsAgain(next, param.name)
+  );
+}
+
+const isReadFile = (node) => {
+  const called =
+    methodCall(node, "readFile") ||
+    (node?.type === "CallExpression" &&
+      node.callee.type === "Identifier" &&
+      node.callee.name === "readFile");
+  if (!called) return false;
+  const [file, encoding] = node.arguments;
+  return file !== undefined && (encoding === undefined || encoding.value === "utf8");
+};
+
+const noInlineOptionalRead = {
+  meta: { type: "suggestion" },
+  create(context) {
+    const report = (node) =>
+      context.report({
+        node,
+        message:
+          'Use readFileIfExists(file) or readFileIfExists(file, "utf8") from runtime/read-file-if-exists and handle its null instead of checking for ENOENT here.',
+      });
+    const openTries = [];
+    return {
+      TryStatement(node) {
+        openTries.push({ node, awaited: [] });
+      },
+      AwaitExpression(node) {
+        openTries.at(-1)?.awaited.push(node);
+      },
+      "TryStatement:exit"(node) {
+        const { awaited } = openTries.pop();
+        openTries.at(-1)?.awaited.push(...awaited);
+        const inBlock = awaited.filter(
+          ({ range }) => range[0] >= node.block.range[0] && range[1] <= node.block.range[1],
+        );
+        if (inBlock.length !== 1 || !isReadFile(inBlock[0].argument)) return;
+        if (node.handler && handlesOnlyMissing(node.handler.param, node.handler.body)) report(node);
+      },
+      CallExpression(node) {
+        if (!methodCall(node, "catch") || !isReadFile(node.callee.object)) return;
+        const [handler] = node.arguments;
+        if (handler?.type !== "ArrowFunctionExpression") return;
+        if (handlesOnlyMissing(handler.params[0], handler.body)) report(node);
+      },
+    };
+  },
+};
+
 const ESCAPES_MATCH = "\\$&";
 
-const matchesDot = ({ pattern, flags }) =>
-  new RegExp(pattern, flags.replace(/[gy]/g, "")).test(".");
+const escapesForRegExp = ({ pattern, flags }) => {
+  const characters = new RegExp(pattern, flags.replace(/[gy]/g, ""));
+  return characters.test(".") && !characters.test("_");
+};
 
 const noInlineRegExpEscape = {
   meta: { type: "suggestion" },
@@ -139,7 +210,7 @@ const noInlineRegExpEscape = {
         if (!methodCall(node, "replace") && !methodCall(node, "replaceAll")) return;
         const [from, to] = node.arguments;
         if (!from?.regex || to?.type !== "Literal" || to.value !== ESCAPES_MATCH) return;
-        if (!matchesDot(from.regex)) return;
+        if (!escapesForRegExp(from.regex)) return;
         context.report({
           node,
           message: `Use escapeRegExp(${context.sourceCode.getText(node.callee.object)}) from runtime/escape-regexp instead of listing the special characters here. For a glob, split on the wildcard or replace its escaped form afterwards.`,
@@ -154,6 +225,7 @@ export default {
   rules: {
     "no-inline-containment": noInlineContainment,
     "no-inline-error-message": noInlineErrorMessage,
+    "no-inline-optional-read": noInlineOptionalRead,
     "no-inline-regexp-escape": noInlineRegExpEscape,
     "no-inline-slash-path": noInlineSlashPath,
     "no-local-record-guard": noLocalRecordGuard,

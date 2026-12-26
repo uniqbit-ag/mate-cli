@@ -24,7 +24,6 @@ import {
   mcpConfigPathFor,
   movedMcpDocument,
   parseMcpText,
-  readOptionalText,
   renderMcpFile,
   splitMcpFile,
   stripLegacyMcpManager,
@@ -44,8 +43,8 @@ import { missingSettingsError } from "./companion-unavailable";
 import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
-import { errnoCode } from "../../runtime/errno";
 import { isRecord } from "../../runtime/is-record";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
@@ -363,13 +362,10 @@ export function parseFrameworkConfig(raw: unknown, mcp?: unknown): FrameworkConf
 }
 
 async function readRawConfig(configPath: string): Promise<Record<string, unknown> | undefined> {
-  try {
-    const parsed: unknown = parse(await fs.readFile(configPath, "utf8"));
-    return isRecord(parsed) ? parsed : undefined;
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
+  const text = await readFileIfExists(configPath, "utf8");
+  if (text === null) return undefined;
+  const parsed: unknown = parse(text);
+  return isRecord(parsed) ? parsed : undefined;
 }
 
 const ALLOWED_AGENTS_KEYS: ReadonlySet<string> = new Set(["allowedAgents", "profiles"]);
@@ -449,7 +445,7 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
    */
   override async load(): Promise<FrameworkConfig> {
     const raw = await super.load();
-    return parseFrameworkConfig(raw, parseMcpText(await readOptionalText(this.mcpPath)));
+    return parseFrameworkConfig(raw, parseMcpText(await readFileIfExists(this.mcpPath, "utf8")));
   }
 
   /**
@@ -458,9 +454,9 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
    * An audience or an `mcp.yaml` raises `engines.mate`, so an older Mate refuses the companion.
    */
   override async save(data: FrameworkConfig): Promise<void> {
-    const frameworkText = await readOptionalText(this.configPath);
+    const frameworkText = await readFileIfExists(this.configPath, "utf8");
     const raw = await readRawConfig(this.configPath);
-    const mcpText = await readOptionalText(this.mcpPath);
+    const mcpText = await readFileIfExists(this.mcpPath, "utf8");
     const { framework, file } = splitMcpFile(data);
     const next = raw ? patchRawConfig(raw, framework) : framework;
     const writesMcp =
@@ -516,7 +512,7 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     } catch {
       return parseFrameworkConfig(
         defaultConfig(),
-        parseMcpText(await readOptionalText(this.mcpPath)),
+        parseMcpText(await readFileIfExists(this.mcpPath, "utf8")),
       );
     }
     return this.load();

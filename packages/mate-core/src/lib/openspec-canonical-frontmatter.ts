@@ -9,7 +9,7 @@ import { archiveDirOf, deltaSpecs } from "./change-layout";
 import { isMateSchema } from "./delivery/stages";
 import { FRONTMATTER_PATTERN, readFrontmatter } from "./frontmatter";
 import { BOM, DELTA_COMMENT_PATTERN, parseScopes, type ScopePair } from "./openspec-scopes";
-import { errnoCode } from "../runtime/errno";
+import { readFileIfExists } from "../runtime/read-file-if-exists";
 
 type ProjectionResult =
   | { ok: true; repository: string; areas: string[] }
@@ -104,10 +104,7 @@ export async function reconcileMainSpecFrontmatter(
     const canonicalPath = path.join(companionPath, canonicalRelative);
 
     try {
-      const source = await fs.readFile(canonicalPath, "utf8").catch((error: unknown) => {
-        if (errnoCode(error) === "ENOENT") return null;
-        throw error;
-      });
+      const source = await readFileIfExists(canonicalPath, "utf8");
       if (source === null) continue;
       const canonical = source.replace(BOM, "");
       let body = `\n${canonical}`;

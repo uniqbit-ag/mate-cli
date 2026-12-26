@@ -20,12 +20,12 @@ import {
   mcpDocumentOf,
   movedMcpDocument,
   parseMcpText,
-  readOptionalText,
   stripLegacyMcpManager,
 } from "./source";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
 import { declaresMcpManager } from "./validate";
 import { isRecord } from "../../runtime/is-record";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 /** `framework.yaml` or `mcp.yaml` changed after the read whose token a write carries. */
 export class McpManagerConflictError extends Error {
@@ -85,7 +85,7 @@ async function readFiles(companionPath: string): Promise<McpFiles> {
   const frameworkPath = companionFrameworkConfigPath(companionPath);
   return {
     framework: await fs.readFile(frameworkPath, "utf8"),
-    mcp: await readOptionalText(mcpConfigPathFor(frameworkPath)),
+    mcp: await readFileIfExists(mcpConfigPathFor(frameworkPath), "utf8"),
   };
 }
 

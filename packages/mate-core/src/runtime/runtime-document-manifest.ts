@@ -7,8 +7,8 @@ import { FRAMEWORK_NAME } from "./framework";
 import { gitTracksSync } from "./git-tracked";
 import { repoLocalDirName, repoLocalDirPath } from "./repo-local";
 import { writeAtomic } from "./write-atomic";
-import { errnoCode } from "./errno";
 import { isRecord } from "./is-record";
+import { readFileIfExists } from "./read-file-if-exists";
 
 const RUNTIME_DOCUMENT_MANIFEST_FILE = "runtime-documents.json";
 
@@ -524,18 +524,9 @@ export async function readManifest(repoPath: string): Promise<Manifest> {
   return parseManifest(await readManifestText(repoPath), repoPath);
 }
 
-async function readManifestFile(repoPath: string): Promise<string | null> {
-  try {
-    return await fsp.readFile(manifestPath(repoPath), "utf8");
-  } catch (error) {
-    if (errnoCode(error) !== "ENOENT") throw error;
-    return null;
-  }
-}
-
 /** `null` when absent or tracked by Git; any other read failure throws. */
 export async function readManifestText(repoPath: string): Promise<string | null> {
-  const raw = await readManifestFile(repoPath);
+  const raw = await readFileIfExists(manifestPath(repoPath), "utf8");
   return raw !== null && manifestTracked(repoPath) ? null : raw;
 }
 
@@ -560,7 +551,7 @@ function shown(key: string): string {
  * each record it ignored. Lenient, like the readers it explains.
  */
 export async function readManifestNotices(repoPath: string): Promise<string[]> {
-  const raw = await readManifestFile(repoPath).catch(() => null);
+  const raw = await readFileIfExists(manifestPath(repoPath), "utf8").catch(() => null);
   if (raw === null) return [];
   if (manifestTracked(repoPath)) {
     return [
