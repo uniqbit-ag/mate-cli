@@ -228,9 +228,20 @@ describe.skipIf(!installedBin)("installed CLI", () => {
         expect(await exists(working, ".opencode")).toBe(false);
       });
 
-      test("reports usage and records friction", async () => {
+      test("renders a report and records friction", async () => {
         const { working } = project;
-        expect((await runJson(working, "report", [])).kind).toBe("companion-usage");
+        const document = {
+          version: 1,
+          title: "Acme report",
+          generatedAt: "2026-11-07T12:00:00Z",
+          metadata: [],
+          summary: [],
+          sections: [{ id: "notes", title: "Notes", type: "text", content: "Acme" }],
+        };
+        const report = await run(working, "report", ["--input", "-", "--json"], {
+          input: JSON.stringify(document),
+        });
+        expect(JSON.parse(report.stdout)).toEqual(document);
         await run(working, "friction on");
         expect((await runJson(working, "friction status")).recording).toBe(true);
         const { id } = await runJson(working, "friction report", [
