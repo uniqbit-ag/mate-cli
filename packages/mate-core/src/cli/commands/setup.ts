@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { CapabilityConfig, TicketFormat } from "../../lib/orchestrator/types";
+import type { CapabilityConfig } from "../../lib/orchestrator/types";
 import { FRAMEWORK_NAME } from "../../framework";
 import { ConfigStore, defaultConfig } from "../../lib/orchestrator/config-store";
 import { executeSetup } from "../../tools/setup";
@@ -19,7 +19,6 @@ import {
   keepCapabilitySettings,
   listSetupCapabilityCompatibilities,
   savedOpenspecLeftOut,
-  withTicketSetting,
 } from "../../lib/orchestrator/setup-compatibilities";
 import { confirm } from "../confirm";
 import { selectCompanion } from "../companion-selector";
@@ -58,8 +57,6 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
  * - `--package-manager <name>` — repeatable.
  * - `--capability <name>` — repeatable; a saved openspec stays when no flag names it.
  * - `--git-mode <auto|default>`
- * - `--ticket <none|jira>` — the openspec capability's ticket setting; needs openspec saved or
- *   selected.
  * @remarks Any flag above skips the interactive picker; an omitted one keeps the saved value.
  */
 export async function runSetupCommandWithDeps(
@@ -87,7 +84,6 @@ interface SetupChoices {
   packageManagers?: string[];
   capabilities?: CapabilityConfig[];
   gitMode?: GitModeSelection;
-  ticket?: TicketFormat;
 }
 
 const oneOf = <T extends string>(values: readonly T[], value: string): value is T =>
@@ -100,10 +96,6 @@ function setupChoices(options: Options): SetupChoices | { error: string } {
   if (gitMode !== undefined && !oneOf(["auto", "default"] as const, gitMode)) {
     return { error: `--git-mode expects auto or default, not ${gitMode}.` };
   }
-  const ticket = options.value("--ticket");
-  if (ticket !== undefined && !oneOf(["none", "jira"] as const, ticket)) {
-    return { error: `--ticket expects none or jira, not ${ticket}.` };
-  }
   const known = new Map(
     listSetupCapabilityCompatibilities().map(({ capability }) => [capability.name, capability]),
   );
@@ -112,7 +104,6 @@ function setupChoices(options: Options): SetupChoices | { error: string } {
     packageManagers: given("--package-manager"),
     capabilities: given("--capability")?.map((name) => known.get(name) ?? { name }),
     gitMode,
-    ticket,
   };
 }
 
@@ -179,14 +170,12 @@ async function runSetupFlow(
     packageManagers: flagPackageManagers,
     capabilities: flagCapabilities,
     gitMode: flagGitMode,
-    ticket: flagTicket,
   } = choices;
   const hasExplicitSelections =
     flagAllowedAgents !== undefined ||
     flagPackageManagers !== undefined ||
     flagCapabilities !== undefined ||
-    flagGitMode !== undefined ||
-    flagTicket !== undefined;
+    flagGitMode !== undefined;
 
   const currentSelections =
     preflight.kind === "unrecognized"
@@ -213,22 +202,12 @@ async function runSetupFlow(
         ],
         git: flagGitMode ?? currentSelections.selectedGitMode,
         selectedGitMode: flagGitMode ?? currentSelections.selectedGitMode,
-        selectedTicket: flagTicket ?? currentSelections.selectedTicket,
       }
     : await selectCompatibilities({ initialSelections: currentSelections });
 
   if (!selections) {
     throw new CommandFailure("Aborted.");
   }
-  if (
-    flagTicket !== undefined &&
-    !selections.capabilities.some((capability) => capability.name === "openspec")
-  ) {
-    throw new CommandFailure(
-      "--ticket configures the openspec capability; save or select openspec (--capability openspec).",
-    );
-  }
-
   const progress = createProgress("Setting up companion");
   let result: Awaited<ReturnType<typeof executeSetup>>;
   try {
@@ -236,9 +215,9 @@ async function runSetupFlow(
       {
         allowedAgents: selections.allowedAgents,
         packageManagers: selections.packageManagers,
-        capabilities: withTicketSetting(
-          keepCapabilitySettings(selections.capabilities, currentSelections.capabilities),
-          selections.selectedTicket ?? "none",
+        capabilities: keepCapabilitySettings(
+          selections.capabilities,
+          currentSelections.capabilities,
         ),
         git: selections.selectedGitMode,
       },

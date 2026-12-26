@@ -317,7 +317,6 @@ describe("createOpenspecPlugin", () => {
         "icon-only print control",
         "report-delivery",
         "never launches a browser",
-        "companion-usage",
         "from a CDN",
         "`class` or `:::`",
         "`added`, `changed`, and `removed`",

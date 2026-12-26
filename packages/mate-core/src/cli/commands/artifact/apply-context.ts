@@ -29,6 +29,7 @@ import { readOptions } from "../../options";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 import { reportCapabilityDisabled } from "./delivery/environment";
 import { commandOutput } from "./delivery/output";
+import { isWithin } from "../../../runtime/physical-path";
 
 export interface ApplyContextCommandDeps {
   cwd?: () => string;
@@ -55,11 +56,6 @@ async function defaultLoadSecretPolicy(context: LaunchContext): Promise<SecretPo
   return parseSecretsConfig(config.secrets);
 }
 
-function isUnder(child: string, root: string): boolean {
-  const relative = path.relative(root, child);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
 async function physical(dir: string): Promise<string> {
   return fs.realpath(dir).catch(() => path.resolve(dir));
 }
@@ -78,7 +74,7 @@ export async function wrappedOpenSpecCwd(
   const repoRoot = await physical(repoPath);
   const here = await physical(cwd);
   const companionRoot = await physical(companionPath);
-  if (!isUnder(here, repoRoot) || isUnder(here, companionRoot)) return { cwd: companionPath };
+  if (!isWithin(here, repoRoot) || isWithin(here, companionRoot)) return { cwd: companionPath };
   const pointer = path.join(repoRoot, "openspec", "config.yaml");
   const first = await fs
     .readFile(pointer, "utf8")

@@ -106,6 +106,28 @@ export async function locate(
   return { missing: `${layout.source}/${target}/` };
 }
 
+/** {@link locate} in each of `layouts` in turn; null when none holds the change. */
+export async function locateAmong(
+  root: string,
+  layouts: readonly ChangeLayout[],
+  target: string,
+): Promise<ChangeLocation | null> {
+  for (const layout of layouts) {
+    const found = await locate(root, layout, target);
+    if (found && "dir" in found) return found;
+  }
+  return null;
+}
+
+/** The names of `layout`'s active and archived changes below `root`. */
+export async function knownChangeNames(root: string, layout: ChangeLayout): Promise<string[]> {
+  const [active, records] = await Promise.all([
+    changeNames(root, layout),
+    layout.archiveRoot === undefined ? [] : directoryNames(below(root, layout.archiveRoot)),
+  ]);
+  return [...active, ...records.filter(layout.isRecordId).map(layout.recordName)];
+}
+
 /** Active change names, sorted. */
 export async function activeChanges(companionPath: string): Promise<string[]> {
   return changeNames(companionPath, OPENSPEC_CHANGE_LAYOUT);

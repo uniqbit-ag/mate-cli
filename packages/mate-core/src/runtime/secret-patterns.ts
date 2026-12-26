@@ -1,3 +1,5 @@
+import { escapeRegExp } from "./escape-regexp";
+
 export const DEFAULT_SECRET_DENY_PATTERNS: readonly string[] = [
   ".env",
   ".env.*",
@@ -87,8 +89,6 @@ const POSIX_CLASSES: Readonly<Record<string, string>> = {
   upper: "A-Z",
   xdigit: "0-9A-Fa-f",
 };
-
-const escapeRegExp = (char: string) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function bracket(body: string, start: number): { source: string; end: number } | null {
   let i = start + 1;

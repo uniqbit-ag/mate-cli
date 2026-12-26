@@ -13,6 +13,7 @@ import {
   openEditorWorkspace,
   prepareEditorWorkspace,
 } from "../../../lib/orchestrator/editor";
+import { missingFoldersError } from "../../../lib/orchestrator/companion-unavailable";
 import { WorkingRepoRequiredError } from "../../../lib/orchestrator/types";
 import { resolveProjection } from "../../../runtime/projection";
 import { success } from "../../output";
@@ -24,10 +25,13 @@ export const workspaceOpenCommandDeps = {
   findRepoRoot: async (cwd: string): Promise<string> =>
     (await findRepoLocalRegistryFile(cwd))?.repoRoot ?? path.resolve(cwd),
   resolveCompanions: async (cwd: string): Promise<CompanionMatch[]> => {
-    const { match, ambiguousMatches } = await new CompanionResolver(
+    const { match, ambiguousMatches, failures } = await new CompanionResolver(
       new GlobalConfigStore(),
     ).resolveWithDiagnostics(cwd, { logFailures: true });
     if (ambiguousMatches.length > 0) return ambiguousMatches;
+    if (!match && failures.length > 0) {
+      throw missingFoldersError(failures.map((failure) => failure.companionPath));
+    }
     return match ? [match] : [];
   },
   resolveProjection,
@@ -58,8 +62,9 @@ function orderCompanionPaths(cwd: string, matches: CompanionMatch[]): string[] {
  * - `--json` — print the absolute workspacePath as JSON instead of human output.
  * @remarks Never selects a companion: no picker, no `MATE_ARTIFACT_PATH`
  * narrowing, and the companion recorded at the Projection Root is left as it
- * was. Stale companion pointers are skipped with a stderr warning. Throws
- * {@link WorkingRepoRequiredError} when no existing Linked Companion remains;
+ * was. Linked Companions whose folder is missing are skipped with a stderr warning. Throws
+ * {@link WorkingRepoRequiredError} without a Linked Companion, and an error
+ * naming the folders when all of them are missing;
  * sets a non-zero exit code if the editor CLI is unavailable or the workspace
  * file cannot be read, leaving that file unchanged.
  */

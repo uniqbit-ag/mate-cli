@@ -38,7 +38,7 @@ export async function registeredCheckout(
 
 /**
  * The clone's entry for `folder` and its Registered Checkout's runtimes, with
- * no write: neither the resolver's self-heal nor its stale-pointer prune. Null
+ * no write, not even the resolver's self-heal. Null
  * when no companion, or more than one, lists the folder's clone.
  */
 export async function lookUpAdoption(

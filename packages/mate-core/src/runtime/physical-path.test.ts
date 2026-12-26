@@ -4,7 +4,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { canonicalPath, fromGitBashPath, physicalPath } from "./physical-path";
+import {
+  canonicalPath,
+  fromGitBashPath,
+  isStrictlyWithin,
+  isWithin,
+  physicalPath,
+} from "./physical-path";
 
 const tempRoots: string[] = [];
 
@@ -83,4 +89,15 @@ describe("fromGitBashPath", () => {
     expect(fromGitBashPath("/c/acme/design.md", "darwin")).toBe("/c/acme/design.md");
     expect(fromGitBashPath("/c/acme/design.md", "linux")).toBe("/c/acme/design.md");
   });
+});
+
+test.each([
+  ["a child", "/acme/hub/web", true, true],
+  ["a child named with leading dots", "/acme/hub/..cache", true, true],
+  ["the root itself", "/acme/hub", true, false],
+  ["the direct parent", "/acme", false, false],
+  ["a sibling that shares the prefix", "/acme/hub-old", false, false],
+])("%s of a root", (_case, target, within, strictlyWithin) => {
+  expect(isWithin(target, "/acme/hub")).toBe(within);
+  expect(isStrictlyWithin(target, "/acme/hub")).toBe(strictlyWithin);
 });

@@ -29,7 +29,7 @@ describe("the Agent Runtime Registry", () => {
   });
 
   test("claude and opencode declare every feature; pi and agy none", () => {
-    for (const feature of ["studioTerminal", "triage", "sessionList", "usage"] as const) {
+    for (const feature of ["studioTerminal", "triage", "sessionList"] as const) {
       expect(runtimesWith(feature)).toEqual(["claude", "opencode"]);
     }
   });

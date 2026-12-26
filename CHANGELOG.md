@@ -2,6 +2,89 @@
 
 ## Unreleased
 
+### Studio can always save (breaking)
+
+- **Studio has no read-only mode any more.** Every `mate studio` and `mate studio serve` can save and delete companions, so whoever holds the access token can too. Do not share a token for reading only.
+- `--writable` is no longer needed, and `--terminal` works without it. `--writable=false` is refused.
+- **`mate studio serve --no-token` (`MATE_STUDIO_NO_TOKEN`) needs `--writable` to confirm** when others can reach it: with a non-loopback `--host`, an `--allowed-host` or a `--public-origin`.
+- **`mate studio serve --no-token` on a loopback address can now save too.** Studio cannot see a proxy or tunnel that forwards to it, so whoever comes through one can change and delete companions. Use a token there.
+- **A container with `MATE_STUDIO_WRITABLE=false`, or `studioWritable: false` in its configuration file, does not start.** Remove the setting; `MATE_STUDIO_TERMINAL=false` keeps the agent terminal off. `true` only warns.
+- `@uniqbit/mate-core/studio` drops `writable` from `StudioServices`, `StudioPage` and `StudioWorkPayload`. Service plugins still get `writable`, always `true`, and a route's `writable` text is ignored.
+- Text typed in the **Vault** editor while a save runs is no longer lost: it stays in the editor as unsaved.
+- A save conflict in the **MCP** view no longer takes focus out of an open dialog.
+
+### mate no longer shows token usage (breaking)
+
+- Studio's **Usage** view is gone from the sidebar, the command palette and the address `/usage`, which does not redirect. Friction and Reports stay under Insights.
+- **`mate report` no longer collects usage.** It needs `--input <file|->` and otherwise exits 1 with the code `INVALID_OPTIONS`; `--days` is gone. A script that read its `companion-usage` JSON has no replacement in mate.
+- `mate report --input`, with or without `--json`, creates and checks reports as before, and its receipts are unchanged.
+- `@uniqbit/mate-core/studio` no longer exports `CompanionUsageSnapshot` and the `Usage*` types; `StudioView` has no `"usage"` and `StudioServices` no `usage()`.
+
+### OpenCode asks again before companion-related tool calls
+
+- The mate OpenCode plugin now approves only access to the companion folder (`external_directory`), only when OpenCode would ask, and only when every path is inside the companion by real path. The plugin no longer approves a link inside the companion that points outside. The `external_directory` rules mate writes into the OpenCode config are unchanged and still match such a link by its spelling.
+- Before, it approved any permission prompt (shell, web fetch, MCP tools, read, edit) when one argument started with the companion path, and nearly every shell, web fetch and MCP prompt in a session that runs in the companion. Sessions with OpenCode `ask` rules see those prompts again.
+
+### Links and settings survive a missing folder or file
+
+- mate no longer removes a companion link because the companion's folder is missing, for example while its drive is not connected. It names the folder and continues with the linked companions it finds. `mate companion link` with **Replace** removes a link you no longer need.
+- **A missing `framework.yaml` now stops the command.** mate used to write a new file with default settings, which silently replaced the companion's choices. Commands that need the settings now name the missing file: restore it from Git, or run `mate companion setup` in the companion. A script that relied on the automatic file must run `mate companion setup` first.
+- With only missing companions linked, commands that need a companion name the missing folders, and `mate install` installs nothing.
+
+### Submit checks a change you publish again
+
+- `mate artifact submit` checks a change that was published before and is submitted again as you submit it now. It took the change for published by its name alone, so a delta that no longer applied was pushed without a word, and with a dependent change in the group the check read the old copy from the inbox and warned `preflight-skipped` about a conflict you had already fixed.
+- **A submit that passed can now fail.** Submitting a published change again with a delta that adds a requirement the default branch already has is refused at submit, not first at publish.
+- A change corrected on the day it was published is still pushed, with a warning of kind `preflight-postponed`: publication refuses it until the next day.
+
+### Branch naming in the workflow
+
+- `.mate/config/workflow.yaml` takes a `branch` section: `template`, `kinds`, `ticket` and `protected`. It wins over `branchTemplate`, `ticket` and `protectedBranches` on the openspec capability, which still apply for each key `branch` leaves out. `mate artifact link` warns about a capability setting that `branch` overrides. With the openspec capability, the file may hold `branch` alone and keeps the built-in stages.
+- A template may hold `{kind}`, such as `{kind}/{ticket}-{workset}`. `mate artifact link` and `mate working worktree` take `--kind <kind>`, and apply offers a kind with a new branch. Link results carry `kinds`.
+- The fixed text of `branch.template` may not read as a Jira key, such as `team-1/`: every branch would seem to carry that ticket.
+- `mate working worktree` gives a new branch the kind of the Workset's branches in its other repositories, and warns when the kinds differ.
+- `mate workflow list --json` prints `worksetBranches`, patterns of the branch names the template gives Worksets, and `worksetIds`, the known Worksets and changes. The VS Code extension marks a worktree whose branch matches with a known id.
+- A branch that another Workset's change records, of any artifact type, is no longer taken for a Workset whose id its name holds, and a new outcome gets no such id. A change that no Workset lists belongs to the recorded Workset its branch names, and a merged or dropped delivery no longer blocks its branch; a dropped one is named.
+- `mate working worktree --json` prints a failed result when it refuses `--ticket` or `--kind`.
+- An existing branch found only by a lower-case key, such as `bugfix/oauth-2-login` for Workset `login`, is used with a warning, since it may be another Workset's.
+- A Workset record names its Workset even when a change's branch name holds another id.
+- Existing branches under the capability's replaced `branchTemplate` or the default template are still found. Keep `branchTemplate` until those branches are recorded or merged.
+- A change without a Workset record keeps its own name as Workset id when its branch only happens to fit the team's template, such as `feature/ABC-123-retry`.
+- `mate workflow branch` reads no Ticket from a Workset id or the template's fixed text.
+- Suggested `mate artifact link` commands name the repository with `--repository`.
+- **Raise the floor.** A `branch` section needs `engines.mate: ">=1.1.0-canary.6"`; an older mate reads such a workflow as invalid.
+- `mate working worktree` now refuses an invalid workflow declaration, as the `mate artifact` commands do.
+- **`mate companion setup --ticket` is gone**, and so is the wizard's Tickets step. Scripts that pass `--ticket` now fail with a hint: drop it, and set `branch.ticket` in `.mate/config/workflow.yaml` for Jira. Setup keeps a `ticket` already saved on the openspec capability, and it still applies while the workflow sets no `branch.ticket`.
+
+### A change keeps its Ticket
+
+- A change may name the Ticket it comes from as `ticket: ABC-123` in the frontmatter of a Markdown file at the root of its folder, for every artifact type. It decides no branch, and submit and publish ignore it.
+- `mate-explore-change` reads a Ticket you name when the session has a tool for your tracker, `mate-propose-change` writes the key into the change, and `mate-apply-change` offers it for a new branch. None of them asks for one.
+- `mate artifact link --json` reports the key as `changeTicket`. `mate workflow branch` names it when no Workset record holds a Ticket, so the pull request body gets its Ticket line. It names none when the changes disagree or the branch name holds only other keys.
+
+### Stage details in `mate workflow list --json`
+
+- **Breaking against the 1.1.0 canaries.** Each entry of a path's `stages` is an object instead of the stage's id: `id`, `label`, `kind` and `optional`, then `steps` and `entry` for a skill stage or `review` for a review stage. Read `stages[].id` where you read `stages[]`. No stable release has this command yet; the output without `--json` is unchanged.
+
+### Workflow files of another tool
+
+- Another tool may keep its workflows in `.mate/config/workflows/`, marked with a top-level `mode` key. Since `1.1.0-canary.0` such a file made every path of the companion invalid, so `mate workflow`, `mate artifact submit` and `mate artifact publish` refused.
+- **A file with `mode: delivery` is a named Delivery Path**, under the rules of every other one. It may also hold `id`, which must equal the file name, and `itemLabel`. After the update such a file shows up as a path. No existing change moves to it, since a change follows only the path it records.
+- mate leaves out a `mode: delivery` file it cannot use, and the other paths keep working. A valid YAML file with any other `mode` is left out too. A file without `mode`, or one that is not valid YAML, still makes every path invalid when it breaks a rule.
+- After the paths, `mate workflow list` names each file it left out, with the reasons for a `mode: delivery` file. `--json` holds them as `leftOut` and `leftOutProblems`. In a companion without a workflow it names none.
+
+### Workflow stages can describe themselves
+
+- A stage in `workflow.yaml` or `workflows/<name>.yaml` takes `description` (what it is for), `when` (when an optional stage is worth running; needs `optional: true`) and `outputs` (what a skill stage must deliver). They are hints: Mate prints them and never evaluates them. The built-in path describes its stages.
+- `mate workflow list --json` prints the texts a stage has, as does `mate workflow steps <stage> --json` for a skill stage.
+- **Update first.** An older Mate reads a file with these keys as invalid, so they need `engines.mate: ">=1.1.0-canary.6"` in the companion's `framework.yaml`. Files without them need no change.
+- A missing `engines.mate` floor is reported once, with the highest version the workflows need and every file that needs it.
+
+### `mate companion update` keeps a higher `engines.mate`
+
+- `mate companion update` stops and changes nothing when the companion's `engines.mate` requires a newer Mate than the newest stable release, also when the range has separate parts (`1.0.0 || >=1.2.0-canary.1`) or the config holds keys this Mate does not know. When the running version meets one part of such a range, the update raises that part and keeps the later ones, so versions the range excludes in between stay excluded. It lowered the range to the running version before, which made workflows that rely on it invalid for the whole team.
+- A companion config that cannot be read fails its own step, `Reading companion config`, instead of being reported as a failed file synchronization.
+
 ### Ticket keys with underscores
 
 - Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).

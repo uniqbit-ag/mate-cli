@@ -29,7 +29,7 @@ import type { BranchOutcome } from "./refresh";
 import { repositoryAccessFor } from "./repository-access";
 import { sourceDir, type ArtifactType } from "./staging/artifact-type";
 import { openspecArtifactType } from "./staging/openspec-type";
-import { preflightGroup } from "./staging/preflight";
+import { preflightGroup, type PreflightResult } from "./staging/preflight";
 import { loadSubmitPaths, type SubmitType } from "./staging/registry";
 import { BUILTIN_ARTIFACT_TYPE } from "../workflow/declaration";
 import {
@@ -292,6 +292,13 @@ async function readySiblings(
   return ready;
 }
 
+const PREFLIGHT_WARNING = {
+  passed: "preflight-skipped",
+  skipped: "preflight-skipped",
+  blocked: "preflight-blocked",
+  postponed: "preflight-postponed",
+} as const;
+
 async function preflight(
   companionPath: string,
   type: ArtifactType,
@@ -312,9 +319,12 @@ async function preflight(
       named.filter((name) => !edited.has(name)),
     );
   }
-  for (const [group, names] of pushing) {
+  const outcomes = new Map<string, Exclude<PreflightResult, { status: "failed" }>>();
+  const unchecked = [...pushing.keys()];
+  while (unchecked.length > 0) {
+    const group = unchecked.shift()!;
     const entries = prepared.filter((entry) => entry.group === group);
-    const outcome = await run(companionPath, group, names, {
+    const outcome = await run(companionPath, group, pushing.get(group)!, {
       ...deps,
       artifactType: type,
       fetch: true,
@@ -327,12 +337,19 @@ async function preflight(
         if (!target) entry.groupRefused = true;
         refused.push(entry);
       }
+      pushing.delete(group);
+      unchecked.push(...outcomes.keys());
+      outcomes.clear();
       continue;
     }
+    outcomes.set(group, outcome);
+  }
+  for (const [group, outcome] of outcomes) {
+    const entries = prepared.filter((entry) => entry.group === group);
     if (outcome.status === "passed" && !outcome.message) continue;
     const warning: SubmitWarning = {
-      kind: outcome.status === "blocked" ? "preflight-blocked" : "preflight-skipped",
-      change: outcome.status === "blocked" ? outcome.change : entries[0]!.change,
+      kind: PREFLIGHT_WARNING[outcome.status],
+      change: "change" in outcome ? outcome.change : entries[0]!.change,
       message: outcome.message!,
     };
     for (const entry of entries) entry.warnings.push(warning);

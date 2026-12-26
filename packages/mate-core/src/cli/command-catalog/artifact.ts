@@ -27,6 +27,7 @@ export const artifactCommands: readonly CommandHelp[] = [
       ...DELIVERY_OPTIONS,
       ["--pr <url>", "Record the pull request"],
       ["--ticket <KEY>", "Use the branch name with this Jira key"],
+      ["--kind <kind>", "Use the branch name with this kind"],
       ["--refresh", "Check in Git whether the branch is merged"],
       ["--fetch", "Fetch first; needs --refresh"],
       ...CONFIRM_OPTIONS,

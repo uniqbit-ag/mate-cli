@@ -97,3 +97,157 @@ describe("mate/no-inline-error-message", () => {
     },
   );
 });
+
+describe("mate/no-inline-slash-path", () => {
+  const rule = "no-inline-slash-path";
+  const inline = `import path from "node:path";
+export const slashed = (file: string) => file.split(path.sep).join("/");
+`;
+
+  test.each([
+    ["split and join", inline],
+    [
+      "replaceAll",
+      `import path from "node:path";\nexport const slashed = (file: string) => file.replaceAll(path.sep, "/");\n`,
+    ],
+    [
+      "a named sep import",
+      `import { sep } from "node:path";\nexport const slashed = (file: string) => file.split(sep).join("/");\n`,
+    ],
+  ])("refuses %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(1);
+  });
+
+  test.each([
+    ["the way back", `file.split("/").join(path.sep)`],
+    ["another separator", `file.split(path.sep).join("-")`],
+    ["a split alone", "file.split(path.sep)"],
+  ])("accepts %s", (_form, expression) => {
+    const source = `import path from "node:path";\nexport const parts = (file: string) => ${expression};\n`;
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/slash-path.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});
+
+describe("mate/no-inline-containment", () => {
+  const rule = "no-inline-containment";
+  const check = (argument: string) => `import path from "node:path";
+export const inside = (root: string, target: string) =>
+  !path.relative(root, target).startsWith(${argument});
+`;
+
+  test.each([
+    ["bare dots", `".."`],
+    ["a template with the separator", "`..${path.sep}`"],
+    ["a concatenated separator", `".." + path.sep`],
+  ])("refuses a check for %s", (_form, argument) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, check(argument))).toBe(1);
+  });
+
+  test("accepts a relative import specifier check", () => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, check(`"../"`))).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/physical-path.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, check(`".."`))).toBe(0);
+    },
+  );
+});
+
+describe("mate/no-inline-optional-read", () => {
+  const rule = "no-inline-optional-read";
+  const source = (body: string) => `import fs from "node:fs/promises";
+import { errnoCode } from "../runtime/errno";
+export async function read(file: string) {
+  ${body}
+}
+`;
+  const RETHROW = `if (errnoCode(error) === "ENOENT") return null; throw error;`;
+  const inline = source(
+    `try { return await fs.readFile(file, "utf8"); } catch (error) { ${RETHROW} }`,
+  );
+
+  test.each([
+    ["try and catch", inline],
+    [
+      "the reversed check",
+      source(
+        `try { return await fs.readFile(file); } catch (error) { if (errnoCode(error) !== "ENOENT") throw error; return null; }`,
+      ),
+    ],
+    [
+      "a read that is parsed in the same block",
+      source(
+        `try { const text = await fs.readFile(file, "utf8"); return JSON.parse(text); } catch (error) { ${RETHROW} }`,
+      ),
+    ],
+    [
+      "a catch call",
+      source(`return fs.readFile(file, "utf8").catch((error: unknown) => { ${RETHROW} });`),
+    ],
+  ])("refuses %s", (_form, text) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, text)).toBe(1);
+  });
+
+  test.each([
+    [
+      "a read that gives other failures an answer too",
+      `try { return await fs.readFile(file); } catch (error) { if (errnoCode(error) === "ENOENT") return null; return "unreadable"; }`,
+    ],
+    [
+      "a missing file reported as an error",
+      `try { return await fs.readFile(file); } catch (error) { if (errnoCode(error) !== "ENOENT") throw error; throw new Error("not installed", { cause: error }); }`,
+    ],
+    [
+      "a block that does more file work",
+      `try { await fs.stat(file); return await fs.readFile(file); } catch (error) { ${RETHROW} }`,
+    ],
+    ["another file call", `try { return await fs.readdir(file); } catch (error) { ${RETHROW} }`],
+  ])("accepts %s", (_form, body) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source(body))).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/read-file-if-exists.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});
+
+describe("mate/no-inline-regexp-escape", () => {
+  const rule = "no-inline-regexp-escape";
+  const escaping = (pattern: string, method = "replace") =>
+    `export const escaped = (text: string) => text.${method}(${pattern}, "\\\\$&");\n`;
+  const inline = escaping("/[.*+?^${}()|[\\]\\\\]/g");
+
+  test.each([
+    ["the full list of characters", inline],
+    ["a list that leaves out a glob's wildcard", escaping("/[.+?^${}()|[\\]\\\\]/g")],
+    ["replaceAll", escaping("/[.*+?^${}()|[\\]\\\\]/g", "replaceAll")],
+  ])("refuses %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(1);
+  });
+
+  test.each([
+    ["escaping for a gitignore pattern", escaping("/[\\\\*?[\\]]/g")],
+    ["another replacement", `export const dots = (text: string) => text.replace(/[.]/g, "-");\n`],
+  ])("accepts %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/escape-regexp.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});

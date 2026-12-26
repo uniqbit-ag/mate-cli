@@ -60,29 +60,184 @@ function writeSkill(root: string, name: string, frontmatter: string): string {
   return file;
 }
 
+async function evaluation(
+  companion: string,
+  action: string,
+  resources: string[],
+  effect = "ask",
+): Promise<{ effect: string; message?: string }> {
+  const { api, hooks } = fakeApi();
+  await registerCompanionAccess(api, companion);
+  const event = { action, resources, effect, message: "acme prompt" };
+  await hooks.get("permission.evaluate")!(event);
+  return event;
+}
+
 describe("companion access registration", () => {
-  test("allows evaluations that touch the companion and keeps every other verdict", async () => {
+  test("approves external-directory access to the companion", async () => {
     const companion = tempDir("mate-add-dir-");
-    const { api, hooks } = fakeApi();
-    await registerCompanionAccess(api, companion);
-    const evaluate = hooks.get("permission.evaluate")!;
 
-    const inside: { resources: string[]; effect: string; message?: string } = {
-      resources: [path.join(companion, "notes.md")],
-      effect: "ask",
-      message: "external directory",
-    };
-    await evaluate(inside);
-    expect(inside).toEqual({ resources: inside.resources, effect: "allow" });
+    const event = await evaluation(companion, "external_directory", [
+      companion,
+      path.join(companion, "notes", "*"),
+    ]);
 
-    const root = { resources: [companion], effect: "ask" };
-    await evaluate(root);
-    expect(root.effect).toBe("allow");
-
-    const outside = { resources: [`${companion}-sibling/notes.md`, "/tmp/acme"], effect: "deny" };
-    await evaluate(outside);
-    expect(outside.effect).toBe("deny");
+    expect(event.effect).toBe("allow");
+    expect(event).not.toHaveProperty("message");
   });
+
+  test("keeps the verdict of another action", async () => {
+    const companion = tempDir("mate-add-dir-action-");
+
+    const event = await evaluation(companion, "shell", [path.join(companion, "bin", "acme-tool")]);
+
+    expect(event).toMatchObject({ effect: "ask", message: "acme prompt" });
+  });
+
+  test("keeps the prompt when a resource is outside the companion or none is named", async () => {
+    const companion = tempDir("mate-add-dir-mixed-");
+
+    const mixed = await evaluation(companion, "external_directory", [
+      path.join(companion, "*"),
+      "/acme/home/*",
+    ]);
+    const none = await evaluation(companion, "external_directory", []);
+
+    expect(mixed.effect).toBe("ask");
+    expect(none.effect).toBe("ask");
+  });
+
+  test("keeps a verdict other than ask", async () => {
+    const companion = tempDir("mate-add-dir-deny-");
+
+    const event = await evaluation(
+      companion,
+      "external_directory",
+      [path.join(companion, "*")],
+      "deny",
+    );
+
+    expect(event.effect).toBe("deny");
+  });
+
+  test("treats a sibling folder as outside the companion", async () => {
+    const companion = path.join(tempDir("mate-add-dir-sibling-"), "acme-companion");
+    fs.mkdirSync(companion);
+    fs.mkdirSync(`${companion}-old`);
+
+    const event = await evaluation(companion, "external_directory", [`${companion}-old/*`]);
+
+    expect(event.effect).toBe("ask");
+  });
+
+  test("never counts a relative resource, even when the working directory is the companion", async () => {
+    const companion = tempDir("mate-add-dir-relative-");
+    const cwd = process.cwd();
+    process.chdir(companion);
+
+    try {
+      const event = await evaluation(companion, "external_directory", ["notes/*"]);
+
+      expect(event.effect).toBe("ask");
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "judges a missing path under a link out of the companion by where it lands",
+    async () => {
+      const companion = tempDir("mate-add-dir-link-");
+      const outside = tempDir("mate-add-dir-outside-");
+      fs.symlinkSync(outside, path.join(companion, "linked"));
+
+      const event = await evaluation(companion, "external_directory", [
+        path.join(companion, "linked", "new", "*"),
+      ]);
+
+      expect(event.effect).toBe("ask");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "keeps the prompt for a link that does not resolve",
+    async () => {
+      const companion = tempDir("mate-add-dir-unresolved-");
+      const outside = tempDir("mate-add-dir-unresolved-outside-");
+      fs.symlinkSync(companion, path.join(outside, "in"));
+      fs.symlinkSync("missing/../in", path.join(outside, "broken"), "dir");
+      fs.symlinkSync("cycle", path.join(companion, "cycle"));
+      fs.symlinkSync("missing", path.join(companion, "dangling"));
+
+      const broken = await evaluation(companion, "external_directory", [
+        path.join(outside, "broken", "*"),
+      ]);
+      const cycle = await evaluation(companion, "external_directory", [
+        path.join(companion, "cycle", "new", "*"),
+      ]);
+      const doubled = await evaluation(companion, "external_directory", [
+        `${companion}/dangling//*`,
+      ]);
+
+      expect(broken.effect).toBe("ask");
+      expect(cycle.effect).toBe("ask");
+      expect(doubled.effect).toBe("ask");
+    },
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "approves a companion spelled through the macOS data volume",
+    async () => {
+      const companion = path.join("/System/Volumes/Data", tempDir("mate-add-dir-volume-"));
+
+      const event = await evaluation(companion, "external_directory", [path.join(companion, "*")]);
+
+      expect(event.effect).toBe("allow");
+    },
+  );
+
+  test("approves a folder that does not exist yet and keeps the prompt when it climbs out", async () => {
+    const companion = tempDir("mate-add-dir-missing-");
+
+    const inside = await evaluation(companion, "external_directory", [
+      path.join(companion, "new", "notes", "*"),
+    ]);
+    const climbing = await evaluation(companion, "external_directory", [
+      `${companion}/new/../../acme/*`,
+    ]);
+
+    expect(inside.effect).toBe("allow");
+    expect(climbing.effect).toBe("ask");
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "approves both spellings of a companion configured through a link",
+    async () => {
+      const companion = tempDir("mate-add-dir-real-");
+      const linked = path.join(tempDir("mate-add-dir-alias-"), "acme-companion");
+      fs.symlinkSync(companion, linked);
+
+      const event = await evaluation(linked, "external_directory", [
+        path.join(companion, "*"),
+        path.join(linked, "*"),
+      ]);
+
+      expect(event.effect).toBe("allow");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "does not follow a trailing glob segment as a file",
+    async () => {
+      const companion = tempDir("mate-add-dir-glob-");
+      const outside = tempDir("mate-add-dir-glob-outside-");
+      fs.symlinkSync(companion, path.join(outside, "*"));
+
+      const event = await evaluation(companion, "external_directory", [path.join(outside, "*")]);
+
+      expect(event.effect).toBe("ask");
+    },
+  );
 
   test("registers companion skills from both skill roots", async () => {
     const companion = tempDir("mate-add-dir-skills-");

@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 import {
   buildArtifactError,
-  isPathInside,
   physicalRoot,
   shouldBlockArtifactWrite,
   type CompanionContext,
@@ -14,6 +13,7 @@ import { resolveArtifactTarget } from "../runtime/artifact-refusal";
 import { checkCommitAttribution } from "../runtime/commit-attribution-guard";
 import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard";
 import { errorMessage } from "../runtime/error-message";
+import { isWithin } from "../runtime/physical-path";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -118,7 +118,7 @@ export async function guardPiToolCall(
       const companionRoot = physicalRoot(context.companionPath);
       const refusal = await checkSecretAccess(secretCall, {
         companionPath: context.companionPath,
-        isCompanionPath: (filePath) => isPathInside(companionRoot, filePath),
+        isCompanionPath: (filePath) => isWithin(filePath, companionRoot),
       });
       if (refusal) return refusal;
     }

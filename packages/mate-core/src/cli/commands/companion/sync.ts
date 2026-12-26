@@ -76,6 +76,7 @@ export async function runCompanionSyncCommand(): Promise<void> {
   }
 
   if (!companionSyncDeps.readCompanionPolicy(companionPath).gitAutoMode) {
+    await companionSyncDeps.loadConfig(companionPath);
     print.error(
       [
         "the companion's Git policy disables synchronization.",

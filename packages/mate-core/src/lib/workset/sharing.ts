@@ -68,6 +68,7 @@ import {
   branchesFrom,
   dependsOnFrom,
   deriveGroups,
+  type WorksetIdOf,
   LINK_ARTIFACTS,
   readFolderLinks,
   readOptional,
@@ -911,12 +912,13 @@ async function pushShare(
 export function remoteOnlyEntries(
   backlog: RemoteBacklog,
   localChanges: ReadonlySet<string>,
+  idOf?: WorksetIdOf,
 ): InventoryWorkset[] {
   const remote = [...backlog.changes.values()]
     .map((change) => change.links)
     .filter((links) => !localChanges.has(links.name));
   return refuseSharedIds(
-    deriveGroups(remote).map((group) => {
+    deriveGroups(remote, undefined, idOf).map((group) => {
       const diagnostics = [...group.diagnostics, ...worksetIdDiagnostics(group.id)];
       return {
         id: group.id,

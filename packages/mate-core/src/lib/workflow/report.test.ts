@@ -46,6 +46,7 @@ function memoryWork(items: Record<string, PathProgress>) {
         workflow: WORKFLOW,
         input: async () => ({ progress, subject: { name } }),
         deliveryRecord: async () => null,
+        ticket: async () => ({ key: null, unclear: false }),
         heldAt: async () => null,
         async recordStep(stage, skill) {
           const steps = (progress.steps as Record<string, string[]>)[stage] ?? [];

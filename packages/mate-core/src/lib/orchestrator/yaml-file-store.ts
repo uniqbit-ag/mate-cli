@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { parse, stringify } from "yaml";
-import { errnoCode } from "../../runtime/errno";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 import { writeAtomic } from "../../runtime/write-atomic";
 
 export abstract class YamlFileStore<T> {
@@ -13,15 +13,8 @@ export abstract class YamlFileStore<T> {
   protected abstract onMissing(): Promise<T>;
 
   async load(): Promise<T> {
-    try {
-      const raw = await fs.readFile(this.configPath, "utf8");
-      return parse(raw) as T;
-    } catch (error) {
-      if (errnoCode(error) === "ENOENT") {
-        return this.onMissing();
-      }
-      throw error;
-    }
+    const raw = await readFileIfExists(this.configPath, "utf8");
+    return raw === null ? this.onMissing() : (parse(raw) as T);
   }
 
   async save(data: T): Promise<void> {

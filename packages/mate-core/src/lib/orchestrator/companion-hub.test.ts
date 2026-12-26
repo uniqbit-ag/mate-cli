@@ -389,3 +389,14 @@ describe("companion hub lifecycle", () => {
     expect(setupConfigs[0]?.allowedAgents).toEqual(["claude", "opencode", "pi", "agy"]);
   });
 });
+
+test("adding to a hub without framework.yaml names hub init and writes nothing", async () => {
+  const root = await makeTempDir("hub-no-settings-");
+  const child = await writeCompanion(root);
+  const hub = path.join(root, "hub");
+  await fs.mkdir(hub);
+
+  await expect(addHubMember(hub, await discoverHubSource(child))).rejects.toThrow("mate hub init");
+
+  expect(await fs.readdir(hub)).toEqual([]);
+});

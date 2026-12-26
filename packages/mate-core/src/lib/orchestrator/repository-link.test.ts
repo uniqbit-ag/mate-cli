@@ -622,7 +622,7 @@ describe("CompanionResolver", () => {
       expect(result).toBeNull();
     });
 
-    test("drops a stale repo-local pointer when no companion links the repo anymore", async () => {
+    test("keeps a pointer to a missing companion when no other companion links the repo", async () => {
       const root = await makeTempDir("resolver-repo-local-stale-");
       const repoPath = path.join(root, "project");
       await fs.mkdir(repoPath, { recursive: true });
@@ -634,18 +634,13 @@ describe("CompanionResolver", () => {
       });
 
       const store = new GlobalConfigStore(path.join(root, "config.yaml"));
-      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+      const before = await fs.readFile(repoLocalRegistryPath(repoPath), "utf8");
 
-      const result = await new CompanionResolver(store).resolve(repoPath);
+      const result = await new CompanionResolver(store).resolveWithDiagnostics(repoPath);
 
-      expect(result).toBeNull();
-      expect(errorSpy).toHaveBeenCalled();
-
-      const rewritten = parse(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8"));
-      expect(rewritten.companions).toEqual([]);
-      expect(rewritten.repository).toEqual({ id: "app", path: repoPath });
-
-      errorSpy.mockRestore();
+      expect(result.match).toBeNull();
+      expect(result.failures.map((failure) => failure.companionPath)).toEqual([goneCompanionPath]);
+      expect(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8")).toBe(before);
     });
 
     test("reports ambiguousMatches when the repo-local registry lists two still-valid companions", async () => {
@@ -801,71 +796,96 @@ describe("CompanionResolver link contract", () => {
     ).save({ repos });
   }
 
-  test("prunes a stale pointer, keeps the live one with its source and other fields, and logs exactly", async () => {
-    const root = await makeTempDir("resolver-contract-stale-");
+  async function linkedToLiveAndMissing(prefix: string) {
+    const root = await makeTempDir(prefix);
     const repoPath = path.join(root, "project");
-    const liveCompanion = path.join(root, "companion-live");
-    const goneCompanion = path.join(root, "companion-gone");
+    const live = path.join(root, "companion-live");
+    const missing = path.join(root, "companion-missing");
     await fs.mkdir(repoPath, { recursive: true });
-    await fs.mkdir(liveCompanion, { recursive: true });
-    const cache = {
+    await fs.mkdir(live, { recursive: true });
+    await new RepoLocalRegistryStore(repoLocalRegistryPath(repoPath)).save({
       repository: { id: "app", path: repoPath },
       companions: [
-        { path: goneCompanion, repositoryId: "app", source: "existing" as const },
-        { path: liveCompanion, repositoryId: "app", source: "git" as const },
+        { path: missing, repositoryId: "app", source: "local" },
+        { path: live, repositoryId: "app", source: "git" },
       ],
-      extra: "kept",
+    });
+    const readRegistry = () => fs.readFile(repoLocalRegistryPath(repoPath), "utf8");
+    return {
+      repoPath,
+      live,
+      missing,
+      readRegistry,
+      resolver: new CompanionResolver(new GlobalConfigStore(path.join(root, "config.yaml"))),
     };
-    await new RepoLocalRegistryStore(repoLocalRegistryPath(repoPath)).save(cache);
+  }
+
+  test("keeps the link to a missing companion, uses the live one and names the folder once", async () => {
+    const { repoPath, live, missing, readRegistry, resolver } = await linkedToLiveAndMissing(
+      "resolver-missing-folder-",
+    );
+    const before = await readRegistry();
     const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      const result = await new CompanionResolver(
-        new GlobalConfigStore(path.join(root, "config.yaml")),
-      ).resolveWithDiagnostics(repoPath, { logFailures: true });
+      const result = await resolver.resolveWithDiagnostics(repoPath, { logFailures: true });
+      await resolver.resolveWithDiagnostics(repoPath, { logFailures: true });
 
-      expect(result.match).toEqual({ companionPath: liveCompanion, repositoryId: "app" });
+      expect(result.match).toEqual({ companionPath: live, repositoryId: "app" });
+      expect(result.failures.map((failure) => failure.companionPath)).toEqual([missing]);
       expect(errorSpy).toHaveBeenCalledTimes(1);
-      expect(errorSpy).toHaveBeenCalledWith(
-        `mate: dropping stale repo-local companion pointer (no longer exists): ${goneCompanion}`,
-      );
+      const [line] = errorSpy.mock.calls[0] as [string];
+      expect(line).toContain(missing);
+      expect(line).toContain("mate companion link");
     } finally {
       errorSpy.mockRestore();
     }
-
-    const rewritten = parse(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8"));
-    expect(rewritten).toEqual({
-      repository: { id: "app", path: repoPath },
-      companions: [{ path: liveCompanion, repositoryId: "app", source: "git" }],
-      extra: "kept",
-    });
+    expect(await readRegistry()).toBe(before);
   });
 
-  test("still rewrites the file but prints nothing when logging is disabled", async () => {
-    const root = await makeTempDir("resolver-contract-stale-quiet-");
-    const repoPath = path.join(root, "project");
-    const liveCompanion = path.join(root, "companion-live");
-    await fs.mkdir(repoPath, { recursive: true });
-    await fs.mkdir(liveCompanion, { recursive: true });
-    await new RepoLocalRegistryStore(repoLocalRegistryPath(repoPath)).save({
-      companions: [
-        { path: path.join(root, "companion-gone"), repositoryId: "app" },
-        { path: liveCompanion, repositoryId: "app" },
-      ],
-    });
+  test("a companion folder that comes back is a match again", async () => {
+    const { repoPath, live, missing, resolver } = await linkedToLiveAndMissing(
+      "resolver-folder-returns-",
+    );
+    await resolver.resolveWithDiagnostics(repoPath);
+    await fs.mkdir(missing);
+
+    const result = await resolver.resolveWithDiagnostics(repoPath);
+
+    expect(result.ambiguousMatches.map((match) => match.companionPath)).toEqual([missing, live]);
+    expect(result.failures).toEqual([]);
+  });
+
+  test("prints nothing about a missing companion when logging is disabled", async () => {
+    const { repoPath, missing, resolver } = await linkedToLiveAndMissing("resolver-missing-quiet-");
     const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      await new CompanionResolver(
-        new GlobalConfigStore(path.join(root, "config.yaml")),
-      ).resolveWithDiagnostics(repoPath);
+      const { failures } = await resolver.resolveWithDiagnostics(repoPath);
+      expect(failures.map((failure) => failure.companionPath)).toEqual([missing]);
       expect(errorSpy).not.toHaveBeenCalled();
     } finally {
       errorSpy.mockRestore();
     }
+  });
 
-    const rewritten = parse(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8"));
-    expect(rewritten.companions).toEqual([{ path: liveCompanion, repositoryId: "app" }]);
+  test("a scan match does not replace the link to a missing companion", async () => {
+    const root = await makeTempDir("resolver-missing-scan-");
+    const repoPath = path.join(root, "project");
+    const other = path.join(root, "companion-other");
+    await fs.mkdir(repoPath, { recursive: true });
+    await new RepoLocalRegistryStore(repoLocalRegistryPath(repoPath)).save({
+      companions: [{ path: path.join(root, "companion-missing"), repositoryId: "app" }],
+    });
+    await writeCompanionRegistry(other, [{ id: "app", path: repoPath }]);
+    const globalStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalStore.register(other);
+    const before = await fs.readFile(repoLocalRegistryPath(repoPath), "utf8");
+
+    const result = await new CompanionResolver(globalStore).resolveWithDiagnostics(repoPath);
+
+    expect(result.match?.companionPath).toBe(other);
+    expect(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8")).toBe(before);
   });
 
   test("walks up from a subdirectory to the nearest repo-local registry", async () => {

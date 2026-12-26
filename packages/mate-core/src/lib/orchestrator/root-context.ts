@@ -9,8 +9,8 @@ import {
 import { ConfigStore, defaultConfig, mergeWithDefaults } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, LinkedRepository } from "./types";
+import { CompanionUnavailableError, missingFoldersError } from "./companion-unavailable";
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
-import { errnoCode } from "../../runtime/errno";
 
 /** Root classification shared by install and doctor. `core` = no configured root. */
 export type RootKind = "core" | "working" | "companion" | "hub";
@@ -28,11 +28,13 @@ export interface RootContext {
   /** Repo-local `registry.yaml` repository entry for cwd, when present. */
   linkedRepository: LinkedRepository | null;
   resolution: CompanionResolutionResult;
+  /** Why the companion cannot be used, with the remedies: its `framework.yaml` or every linked folder is missing. */
+  unavailable?: string;
 }
 
 export interface RootContextDeps {
   globalConfigStore?: GlobalConfigStore;
-  /** `false` resolves without repairing the repo-local registry. */
+  /** `false` resolves without writing the repo-local registry. */
   write?: boolean;
 }
 
@@ -55,21 +57,16 @@ export async function localRootKind(folder: string): Promise<Exclude<RootKind, "
 
 async function loadRootConfig(
   rootPath: string,
-  write?: boolean,
-  failures: CompanionResolutionResult["failures"] = [],
-): Promise<FrameworkConfig> {
+  failures: CompanionResolutionResult["failures"],
+): Promise<{ config: FrameworkConfig; unavailable?: string }> {
   const configPath = frameworkConfigPath(rootPath);
-  const missing =
-    write === false &&
-    (await fs.access(configPath).then(
-      () => false,
-      (error: unknown) => errnoCode(error) === "ENOENT",
-    ));
-  if (missing) {
+  try {
+    return { config: mergeWithDefaults(await new ConfigStore(configPath).load()) };
+  } catch (error) {
+    if (!(error instanceof CompanionUnavailableError)) throw error;
     failures.push({ companionPath: rootPath, message: `${configPath} is missing.` });
-    return mergeWithDefaults(defaultConfig());
+    return { config: mergeWithDefaults(defaultConfig()), unavailable: error.message };
   }
-  return mergeWithDefaults(await new ConfigStore(configPath).load());
 }
 
 export async function resolveRootContext(
@@ -83,12 +80,13 @@ export async function resolveRootContext(
   if (envRootPath) {
     const rootPath = path.resolve(envRootPath);
     const resolution = emptyResolution();
-    const config = await loadRootConfig(rootPath, deps.write, resolution.failures);
+    const { config, unavailable } = await loadRootConfig(rootPath, resolution.failures);
     return {
       kind: kindForConfig(config),
       origin: "env",
       rootPath,
       config,
+      unavailable,
       repositoryId: process.env.MATE_REPO_ID ?? linkedRepository?.id,
       linkedRepository,
       resolution,
@@ -99,23 +97,29 @@ export async function resolveRootContext(
   const resolution = await resolver.resolveWithDiagnostics(resolvedCwd, { write: deps.write });
   if (resolution.match) {
     const rootPath = resolution.match.companionPath;
-    const config = await loadRootConfig(rootPath, deps.write, resolution.failures);
+    const { config, unavailable } = await loadRootConfig(rootPath, resolution.failures);
     return {
       kind: kindForConfig(config),
       origin: "registry",
       rootPath,
       config,
+      unavailable,
       repositoryId: linkedRepository?.id ?? resolution.match.repositoryId,
       linkedRepository,
       resolution,
     };
   }
 
+  const missingFolders = resolution.failures.map((failure) => failure.companionPath);
+  const everyLinkMissing =
+    missingFolders.length > 0 ? missingFoldersError(missingFolders).message : undefined;
   const localRoot = await findConfiguredRoot(resolvedCwd);
   if (localRoot) {
-    const config = await loadRootConfig(localRoot);
+    const { config, unavailable } = await loadRootConfig(localRoot, resolution.failures);
+    const kind = kindForConfig(config);
     return {
-      kind: kindForConfig(config),
+      kind,
+      unavailable: unavailable ?? (kind === "working" ? everyLinkMissing : undefined),
       origin: "local",
       rootPath: localRoot,
       config,
@@ -124,7 +128,13 @@ export async function resolveRootContext(
     };
   }
 
-  return { kind: "core", origin: "none", linkedRepository, resolution };
+  return {
+    kind: "core",
+    origin: "none",
+    linkedRepository,
+    resolution,
+    unavailable: everyLinkMissing,
+  };
 }
 
 async function findConfiguredRoot(cwd: string): Promise<string | null> {

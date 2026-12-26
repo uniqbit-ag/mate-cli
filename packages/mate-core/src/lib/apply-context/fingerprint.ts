@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { isSecretFile, type SecretPolicy } from "../../runtime/secret-patterns";
 import type { ApplyPayload, ArtifactFingerprint } from "./protocol";
+import { isWithin } from "../../runtime/physical-path";
 
 export interface FingerprintOptions {
   /** Directories a referenced file must resolve into; nothing outside them is read. */
@@ -34,11 +35,6 @@ interface TrackedTask {
 
 function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
-}
-
-function isUnder(child: string, root: string): boolean {
-  const relative = path.relative(root, child);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function referencedPaths(payload: ApplyPayload): string[] | string {
@@ -144,7 +140,7 @@ export async function fingerprintArtifacts(
     } catch {
       return { ok: false, reason: `${filePath} is unreadable` };
     }
-    if (!roots.some((root) => isUnder(resolved, root))) {
+    if (!roots.some((root) => isWithin(resolved, root))) {
       return { ok: false, reason: `${filePath} is outside the companion and Working Repository` };
     }
     if (isSecretFile(resolved, options.secretPolicy)) {

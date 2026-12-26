@@ -1,6 +1,6 @@
 import { commandError, warning } from "../../../output";
 import { print } from "../../../print";
-import { TICKETS_OFF } from "../../../../lib/delivery/branches";
+import { TICKETS_OFF, unusableKind } from "../../../../lib/delivery/branches";
 import type { Delivery, UnscopedDelivery } from "../../../../lib/delivery/record";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
 import type { DeliveryRefusal } from "../../../../lib/delivery/record-delivery";
@@ -108,6 +108,7 @@ export function sharedRefusalMessage(
   if (refusal.reason === "tickets-off") {
     return `mate: ${TICKETS_OFF}`;
   }
+  if (refusal.reason === "unknown-kind") return `mate: ${unusableKind(refusal.kind, refusal)}`;
   if (refusal.reason === "delivery-none") {
     return `mate: ${refusal.change} is a ${refusal.type} change, and the type ${refusal.type} touches no Working Repository (delivery: none); it takes no delivery branch. Nothing was recorded.`;
   }
@@ -116,10 +117,10 @@ export function sharedRefusalMessage(
   }
   if (refusal.reason === "no-resolved-branch") {
     const reasons = refusal.diagnostics.length > 0 ? ` (${refusal.diagnostics.join(" ")})` : "";
-    return `mate: ${refusal.change} has no Delivery Branch to name with a ticket${reasons}; pass --branch instead.`;
+    return `mate: ${refusal.change} has no Delivery Branch to name with a ticket or kind${reasons}; pass --branch instead.`;
   }
   if (refusal.reason === "settled-delivery") {
-    return `mate: ${refusal.change} records ${refusal.delivery} for ${refusal.repository}; a ticket does not replace it, pass --branch to relink.`;
+    return `mate: ${refusal.change} records ${refusal.delivery} for ${refusal.repository}; a ticket or kind does not replace it, pass --branch to relink.`;
   }
   if (refusal.reason === "uncommitted-work") {
     return `mate: ${refusal.change} is not submitted: ${refusal.branch} counts or is suggested as merged in ${refusal.repository}, but ${refusal.worktree} holds uncommitted changes to tracked files. Commit or stash them, then submit again.`;

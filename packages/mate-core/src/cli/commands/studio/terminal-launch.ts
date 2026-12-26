@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { FRAMEWORK_NAME } from "../../../framework";
 import { ConfigStore, mergeWithDefaults } from "../../../lib/orchestrator/config-store";
 import {
   effectiveStudioAgent,
@@ -24,7 +25,7 @@ import {
   type TerminalAgent,
   type TerminalLaunchResolution,
 } from "./terminal";
-import { frameworkConfigPath } from "../../../runtime/framework";
+import { frameworkConfigPath, readFrameworkKind } from "../../../runtime/framework";
 
 /** Agents the companion allows and this installation can start. */
 export async function launchableAgents(
@@ -149,6 +150,11 @@ export function createLaunchResolver(
       };
     }
     if (!(await agents(companion.path)).includes(agent as TerminalAgent)) {
+      if ((await readFrameworkKind(companion.path)).kind === "absent") {
+        return {
+          reason: `the companion's framework.yaml is missing; restore it from Git, or run \`${FRAMEWORK_NAME} companion setup\` in the companion`,
+        };
+      }
       return { reason: `${agent} is not allowed by this companion or is not installed` };
     }
     const launch = {

@@ -22,7 +22,8 @@ describe("import-free runtime leaves", () => {
       "./handoff",
     ]);
     expect(specifiers("../lib/workflow/handoff.ts")).toEqual(["../../runtime/skill-prefix"]);
-    expect(specifiers("skill-prefix.ts")).toEqual(["./agent-runtimes"]);
+    expect(specifiers("skill-prefix.ts")).toEqual(["./agent-runtimes", "./escape-regexp"]);
+    expect(specifiers("escape-regexp.ts")).toEqual([]);
   });
 
   test("Studio's browser bundle can load the spec graph model", () => {

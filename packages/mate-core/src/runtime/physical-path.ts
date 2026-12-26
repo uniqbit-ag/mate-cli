@@ -63,6 +63,11 @@ export function isWithin(target: string, root: string): boolean {
   );
 }
 
+/** {@link isWithin}, except that `root` itself is not inside. */
+export function isStrictlyWithin(target: string, root: string): boolean {
+  return isWithin(target, root) && path.relative(root, target) !== "";
+}
+
 /** Windows also spells a folder by its 8.3 short name, which no letter-case comparison matches. */
 function isSpellingOf(real: string, walked: string): boolean {
   return process.platform === "win32" || foldCase(real) === foldCase(walked);

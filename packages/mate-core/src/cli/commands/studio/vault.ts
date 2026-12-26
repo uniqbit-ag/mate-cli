@@ -7,7 +7,9 @@ import { spawn } from "node:child_process";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
 import { errnoCode } from "../../../runtime/errno";
+import { slashPath } from "../../../runtime/slash-path";
 import { realpathSync } from "../../../runtime/real-path";
+import { isStrictlyWithin, isWithin } from "../../../runtime/physical-path";
 
 export interface VaultTreeNode {
   name: string;
@@ -116,14 +118,6 @@ function isMarkdown(requestedPath: string): boolean {
   return MARKDOWN_EXTENSIONS.has(path.extname(requestedPath).toLowerCase());
 }
 
-function inside(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate);
-  return (
-    relative === "" ||
-    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
-  );
-}
-
 async function realpathContaining(candidate: string): Promise<string> {
   let current = candidate;
   while (true) {
@@ -154,7 +148,7 @@ export async function resolveVaultPath(
     throw new VaultPathError("the selected Companion Repository is unavailable");
   });
   const lexical = path.resolve(root, requestedPath);
-  if (!inside(root, lexical))
+  if (!isWithin(lexical, root))
     throw new VaultPathError("the requested path leaves the companion root");
 
   let absolute: string;
@@ -163,11 +157,11 @@ export async function resolveVaultPath(
   } catch (error) {
     if (errnoCode(error) !== "ENOENT") throw error;
     const containing = await realpathContaining(path.dirname(lexical));
-    if (!inside(root, containing))
+    if (!isWithin(containing, root))
       throw new VaultPathError("the requested path leaves the companion root");
     absolute = lexical;
   }
-  if (!inside(root, absolute))
+  if (!isWithin(absolute, root))
     throw new VaultPathError("the requested path leaves the companion root");
 
   try {
@@ -181,7 +175,7 @@ export async function resolveVaultPath(
   return {
     root,
     absolute,
-    relative: path.relative(root, absolute).replaceAll(path.sep, "/") || requestedPath,
+    relative: slashPath(path.relative(root, absolute)) || requestedPath,
   };
 }
 
@@ -227,7 +221,7 @@ async function containedFile(
 ): Promise<boolean> {
   try {
     const resolved = await vaultFs.realpath(path.join(root, relative));
-    return inside(root, resolved) && (await vaultFs.stat(resolved)).isFile();
+    return isWithin(resolved, root) && (await vaultFs.stat(resolved)).isFile();
   } catch {
     return false;
   }
@@ -253,7 +247,7 @@ async function walkFiles(
     let stats: Stats;
     try {
       resolved = await vaultFs.realpath(path.join(current, entry.name));
-      if (!inside(root, resolved)) continue;
+      if (!isWithin(resolved, root)) continue;
       stats = await vaultFs.stat(resolved);
     } catch {
       continue;
@@ -437,7 +431,7 @@ const observeNow = (root: string, relative: string): Promise<VaultFile | null> =
   try {
     const candidate = path.resolve(root, relative);
     const resolved = realpathSync(candidate);
-    if (!inside(root, resolved) || !isMarkdown(relative)) return Promise.resolve(null);
+    if (!isWithin(resolved, root) || !isMarkdown(relative)) return Promise.resolve(null);
     const content = fs.readFileSync(resolved, "utf8");
     return Promise.resolve({
       path: path.relative(root, resolved),
@@ -642,7 +636,8 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
       return;
     }
     const relative = path.normalize(String(filename));
-    if (relative.startsWith("..") || relative.split(path.sep).includes(".git")) return;
+    if (!isWithin(path.join(root, relative), root) || relative.split(path.sep).includes(".git"))
+      return;
     const unlisted = firstUnlisted(root, relative);
     if (unlisted === null) {
       onDirectoryEvent(root, root, relative);
@@ -676,7 +671,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     }
     const absolute = path.resolve(directory, String(filename));
     const relative = path.relative(root, absolute);
-    if (!relative || relative.startsWith("..") || relative.split(path.sep).includes(".git")) return;
+    if (!isStrictlyWithin(absolute, root) || relative.split(path.sep).includes(".git")) return;
     if (!isMarkdown(relative)) {
       if (recursivelyWatchedRoots.has(root)) {
         void changedDirectory(root, absolute).catch(() => invalidate(root));

@@ -28,6 +28,10 @@ async function scratch(): Promise<{ root: string; companionPath: string }> {
   roots.push(root);
   const companionPath = path.join(root, "companion");
   await fs.mkdir(path.join(companionPath, ".mate", "config"), { recursive: true });
+  await fs.writeFile(
+    path.join(companionPath, ".mate", "config", "framework.yaml"),
+    "type: companion\n",
+  );
   return { root, companionPath };
 }
 

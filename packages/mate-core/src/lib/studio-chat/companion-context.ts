@@ -8,6 +8,7 @@ import { isWithin, physicalPath } from "../../runtime/physical-path";
 import { FRONTMATTER_PATTERN, readFrontmatter } from "../frontmatter";
 import { readCompanionConfig } from "../orchestrator/config-store";
 import type { FrameworkConfig } from "../orchestrator/types";
+import { slashPath } from "../../runtime/slash-path";
 
 export interface CompanionSkill {
   name: string;
@@ -38,7 +39,7 @@ async function skillFiles(
       .filter((entry) => entry.isFile())
       .map(async (entry) => {
         const absolute = path.join(entry.parentPath, entry.name);
-        const relative = path.relative(dir, absolute).split(path.sep).join("/");
+        const relative = slashPath(path.relative(dir, absolute));
         if (relative === "SKILL.md") return null;
         const content = await textFile(absolute, realRoot);
         return content === null ? null : { path: relative, content };

@@ -4,6 +4,7 @@ import { companionGit, LITERAL_PATHSPECS } from "../../runtime/companion-git";
 import { errorMessage } from "../../runtime/error-message";
 import { isSubmittedName } from "../../runtime/pending-records";
 import { changeNames, locate } from "../change-layout";
+import { declaredTicket, type DeclaredTicket } from "../delivery/overlap";
 import {
   fixedPathProblem,
   readDeliveryRecord,
@@ -14,7 +15,6 @@ import {
 import type { ArtifactType } from "../delivery/staging/artifact-type";
 import {
   defaultArtifactType,
-  describeWorkflowProblems,
   submitArtifactType,
   submitTypesOf,
 } from "../delivery/staging/registry";
@@ -22,12 +22,12 @@ import {
   DEFAULT_PATH,
   pathNames,
   readWorkflows,
-  unknownPath,
   workflowOf,
   type Workflow,
   type WorkflowPaths,
 } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
+import { slashPath } from "../../runtime/slash-path";
 
 export interface WorkInput {
   progress: PathProgress;
@@ -53,6 +53,8 @@ export interface WorkItem {
   input(options?: WorkInputOptions): Promise<WorkInput>;
   /** Its Delivery Record; null without one. Throws on a record that cannot be read. */
   deliveryRecord(): Promise<DeliveryRecord | null>;
+  /** The Ticket its artifacts name as its origin. */
+  ticket(): Promise<DeclaredTicket>;
   /**
    * Where `ref` of the companion holds it: its folder, companion-relative, and the commit of
    * `ref` that last changed the folder. Null when `ref` does not hold it. Local Git only.
@@ -120,21 +122,6 @@ export async function findChangeInLinkedCompanions(
   return others.filter((_, index) => held[index]);
 }
 
-/**
- * The active work of path `name`'s submit type (`default` when absent); none without a workflow.
- * Throws on an invalid declaration or an unknown path.
- */
-export async function pathChanges(companionPath: string, name?: string): Promise<string[]> {
-  const verdict = readWorkflows(companionPath);
-  if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.file, verdict.problems));
-  if (verdict.paths === null) return [];
-  const workflow = workflowOf(verdict.paths, name);
-  if (!workflow) {
-    throw new Error(unknownPath(name ?? DEFAULT_PATH, pathNames(verdict.paths)));
-  }
-  return openWork(companionPath, onePath(workflow)).names();
-}
-
 const HELD_BUDGET_MS = 5_000;
 
 export function openWork(
@@ -174,7 +161,7 @@ export function openWork(
         ...(record?.state ? { state: record.state } : {}),
         ...(plan ? { plan: { valid, ...plan } } : {}),
       };
-      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const folder = slashPath(path.relative(companionPath, dir));
       const deliveries = record?.deliveries.filter((entry) => entry.branch !== undefined) ?? [];
       const awaiting = deliveries.filter(
         (entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true,
@@ -192,9 +179,10 @@ export function openWork(
       };
     },
     deliveryRecord: () => readDeliveryRecord(dir),
+    ticket: () => declaredTicket(dir),
     async heldAt(ref) {
       if (!isSubmittedName(name)) return null;
-      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const folder = slashPath(path.relative(companionPath, dir));
       const git = companionGit(companionPath, { prompt: "never", budgetMs: HELD_BUDGET_MS });
       const held = await git.run(["cat-file", "-e", `${ref}:${folder}`]);
       if (held.status !== 0) return null;

@@ -222,11 +222,13 @@ export interface CompanionResolutionResult {
   /** Every companion linking the repository `match` links, one per companion, when more than one does; else empty. */
   ambiguousMatches: CompanionMatch[];
   failures: CompanionResolutionFailure[];
+  /** Every linked companion is missing, and `match` only lists the repository: its link is not to be recorded. */
+  standIn?: true;
 }
 
 interface ResolveOptions {
   logFailures?: boolean;
-  /** `false` looks up without the self-heal or the stale-pointer prune. */
+  /** `false` looks up without the self-heal. */
   write?: boolean;
   /** Only links recorded for `cwd` itself: none inherited from an ancestor folder or another Checkout of the clone. */
   own?: boolean;
@@ -246,25 +248,13 @@ async function readLinkRegistry(registryPath: string): Promise<LinkRegistry | nu
   }
 }
 
-async function saveRepoLocalRegistryWithoutProjection(
-  registryPath: string,
-  changes: Partial<RepoLocalRegistry> & Pick<RepoLocalRegistry, "companions">,
-  { replaceUnreadable }: { replaceUnreadable: boolean },
-): Promise<void> {
-  const store = new RepoLocalRegistryStore(registryPath);
-  const current = replaceUnreadable ? await store.load().catch(() => ({})) : await store.load();
-  await store.save({ ...current, ...changes });
-}
-
 async function writeRepoLocalCache(folder: string, match: CompanionMatch): Promise<void> {
-  await saveRepoLocalRegistryWithoutProjection(
-    repoLocalRegistryPath(folder),
-    {
-      repository: { id: match.repositoryId, path: folder },
-      companions: [{ path: match.companionPath, repositoryId: match.repositoryId }],
-    },
-    { replaceUnreadable: true },
-  );
+  const store = new RepoLocalRegistryStore(repoLocalRegistryPath(folder));
+  await store.save({
+    ...(await store.load().catch(() => ({}))),
+    repository: { id: match.repositoryId, path: folder },
+    companions: [{ path: match.companionPath, repositoryId: match.repositoryId }],
+  });
 }
 
 export class CompanionResolver {
@@ -280,10 +270,19 @@ export class CompanionResolver {
   ): Promise<CompanionResolutionResult> {
     const resolvedCwd = path.resolve(cwd);
 
-    const repoLocalResult = await this.resolveFromRepoLocalRegistry(resolvedCwd, options);
-    if (repoLocalResult) return repoLocalResult;
-
-    return this.resolveFromGlobalRegistry(resolvedCwd, options);
+    const { matches, missing } = await this.readRepoLocalLinks(resolvedCwd, options);
+    if (options.logFailures) reportMissingFolders(missing);
+    if (isNonEmpty(matches)) return { ...resolvedTo(matches), failures: missing };
+    const linked = missing.length > 0;
+    const scanned = await this.resolveFromGlobalRegistry(resolvedCwd, {
+      ...options,
+      write: options.write !== false && !linked,
+    });
+    return {
+      ...scanned,
+      failures: missing,
+      ...(linked && scanned.match ? { standIn: true as const } : {}),
+    };
   }
 
   private async resolveFromGlobalRegistry(
@@ -336,58 +335,54 @@ export class CompanionResolver {
     return resolvedTo(matches);
   }
 
-  private async resolveFromRepoLocalRegistry(
+  private async readRepoLocalLinks(
     resolvedCwd: string,
     options: ResolveOptions,
-  ): Promise<CompanionResolutionResult | null> {
+  ): Promise<RepoLocalLinks> {
+    const none: RepoLocalLinks = { matches: [], missing: [] };
     const found = await findRepoLocalRegistryFile(resolvedCwd);
-    if (!found || (options.own && found.repoRoot !== resolvedCwd)) return null;
+    if (!found || (options.own && found.repoRoot !== resolvedCwd)) return none;
 
     const registry = await readLinkRegistry(found.registryPath);
-    if (!registry) return null;
+    if (!registry) return none;
     const named = registry.repository?.path;
-    if (typeof named === "string" && namesOtherCheckout(found.repoRoot, named)) return null;
-    const pointers = registry.companions;
+    if (typeof named === "string" && namesOtherCheckout(found.repoRoot, named)) return none;
 
-    if (pointers.length === 0) return null;
-
-    const checkedPointers = await Promise.all(
-      pointers.map(async (pointer) => {
+    const links = await Promise.all(
+      registry.companions.map(async (pointer) => {
         const companionPath = path.resolve(pointer.path);
-        return { pointer, companionPath, exists: await pathIsDirectory(companionPath) };
+        return {
+          match: { companionPath, repositoryId: pointer.repositoryId },
+          exists: await pathIsDirectory(companionPath),
+        };
       }),
     );
-    const live = checkedPointers.filter((entry) => entry.exists);
-    const stale = checkedPointers.filter((entry) => !entry.exists);
-
-    if (options.logFailures) {
-      for (const { companionPath } of stale) {
-        console.error(
-          `mate: dropping stale repo-local companion pointer (no longer exists): ${companionPath}`,
-        );
-      }
-    }
-
-    if (stale.length > 0 && options.write !== false) {
-      const survivors: RepoLocalCompanionPointer[] = live.map(({ pointer, companionPath }) => ({
-        path: companionPath,
-        repositoryId: pointer.repositoryId,
-        source: pointer.source,
-      }));
-      await saveRepoLocalRegistryWithoutProjection(
-        found.registryPath,
-        { companions: survivors },
-        { replaceUnreadable: false },
-      );
-    }
-
-    const matches = uniqueByCompanion(
-      live.map(({ pointer, companionPath }) => ({
-        companionPath,
-        repositoryId: pointer.repositoryId,
+    const linked = (exists: boolean) =>
+      uniqueByCompanion(links.filter((link) => link.exists === exists).map((link) => link.match));
+    return {
+      matches: linked(true),
+      missing: linked(false).map((match) => ({
+        companionPath: match.companionPath,
+        message: `the companion folder is missing; its link is kept. Run \`${FRAMEWORK_NAME} companion link\` in ${found.repoRoot} to replace it.`,
       })),
-    );
-    return isNonEmpty(matches) ? resolvedTo(matches) : null;
+    };
+  }
+}
+
+interface RepoLocalLinks {
+  matches: CompanionMatch[];
+  /** Linked companions whose folder does not exist; their pointers stay in the file. */
+  missing: CompanionResolutionFailure[];
+}
+
+const reportedMissingFolders = new Set<string>();
+
+/** Prints each missing linked folder on stderr, once per process. */
+export function reportMissingFolders(failures: CompanionResolutionFailure[]): void {
+  for (const { companionPath, message } of failures) {
+    if (reportedMissingFolders.has(companionPath)) continue;
+    reportedMissingFolders.add(companionPath);
+    console.error(`${FRAMEWORK_NAME}: ${companionPath}: ${message}`);
   }
 }
 

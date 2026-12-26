@@ -16,6 +16,7 @@ import type { LaunchContext } from "../../../../lib/orchestrator/framework-conte
 import { ARCHIVE_ALIAS_NOTE, ARCHIVE_DEPRECATION, runArtifactArchiveCommand } from "./archive";
 import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { runArtifactSubmitCommand, type SubmitCommandDeps } from "./submit";
+import { writeCompanionSettings } from "../../../../../test/companion-settings";
 
 const REPO = "acme/acme-app";
 let companion: string;
@@ -104,6 +105,7 @@ async function run(
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "artifact-submit-"));
+  await writeCompanionSettings(companion);
   await fs.mkdir(changeDir("x"), { recursive: true });
   await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n");
   pushed = [];
@@ -154,6 +156,43 @@ describe("mate artifact submit", () => {
     });
     expect(pushed).toEqual([["x"]]);
     expect(process.exitCode).toBe(0);
+  });
+
+  test("a left-out workflow file changes nothing, a damaged one refuses", async () => {
+    const config = path.join(companion, ".mate", "config");
+    const file = path.join(config, "workflows", "acme-review.yaml");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
+    const without = await run(["x", "--skip-branch"]);
+    expect(without[0]).toMatchObject({ status: "submitted" });
+
+    for (const text of [
+      "version: 1\nid: acme-review\nitemLabel: Case\nmode: workspace\nartifact: { folder: cases }\n",
+      `version: 1
+mode: delivery
+stages:
+  - id: apply
+    description: Code it.
+    steps: [{ skill: mate-apply-change }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+    ]) {
+      await fs.writeFile(file, text);
+      expect(await run(["x", "--skip-branch"])).toEqual(without);
+    }
+
+    pushed = [];
+    await fs.writeFile(file, "mode: delivery\nstages: [\n");
+    out = [];
+    err = [];
+    await runArtifactSubmitCommand(["x", "--skip-branch"], deps());
+    expect(err.join("\n")).toContain(".mate/config/workflows/acme-review.yaml");
+    expect(pushed).toEqual([]);
+    expect(process.exitCode).toBe(1);
   });
 
   test("a waiting group is an answer, not a refusal, and changes no state", async () => {

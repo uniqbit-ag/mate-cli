@@ -104,14 +104,24 @@ export interface WorkflowStep {
   own?: true;
 }
 
-interface StageBase {
+/** What a declaration says about a stage in words. Printed only; Mate never evaluates it. */
+export interface StageTexts {
+  /** What the stage is for. */
+  description?: string;
+  /** When an optional stage is worth running. */
+  when?: string;
+  /** What a skill stage must deliver. */
+  outputs?: string;
+}
+
+interface StageBase extends Pick<StageTexts, "description" | "when"> {
   id: string;
   label: string;
   optional: boolean;
   source: WorkflowSource;
 }
 
-export interface WorkflowSkillStage extends StageBase {
+export interface WorkflowSkillStage extends StageBase, Pick<StageTexts, "outputs"> {
   kind: "skill";
   steps: WorkflowStep[];
   /** The skill the stage is started with: its first step's. */
@@ -127,6 +137,17 @@ export interface WorkflowReviewStage extends StageBase {
 }
 
 export type WorkflowStage = WorkflowSkillStage | WorkflowReviewStage;
+
+/** The texts `stage` has, without a key for one it lacks. */
+export function stageTexts(stage: WorkflowStage): StageTexts {
+  const { description, when } = stage;
+  const outputs = stage.kind === "skill" ? stage.outputs : undefined;
+  return {
+    ...(description === undefined ? {} : { description }),
+    ...(when === undefined ? {} : { when }),
+    ...(outputs === undefined ? {} : { outputs }),
+  };
+}
 
 /** A hook of a declared artifact type: code Mate ships, or a command run with `sh -c`. */
 export type WorkflowHook = { builtin: string } | { run: string };
@@ -166,17 +187,40 @@ export const usesArtifactPathSyntax = (workflow: Workflow): boolean =>
   (workflow.stages.some((stage) => stage.source === "default") ||
     workflow.artifacts.some((type) => deliversNothing(type) || isArchiveOnly(type.hooks.apply)));
 
+/** Whether a declared stage has {@link StageTexts}, which older Mates refuse as unknown keys. */
+export const usesStageTexts = (workflow: Workflow): boolean =>
+  workflow.stages.some(
+    (stage) => stage.source === "declared" && Object.keys(stageTexts(stage)).length > 0,
+  );
+
+export type WorkflowTicket = "none" | "jira";
+
+/** How the workflow names and protects branches; each absent key falls back on its own. */
+export interface WorkflowBranch {
+  /** Delivery Branch template; absent means the legacy or default one. */
+  template?: string;
+  /** Kinds `{kind}` may take, default first; empty without `{kind}`. */
+  kinds: string[];
+  /** Ticket format; absent means the legacy setting or `none`. */
+  ticket?: WorkflowTicket;
+  /** Protected branch patterns; absent means the legacy ones. */
+  protected?: string[];
+}
+
 export interface Workflow {
   /** Companion-relative path of the declaration; null when the companion has none. */
   file: string | null;
   stages: WorkflowStage[];
   artifacts: DeclaredArtifactType[];
+  branch?: WorkflowBranch;
   /** The type submit handles: a declared one or {@link BUILTIN_ARTIFACT_TYPE}. */
   submitArtifact: string;
   warnings: string[];
   /** A named path's `label` and `description`; the default path has neither. */
   label?: string;
   description?: string;
+  /** What a `mode: delivery` file calls one piece of work on its path; mate prints it nowhere. */
+  itemLabel?: string;
 }
 
 /** A problem at a key path such as `stages[3].steps[1].skill`, prefixed by a named path's file. */
@@ -185,10 +229,26 @@ export interface WorkflowProblem {
   message: string;
 }
 
-/** `workflow: null`: the companion has no workflow (no declaration and no openspec capability). */
+/**
+ * `workflow: null`: the companion has no workflow (no declaration and no openspec capability).
+ * An invalid declaration still carries its `branch` section with its valid keys, null when there
+ * is none; absent when the section is not a mapping or the declaration could not be read.
+ */
 export type WorkflowVerdict =
   | { ok: true; workflow: Workflow | null }
-  | { ok: false; file: string; problems: WorkflowProblem[] };
+  | {
+      ok: false;
+      file: string;
+      problems: WorkflowProblem[];
+      branch?: WorkflowBranch | null;
+    };
+
+/** An unusable workflow file with its own problems, whose key paths carry no file prefix. */
+export interface InvalidWorkflowFile {
+  /** Companion-relative. */
+  file: string;
+  problems: WorkflowProblem[];
+}
 
 /** Every Delivery Path of a companion; each named one shares the default's `artifacts`. */
 export interface WorkflowPaths {
@@ -198,11 +258,23 @@ export interface WorkflowPaths {
 
 /**
  * One verdict over `WORKFLOW_FILE` and every named path file. `paths: null`: the companion has no
- * workflow. `file` names the first invalid file.
+ * workflow. `file` names the first invalid file. `leftOut` lists, sorted, the companion-relative
+ * files beside the named paths that are none: those whose top-level `mode` is not `delivery`, and
+ * unusable `mode: delivery` files, whose reasons `leftOutProblems` holds.
  */
 export type WorkflowPathsVerdict =
-  | { ok: true; paths: WorkflowPaths | null }
-  | { ok: false; file: string; problems: WorkflowProblem[] };
+  | {
+      ok: true;
+      paths: WorkflowPaths | null;
+      leftOut: string[];
+      leftOutProblems: WorkflowProblem[];
+    }
+  | {
+      ok: false;
+      file: string;
+      problems: WorkflowProblem[];
+      branch?: WorkflowBranch | null;
+    };
 
 /** Every path name: `default` first, then the named ones sorted. */
 export function pathNames(paths: WorkflowPaths): string[] {

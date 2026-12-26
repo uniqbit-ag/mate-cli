@@ -924,7 +924,6 @@ describe("runArtifactPublishCommand — worktree cleanup", () => {
       repositories: ["acme/web"],
       changes,
       createdAt: "2026-07-01T00:00:00.000Z",
-      extra: {},
     } as unknown as WorksetRecord;
   }
 
@@ -1458,7 +1457,9 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
         [GROUP, "--confirm-merged", "--repository", "acme/web"],
         deps,
       );
-      expect(settled.at(-1)).toContain("no-delivery-branch in acme/web");
+      expect(settled.at(-1)).toBe(
+        "mate: acme-login has no delivery branch for acme/web to confirm.",
+      );
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

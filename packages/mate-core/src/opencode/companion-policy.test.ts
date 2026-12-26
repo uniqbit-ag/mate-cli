@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { addWorktree, initRepo } from "../../test/git-checkouts";
 import { evaluate } from "../hooks/validate-artifact-path";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../runtime/artifact-refusal";
+import { companionFrameworkConfigPath } from "../runtime/policy";
 import { writeProjectionPair } from "../runtime/projection";
 import { repoLocalRegistryPath } from "../runtime/repo-local";
 import {
@@ -217,6 +218,20 @@ describe("OpenCode companion policy", () => {
     expect(buildArtifactError(context, path.join(repo, "scratch", "note.md"))).toContain(
       ARTIFACT_REFUSAL_HEADLINE,
     );
+  });
+
+  test("blocks the same writes when the companion's writePolicy allows docs/**", async () => {
+    const repo = await makeTempDir("mate-opencode-write-policy-");
+    const companion = await makeTempDir("mate-opencode-write-policy-companion-");
+    await initGitRepo(repo);
+    const configPath = companionFrameworkConfigPath(companion);
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(configPath, 'writePolicy:\n  allowWorkingRepoPaths: ["docs/**"]\n', "utf8");
+
+    const context = makeContext(repo, companion);
+    for (const target of [path.join(repo, "docs", "plans", "acme.md"), "docs/specs/acme.ts"]) {
+      expect(shouldBlockArtifactWrite(context, target)).toBe(true);
+    }
   });
 
   test("letter case: blocks a write that resolves into a differently-cased marker folder", async () => {

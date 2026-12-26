@@ -15,6 +15,7 @@ import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
 import { channels } from "../print";
+import { writeCompanionSettings } from "../../../test/companion-settings";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -47,6 +48,7 @@ async function makeLinkedRepo(prefix: string): Promise<{
   const companionPath = path.join(root, "companion");
   await fs.mkdir(repoPath, { recursive: true });
   await fs.mkdir(companionPath, { recursive: true });
+  await writeCompanionSettings(companionPath);
   const repository: LinkedRepository = { id: "app", path: repoPath };
   await writeRepoLocalRegistryEntry(repoPath, companionPath, repository, "git");
   return { repoPath, companionPath, repository };

@@ -6,7 +6,6 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { resolveInstallContext } from "../../lib/install";
 import { currentSession } from "../../lib/session-attribution";
 import { launchedTriageSessionDir } from "../../lib/triage/session";
-import { usageDays } from "../../lib/usage/window";
 import {
   cut,
   eventSubject,
@@ -77,11 +76,9 @@ export function printsFrictionJson(path: string, argv: string[]): boolean {
 function listArgs(argv: string[]): ListArgs {
   const options = frictionOptions("friction list", argv);
   const asked = options.value("--days");
-  let days = DEFAULT_DAYS;
-  try {
-    if (asked !== undefined) days = usageDays(asked);
-  } catch (error) {
-    throw new FrictionRefusal("usage", errorMessage(error));
+  const days = asked === undefined ? DEFAULT_DAYS : Number(asked);
+  if (asked !== undefined && (!/^\d+$/.test(asked) || days < 1 || days > 365)) {
+    throw new FrictionRefusal("usage", "days must be an integer from 1 through 365");
   }
   if (days > FRICTION_RETENTION_DAYS) {
     throw new FrictionRefusal(

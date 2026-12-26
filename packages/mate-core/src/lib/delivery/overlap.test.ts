@@ -8,6 +8,7 @@ import {
   applyWarnings,
   submitWarnings,
   declaredDependencies,
+  declaredTicket,
   deltaRequirementEdits,
   planningWarning,
 } from "./overlap";
@@ -73,6 +74,37 @@ describe("declaredDependencies", () => {
     await writeArtifact("b", "proposal.md", "dependsOn: [a, ../escape, x/y, .hidden]");
     await fs.mkdir(path.join(changes(), "b", "notes.md"));
     expect(await declaredDependencies(path.join(changes(), "b"))).toEqual(["a"]);
+  });
+});
+
+describe("declaredTicket", () => {
+  const ticketOf = (change: string) => declaredTicket(path.join(changes(), change));
+
+  test("reads the key from any root artifact, upper-cased", async () => {
+    await writeArtifact("a", "proposal.md", "type: change-proposal");
+    await writeArtifact("a", "brief.md", "ticket: abc-123");
+    expect(await ticketOf("a")).toEqual({ key: "ABC-123", unclear: false });
+  });
+
+  test("the same key in two artifacts is one Ticket", async () => {
+    await writeArtifact("a", "proposal.md", "ticket: ABC-1");
+    await writeArtifact("a", "tasks.md", "ticket: abc-1");
+    expect(await ticketOf("a")).toEqual({ key: "ABC-1", unclear: false });
+  });
+
+  test("names none without a key, for several keys and for a value that is no key", async () => {
+    await writeArtifact("none", "proposal.md", "type: change-proposal");
+    await writeArtifact("several", "proposal.md", "ticket: ABC-1");
+    await writeArtifact("several", "tasks.md", "ticket: ABC-2");
+    await writeArtifact("wrong", "proposal.md", "ticket: onboarding");
+    await writeArtifact("mixed", "proposal.md", "ticket: ABC-1");
+    await writeArtifact("mixed", "tasks.md", "ticket: 7");
+    for (const change of ["none", "absent"]) {
+      expect(await ticketOf(change)).toEqual({ key: null, unclear: false });
+    }
+    for (const change of ["several", "wrong", "mixed"]) {
+      expect(await ticketOf(change)).toEqual({ key: null, unclear: true });
+    }
   });
 });
 

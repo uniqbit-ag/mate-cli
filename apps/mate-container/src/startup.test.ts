@@ -91,7 +91,6 @@ function config(overrides: Partial<ApplianceConfig> = {}): ApplianceConfig {
     audience: null,
     studioPort: 4097,
     studioHost: "0.0.0.0",
-    studioWritable: true,
     studioTerminal: true,
     studioDetachMinutes: 30,
     studioToken: null,
@@ -437,7 +436,6 @@ describe("what startup hands the supervisor", () => {
       companions: ["/companions/acme"],
       studioPort: 4097,
       studioHost: "0.0.0.0",
-      studioWritable: true,
       studioTerminal: true,
       studioDetachMinutes: 30,
       studioAllowedHosts: ["studio.acme.test", "localhost:8080"],
@@ -452,7 +450,7 @@ describe("what startup hands the supervisor", () => {
     expect(rendered).toContain("MATE_PLAN_STUDIO_DETACH_MINUTES='30'");
     expect(rendered).toContain("MATE_PLAN_STUDIO_ALLOWED_HOSTS='studio.acme.test,localhost:8080'");
     expect(rendered).toContain("MATE_PLAN_STUDIO_PUBLIC_ORIGIN='https://studio.acme.test'");
-    expect(rendered).toContain("MATE_PLAN_STUDIO_WRITABLE='1'");
+    expect(rendered).not.toContain("STUDIO_WRITABLE");
     expect(rendered).toContain("MATE_PLAN_GIT_SYNC=''");
   });
 
@@ -462,7 +460,6 @@ describe("what startup hands the supervisor", () => {
       companions: [],
       studioPort: 2,
       studioHost: "h",
-      studioWritable: false,
       studioTerminal: false,
       studioDetachMinutes: 30,
       studioAllowedHosts: [],
@@ -775,6 +772,18 @@ describe("what startup hands the supervisor", () => {
       deps({ log: (line) => lines.push(line) }),
     );
     expect(lines.some((line) => line.includes("MATE_AGENT_PORT is no longer used"))).toBe(true);
+  });
+
+  test("a leftover writable setting is warned about with its own reason", () => {
+    makeCompanion(path.join(root, "acme"));
+    const lines: string[] = [];
+    prepareStartup(
+      config({ removed: ["MATE_STUDIO_WRITABLE"] }),
+      deps({ log: (line) => lines.push(line) }),
+    );
+    expect(lines).toContain(
+      "warning: MATE_STUDIO_WRITABLE is no longer used; Studio can always save, so the setting can be removed",
+    );
   });
 
   test("nothing a credential contains is written into the companion", () => {

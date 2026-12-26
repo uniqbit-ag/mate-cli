@@ -8,6 +8,7 @@ import { findRealOpenSpec } from "./real-openspec";
 import { createOpenspecPlugin } from "../src/tools/setup/capabilities/openspec";
 import { runOpenSpec, type RunOpenSpec } from "../src/lib/openspec-cli";
 import { removeTree } from "../../../test/remove-tree";
+import { writeCompanionSettings } from "./companion-settings";
 
 export const REAL_OPENSPEC = findRealOpenSpec();
 
@@ -49,6 +50,7 @@ export async function makeStagingFixture(
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "spec.md"), source);
   }
+  await writeCompanionSettings(seed);
   git(root, "init", "-q", seed);
   git(seed, "add", "-A");
   git(seed, "commit", "-qm", "seed");

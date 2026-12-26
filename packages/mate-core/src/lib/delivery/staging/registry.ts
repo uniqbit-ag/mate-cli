@@ -1,8 +1,10 @@
+import { OPENSPEC_CHANGE_LAYOUT, type ChangeLayout } from "../../change-layout";
 import type { RunOpenSpec } from "../../openspec-cli";
 import {
   BUILTIN_ARTIFACT_TYPE,
   loadWorkflows,
   pathWorkflows,
+  readWorkflows,
   submitType,
   type Workflow,
   type WorkflowPaths,
@@ -56,6 +58,17 @@ export function submitTypesOf(paths: WorkflowPaths): SubmitType[] {
     if (!types.has(name)) types.set(name, declared ? declaredArtifactType(declared) : undefined);
   }
   return [...types.values()];
+}
+
+/**
+ * Where the companion's changes live, the default path's type first and the built-in type always
+ * among them; the built-in type alone without a valid workflow.
+ */
+export function changeLayoutsOf(companionPath: string): ChangeLayout[] {
+  const verdict = readWorkflows(companionPath);
+  const types = verdict.ok && verdict.paths ? submitTypesOf(verdict.paths) : [];
+  const layouts = types.map((type): ChangeLayout => type ?? OPENSPEC_CHANGE_LAYOUT);
+  return layouts.includes(OPENSPEC_CHANGE_LAYOUT) ? layouts : [...layouts, OPENSPEC_CHANGE_LAYOUT];
 }
 
 /**

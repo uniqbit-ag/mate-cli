@@ -17,6 +17,7 @@ export const workingCommands: readonly CommandHelp[] = [
       ["--enter", "Record the branch and say how to enter; needs --change"],
       ["--take-branch", "Move the branch out of the main checkout; needs --change"],
       ["--ticket <KEY>", "Put a Jira key into the branch name"],
+      ["--kind <kind>", "Put this kind into the branch name"],
       ["--no-install", "Skip the dependency install"],
       LINKED_COMPANION_OPTION,
       JSON_OPTION,

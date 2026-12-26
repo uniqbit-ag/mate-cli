@@ -24,8 +24,8 @@ import {
   type ProjectionWriteReport,
   type ProjectionWriteState,
 } from "./projection-types";
-import { errnoCode } from "../../runtime/errno";
 import { isRecord } from "../../runtime/is-record";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 export {
   AGY_HOOKS_DOCUMENT,
@@ -82,15 +82,6 @@ function documentPathIn(repoPath: string, documentPath: string): DocumentTarget 
 
 function serialize(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
-}
-
-async function readRaw(filePath: string): Promise<string | null> {
-  try {
-    return await fs.readFile(filePath, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  }
 }
 
 /**
@@ -223,7 +214,7 @@ export async function placeRuntimeDocument(
   const destination = documentPathIn(repoPath, documentPath);
   if (destination.kind === "refused") return { state: "skipped", warnings: [destination.warning] };
   const target = destination.path;
-  const raw = await readRaw(target);
+  const raw = await readFileIfExists(target, "utf8");
   const document = parseDocument(raw, target);
 
   const prior = documentRegions(await readManifest(repoPath), documentPath);
@@ -279,7 +270,7 @@ async function revertDocumentOnDisk(
   const destination = documentPathIn(repoPath, documentPath);
   if (destination.kind === "refused") return destination.warning;
   const target = destination.path;
-  const raw = await readRaw(target);
+  const raw = await readFileIfExists(target, "utf8");
   if (raw === null) return null;
 
   const document = parseDocument(raw, target);

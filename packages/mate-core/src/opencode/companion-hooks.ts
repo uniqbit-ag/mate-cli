@@ -23,11 +23,11 @@ import {
   extractPatchPaths,
   isArtifactPath,
   isCompanionTarget,
-  isPathInside,
   physicalRoot,
   shouldBlockArtifactWrite,
   type CompanionContext,
 } from "./companion-policy";
+import { isWithin } from "../runtime/physical-path";
 
 export function repositoryWrappedForOpenCode(directory: string): string | undefined {
   const projection = resolveProjection(directory);
@@ -186,7 +186,7 @@ export async function guardToolInput(
     const companionRoot = physicalRoot(context.companionPath);
     const refusal = await secretRefusal(secretCall, {
       companionPath: context.companionPath,
-      isCompanionPath: (filePath) => isPathInside(companionRoot, filePath),
+      isCompanionPath: (filePath) => isWithin(filePath, companionRoot),
     });
     if (refusal) throw new GuardRefusal("secret", refusal.message, refusal.cause);
   }

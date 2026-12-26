@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { FRAMEWORK_NAME } from "../../framework";
+import { CompanionUnavailableError } from "./companion-unavailable";
 import { ConfigStore, validateHubConfig } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, HubMember, HubMemberSource } from "./types";
@@ -16,6 +18,7 @@ import { applySetupCompatibilities } from "../../tools/setup";
 import { findRepoLocalRegistryFile } from "./repository-link";
 import { companionGit, describeGitFailure, type CompanionGit } from "../../runtime/companion-git";
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
+import { isStrictlyWithin } from "../../runtime/physical-path";
 
 export interface HubGitOptions {
   env?: Record<string, string | undefined>;
@@ -51,11 +54,6 @@ async function gitOutput(git: CompanionGit, args: string[]): Promise<string | nu
   return result.status === 0 && stdout ? stdout : null;
 }
 
-function isInsideDir(parent: string, candidate: string): boolean {
-  const relative = path.relative(path.resolve(parent), path.resolve(candidate));
-  return relative !== "" && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-}
-
 function normalizeHubMemberId(value: string): string {
   const normalized = value
     .replace(/\.git$/i, "")
@@ -70,7 +68,7 @@ function validateHubMemberPath(hubPath: string, memberPath: string): string {
     throw new Error("Hub member path must be relative to the hub root.");
   }
   const resolved = path.resolve(hubPath, memberPath);
-  if (!isInsideDir(hubPath, resolved)) {
+  if (!isStrictlyWithin(resolved, hubPath)) {
     throw new Error(`Hub member path resolves outside the hub root: ${memberPath}`);
   }
   return resolved;
@@ -85,7 +83,12 @@ async function assertHubRoot(
 ): Promise<{ config: FrameworkConfig; store: ConfigStore }> {
   const resolved = path.resolve(hubPath);
   const configStore = new ConfigStore(frameworkConfigPath(resolved));
-  const config = await configStore.load();
+  const config = await configStore.load().catch((error) => {
+    if (!(error instanceof CompanionUnavailableError)) throw error;
+    throw new Error(
+      `Not a companion hub: ${configStore.configPath} is missing. Restore it from the hub's Git history, or run \`${FRAMEWORK_NAME} hub init\` in ${resolved} to create a new hub.`,
+    );
+  });
   if (config.type !== "hub") {
     throw new Error(`Not a companion hub: ${resolved}`);
   }

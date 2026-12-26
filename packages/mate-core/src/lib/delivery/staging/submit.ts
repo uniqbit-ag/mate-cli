@@ -64,6 +64,7 @@ import {
 import { defaultArtifactType } from "./registry";
 import { linkedContentPaths, stageIncludingIgnored } from "./worktree";
 import { errnoCode } from "../../../runtime/errno";
+import { slashPath } from "../../../runtime/slash-path";
 
 const SUBMIT_BUDGET_MS = 120_000;
 
@@ -1047,7 +1048,7 @@ async function replaceRefusal(
     }),
   );
   const stray = (await fs.readdir(dir, { recursive: true }))
-    .map((entry) => entry.split(path.sep).join("/"))
+    .map((file) => slashPath(file))
     .find((entry) => !known.has(entry));
   return stray === undefined
     ? null

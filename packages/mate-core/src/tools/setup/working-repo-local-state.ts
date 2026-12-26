@@ -6,7 +6,7 @@ import { withPathLock } from "../../runtime/companion-lock";
 import { gitExcludePath, otherCheckouts } from "../../runtime/git-layout";
 import { repoLocalDirPath } from "../../runtime/repo-local";
 import { writeAtomicThroughLink } from "../../runtime/write-atomic";
-import { errnoCode } from "../../runtime/errno";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 const MANAGED_BLOCK_START = "# mate managed: start";
 const MANAGED_BLOCK_END = "# mate managed: end";
@@ -22,12 +22,7 @@ const CORE_EXCLUDE_ENTRIES = [
 const LEGACY_CORE_EXCLUDE_ENTRIES = new Set([".mate/", ".claude/settings.local.json"]);
 
 async function readExcludeForEdit(excludePath: string): Promise<string> {
-  try {
-    return await fs.readFile(excludePath, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return "";
-    throw error;
-  }
+  return (await readFileIfExists(excludePath, "utf8")) ?? "";
 }
 
 function readExclude(excludePath: string): Promise<string> {

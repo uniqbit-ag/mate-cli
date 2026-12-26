@@ -30,13 +30,12 @@ const inventory: StudioInventory = {
   ],
 };
 
-it("offers Usage in both modes without changing the factory gate", () => {
+it("lands an address that names the removed Usage view on the dashboard", () => {
   for (const mode of ["engineering", "analysis"] as const) {
-    expect(viewsFor(mode, {})).toContain("usage");
     expect(
       parse(new URL(`http://studio.local/?view=usage&studioMode=${mode}`), modePolicy("standard"))
         .view,
-    ).toBe("usage");
+    ).toBe("dashboard");
   }
 });
 
@@ -574,7 +573,7 @@ describe("Studio modes", () => {
 
   it("falls back to the mode's landing view", () => {
     expect(parse(at(`?studioMode=${an}`)).view).toBe("dashboard");
-    for (const view of ["workflow", "skills", "mcp", "factory", "unknown"]) {
+    for (const view of ["workflow", "skills", "mcp", "acme", "unknown"]) {
       expect(parse(at(`?studioMode=${an}&view=${view}`)).view).toBe("dashboard");
     }
     for (const view of ["dashboard", "vault", "specs", "reports", "graph"] as const) {

@@ -71,8 +71,34 @@ mate: my-change is in the linked companion /path/to/other-companion; re-run with
 Re-run that one `mate artifact` or `mate workflow` command with
 `--companion <path>`; the session keeps its companion.
 
-If a pointer refers to a directory that no longer exists, mate drops that stale
-pointer from the repo-local registry.
+## A Companion Folder Is Missing
+
+When a linked companion's folder is not there, for example because its drive is
+not connected, mate keeps the link. It names the folder and continues with the
+linked companions it finds:
+
+```text
+mate: /path/to/acme-companion: the companion folder is missing; its link is kept. Run `mate companion link` in /path/to/acme-app to replace it.
+```
+
+The companion works again as soon as its folder is back. When no linked
+companion is there, commands that need one stop and name the missing folder.
+
+To remove a link you no longer need, run `mate companion link`, choose the
+companion to keep, and answer **Replace**. mate never removes a link by itself.
+
+## The Companion's Settings File Is Missing
+
+A companion keeps its settings in `.mate/config/framework.yaml`. When only that
+file is missing, commands that need the settings stop and name it. mate does not
+write a new one, since default settings would silently replace your choices.
+
+Restore the file from the companion's Git history, or run `mate companion setup`
+in the companion to choose the settings again. Until then `mate companion list`,
+`mate companion link` and `mate doctor` still run. An agent you start without
+mate warns you when the session starts, and the
+[secret guardrails](/docs/concepts/secret-guardrails) stay on with their default
+settings.
 
 ## A TTY Is Required
 

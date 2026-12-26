@@ -8,6 +8,7 @@ import { FRAMEWORK_NAME } from "../../../framework";
 import { packPublicPackage } from "../../../lib/public-npm";
 import { getUpdateConfig } from "../../../lib/update-checker";
 import { mateHome } from "../../../runtime/runtime-directory";
+import { slashPath } from "../../../runtime/slash-path";
 
 const VSCODE_PACKAGE = "@uniqbit/mate-vscode";
 export const VSIX_FILE = "mate-vscode.vsix";
@@ -33,7 +34,7 @@ export function vsixExtraction(
   paths: typeof path = path,
 ): { args: string[]; cwd: string } {
   const cwd = paths.dirname(tarball);
-  const into = paths.relative(cwd, dir).split(paths.sep).join("/");
+  const into = slashPath(paths.relative(cwd, dir), paths.sep);
   return {
     args: ["-xzf", paths.basename(tarball), ...(into ? ["-C", into] : []), `package/${VSIX_FILE}`],
     cwd,

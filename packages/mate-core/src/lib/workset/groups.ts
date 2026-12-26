@@ -4,7 +4,12 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { activeChanges, CHANGES_RELATIVE_DIR } from "../change-layout";
-import { JIRA_PROJECT_UPPER } from "../delivery/branch-template";
+import {
+  JIRA_PROJECT_UPPER,
+  worksetBranchPatterns,
+  worksetIdInBranch,
+} from "../../runtime/branch-template";
+import { readOnlyBranchTemplate } from "../delivery/branches";
 import { DELIVERY_FILE, isJiraKey } from "../delivery/record";
 import { readFrontmatter } from "../frontmatter";
 
@@ -32,6 +37,33 @@ export function worksetIdOfBranch(branch: string): string | null {
   return ticket && isJiraKey(ticket[1]!) ? ticket[2]! : rest;
 }
 
+/** The Workset id a branch name holds; null for a branch no template names. */
+export type WorksetIdOf = (branch: string) => string | null;
+
+/**
+ * Reads ids by the companion's branch template, then the openspec capability's template it
+ * replaces, then the default one.
+ */
+export async function configuredWorksetIds(companionPath: string): Promise<WorksetIdOf> {
+  const { template, kinds, replaced } = await readOnlyBranchTemplate(companionPath);
+  return (branch) =>
+    worksetIdInBranch(template, branch, kinds) ??
+    (replaced === undefined ? null : worksetIdInBranch(replaced, branch, [])) ??
+    worksetIdOfBranch(branch);
+}
+
+/** Regular expression sources for the branches {@link configuredWorksetIds} reads an id from. */
+export async function configuredWorksetBranches(companionPath: string): Promise<string[]> {
+  const { template, kinds, replaced } = await readOnlyBranchTemplate(companionPath);
+  return [
+    ...new Set([
+      ...worksetBranchPatterns(template, kinds),
+      ...(replaced === undefined ? [] : worksetBranchPatterns(replaced, [])),
+      WORKSET_BRANCH.source,
+    ]),
+  ];
+}
+
 function disjoint(a: readonly string[], b: readonly string[]): boolean {
   return a.length > 0 && b.length > 0 && !a.some((branch) => b.includes(branch));
 }
@@ -53,9 +85,35 @@ function dependencyOrder(members: readonly string[], links: Map<string, ChangeLi
   return ordered;
 }
 
+/**
+ * Without a record, a team's prefix such as `feature/` also holds hand-named branches, so an id
+ * read there counts only when several members give it or it names one.
+ */
+function branchIdsOf(
+  members: readonly string[],
+  links: ReadonlyMap<string, ChangeLinks>,
+  idOf: WorksetIdOf,
+): string[] {
+  const givenBy = new Map<string, Set<string>>();
+  const certain = new Set<string>(members);
+  for (const name of members) {
+    for (const branch of links.get(name)?.branches ?? []) {
+      const id = idOf(branch);
+      if (!id) continue;
+      givenBy.set(id, (givenBy.get(id) ?? new Set()).add(name));
+      if (WORKSET_BRANCH.test(branch)) certain.add(id);
+    }
+  }
+  return [...givenBy]
+    .filter(([id, names]) => names.size > 1 || certain.has(id))
+    .map(([id]) => id)
+    .toSorted();
+}
+
 export function deriveGroups(
   changes: readonly ChangeLinks[],
   records: ReadonlyMap<string, readonly string[]> = new Map(),
+  idOf: WorksetIdOf = worksetIdOfBranch,
 ): DerivedGroup[] {
   const links = new Map(changes.map((change) => [change.name, change]));
   const parent = new Map(changes.map((change) => [change.name, change.name]));
@@ -104,17 +162,7 @@ export function deriveGroups(
       if (recordIds.length > 1) {
         diagnostics.push(`listed by several Worksets: ${recordIds.join(", ")}`);
       }
-      const branchIds = [
-        ...new Set(
-          members.flatMap((name) =>
-            (links.get(name)?.branches ?? []).flatMap((branch) => {
-              const id = worksetIdOfBranch(branch);
-              return id ? [id] : [];
-            }),
-          ),
-        ),
-      ].toSorted();
-      const id = branchIds[0] ?? recordIds[0] ?? ordered[0]!;
+      const id = recordIds[0] ?? branchIdsOf(members, links, idOf)[0] ?? ordered[0]!;
       return {
         id,
         members: ordered,

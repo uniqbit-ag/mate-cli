@@ -82,7 +82,10 @@ propose steps below.
    ticket; apply asks when it creates the branch. Once the change's delta specs are written,
    record the companion commit they were written against with
    `mate artifact link "<change-name>" --spec-base --json`, so a requirement someone changes
-   meanwhile conflicts at publication instead of being overwritten. Then compare the
+   meanwhile conflicts at publication instead of being overwritten. With
+   `ticketFormat` `jira` and a Ticket the user named, write `ticket: <KEY>` in the
+   frontmatter of each change's `proposal.md` (`tasks.md` under `mate-minimal`),
+   never from a branch name. Then compare the
    requirements the delta specs modify or remove with `touches` of each change in
    `mate artifact pending --json --no-merge-check`: for a match, tell the user the change and its
    `author`, since the one published second is refused as a conflict until resolved.

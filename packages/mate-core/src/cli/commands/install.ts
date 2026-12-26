@@ -328,13 +328,13 @@ export async function runInstallCommand(
 
   async function runInstall(): Promise<boolean> {
     const context = await resolveInstallContext(cwd, { memberChoicesStore: choicesStore });
-    if (frozen && context.kind !== "companion") {
-      print.error("--frozen-plugins requires a companion context.");
+    if (context.kind === "ambiguous" || context.kind === "unavailable") {
+      print.error(`${context.message}`);
       process.exitCode = 1;
       return false;
     }
-    if (context.kind === "ambiguous") {
-      print.error(`${context.message}`);
+    if (frozen && context.kind !== "companion") {
+      print.error("--frozen-plugins requires a companion context.");
       process.exitCode = 1;
       return false;
     }

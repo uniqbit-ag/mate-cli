@@ -550,12 +550,10 @@ function FilesPanel({
 export function VaultLayout({
   companion,
   rootName,
-  writable,
   search,
 }: {
   companion: string;
   rootName: string;
-  writable: boolean;
   search: VaultSearch;
 }) {
   const queryClient = useQueryClient();
@@ -638,13 +636,7 @@ export function VaultLayout({
           data-vault-pane
         >
           {search.path || data.open || data.refusal ? (
-            <VaultFile
-              companion={companion}
-              data={data}
-              writable={writable}
-              search={search}
-              crumbs={crumbs}
-            />
+            <VaultFile companion={companion} data={data} search={search} crumbs={crumbs} />
           ) : (
             <>
               <VaultToolbar crumbs={crumbs} />

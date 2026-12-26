@@ -4,13 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { builtinWorkflow, parseWorkflow, type Workflow } from "./declaration";
-import {
-  findChangeInLinkedCompanions,
-  onePath,
-  openWork,
-  pathChanges,
-  type WorkItem,
-} from "./work";
+import { findChangeInLinkedCompanions, onePath, openWork, type WorkItem } from "./work";
 
 let companion: string;
 
@@ -268,21 +262,4 @@ describe("findChangeInLinkedCompanions", () => {
       [],
     );
   });
-});
-
-test("a path's changes are the active work of its submit type", async () => {
-  const end = "  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n";
-  const submit = (type: string) =>
-    `  - id: submit\n    artifact: ${type}\n    steps: [{ skill: mate-submit-change }]\n${end}`;
-  await write(".mate/config/framework.yaml", "capabilities:\n  - name: openspec\n");
-  await write(
-    ".mate/config/workflow.yaml",
-    `version: 1\nartifacts:\n  acme-notes:\n    change: notes/{name}/\n    published: [notes/index.md]\n    publish:\n      apply: { run: acme-notes merge }\nstages:\n${submit("openspec")}`,
-  );
-  await write(".mate/config/workflows/notes.yaml", `version: 1\nstages:\n${submit("acme-notes")}`);
-  await write("openspec/changes/acme-fix/tasks.md", "- [ ] 1.1 Acme\n");
-  await write("notes/acme-research/brief.md", "# Acme\n");
-
-  expect(await pathChanges(companion)).toEqual(["acme-fix"]);
-  expect(await pathChanges(companion, "notes")).toEqual(["acme-research"]);
 });

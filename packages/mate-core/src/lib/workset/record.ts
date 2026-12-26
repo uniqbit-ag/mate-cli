@@ -7,12 +7,27 @@ import { parse, stringify } from "yaml";
 import { errorMessage } from "../../runtime/error-message";
 import { readWorkflows } from "../../runtime/workflow/declaration";
 import { DEFAULT_PATH, pathNames, unknownPath } from "../../runtime/workflow/workflow";
-import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
+import {
+  changeNameOf,
+  changeNames,
+  locateChange,
+  OPENSPEC_CHANGE_LAYOUT,
+  parseAnchor,
+  type ChangeLayout,
+} from "../change-layout";
+import { declaredDependencies } from "../delivery/overlap";
 import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../delivery/record";
-import { describeWorkflowProblems } from "../delivery/staging/registry";
+import { changeLayoutsOf, describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
-import { activeLinks, deriveGroups } from "./groups";
+import {
+  activeLinks,
+  configuredWorksetIds,
+  deriveGroups,
+  readFolderLinks,
+  type ChangeLinks,
+  type DerivedGroup,
+} from "./groups";
 import { errnoCode } from "../../runtime/errno";
 
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
@@ -34,11 +49,6 @@ export interface WorksetRecord {
   /** Named path of the work before a change exists; each change's own record outranks it. */
   workflow?: string;
   createdAt: string;
-  /** When the Workset was started; absent while Later, which never runs by itself. */
-  queuedAt?: string;
-  legacy?: boolean;
-  /** Fields this version does not know, kept so a write preserves them. */
-  extra: Record<string, unknown>;
 }
 
 export interface WorksetProblem {
@@ -54,18 +64,6 @@ export interface WorksetListing {
 
 const WORKSET_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
-const KNOWN_FIELDS = [
-  "id",
-  "title",
-  "intent",
-  "ticket",
-  "repositories",
-  "changes",
-  "stage",
-  "workflow",
-  "createdAt",
-  "queuedAt",
-];
 
 export class WorksetError extends Error {
   constructor(message: string) {
@@ -123,10 +121,6 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
   if (!PRE_PROPOSE_STAGES.includes(stage as PreProposeStage)) {
     return `stage ${JSON.stringify(stage)} is not one of ${PRE_PROPOSE_STAGES.join(", ")}`;
   }
-  const queuedAt = timestampText(raw.queuedAt);
-  if (queuedAt !== undefined && Number.isNaN(Date.parse(queuedAt))) {
-    return "queuedAt must be a timestamp";
-  }
   const ticket = raw.ticket ?? undefined;
   if (ticket !== undefined && (typeof ticket !== "string" || !isJiraKey(ticket))) {
     return `ticket must be a Jira key such as ${JIRA_KEY_EXAMPLES}`;
@@ -135,8 +129,6 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
   if (workflow !== undefined && typeof workflow !== "string") {
     return "workflow must be a path name";
   }
-  const known = new Set(KNOWN_FIELDS);
-  const extra = Object.fromEntries(Object.entries(raw).filter(([key]) => !known.has(key)));
   return {
     id: fileId,
     title: typeof raw.title === "string" ? raw.title : fileId,
@@ -147,8 +139,6 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
     stage: stage as PreProposeStage,
     ...(workflow ? { workflow } : {}),
     createdAt: timestampText(raw.createdAt) ?? "",
-    ...(queuedAt ? { queuedAt } : {}),
-    extra,
   };
 }
 
@@ -163,7 +153,6 @@ async function readWorksetFile(dir: string, id: string): Promise<WorksetRecord |
 async function readDir(
   dir: string,
   relativeDir: string,
-  legacy: boolean,
 ): Promise<(WorksetRecord | WorksetProblem)[]> {
   let entries: string[];
   try {
@@ -181,7 +170,7 @@ async function readDir(
         if (typeof record === "string") {
           return { path: path.posix.join(relativeDir, entry), reason: record };
         }
-        return legacy ? { ...record, legacy: true } : record;
+        return record;
       }),
   );
 }
@@ -192,8 +181,8 @@ function isRecord(entry: WorksetRecord | WorksetProblem): entry is WorksetRecord
 
 export async function readWorksets(companionPath: string): Promise<WorksetListing> {
   const [current, legacy] = await Promise.all([
-    readDir(worksetsDirOf(companionPath), WORKSETS_RELATIVE_DIR, false),
-    readDir(legacyDirOf(companionPath), LEGACY_WORKSETS_RELATIVE_DIR, true),
+    readDir(worksetsDirOf(companionPath), WORKSETS_RELATIVE_DIR),
+    readDir(legacyDirOf(companionPath), LEGACY_WORKSETS_RELATIVE_DIR),
   ]);
   const ids = new Set(
     current.map((entry) => (isRecord(entry) ? entry.id : path.posix.basename(entry.path, ".yaml"))),
@@ -216,7 +205,7 @@ export async function findWorkset(
   const scratchpadFile = path.join(worksetsDirOf(companionPath), `${id}.yaml`);
   if (await fileExists(scratchpadFile)) return undefined;
   const legacy = await readWorksetFile(legacyDirOf(companionPath), id);
-  return typeof legacy === "string" ? undefined : { ...legacy, legacy: true };
+  return typeof legacy === "string" ? undefined : legacy;
 }
 
 export type WorksetResolution =
@@ -272,6 +261,82 @@ async function resolveWorksetIdentity(
   return { id, implicit, diagnostics };
 }
 
+async function groupsOf(
+  companionPath: string,
+  links: readonly ChangeLinks[],
+  worksets: readonly WorksetRecord[],
+): Promise<DerivedGroup[]> {
+  const records = new Map(
+    worksets.map((record) => [record.id, record.changes.map(changeNameOf)] as const),
+  );
+  return deriveGroups(links, records, await configuredWorksetIds(companionPath));
+}
+
+async function linksIn(companionPath: string, layout: ChangeLayout): Promise<ChangeLinks[]> {
+  if (layout === OPENSPEC_CHANGE_LAYOUT) return activeLinks(companionPath);
+  const root = path.join(companionPath, ...layout.source.split("/"));
+  return Promise.all(
+    (await changeNames(companionPath, layout)).map(async (name) => {
+      const dir = path.join(root, name);
+      return {
+        ...(await readFolderLinks(dir, name)),
+        dependsOn: await declaredDependencies(dir),
+      };
+    }),
+  );
+}
+
+async function linksOfEveryType(companionPath: string): Promise<ChangeLinks[]> {
+  const links = await Promise.all(
+    changeLayoutsOf(companionPath).map((layout) => linksIn(companionPath, layout).catch(() => [])),
+  );
+  const byName = new Map<string, ChangeLinks>();
+  for (const link of links.flat()) if (!byName.has(link.name)) byName.set(link.name, link);
+  return [...byName.values()];
+}
+
+/** The ids a Workset branch may hold: every Workset record's and every active change's name. */
+export async function knownWorksetIds(companionPath: string): Promise<string[]> {
+  const [links, { worksets }] = await Promise.all([
+    linksOfEveryType(companionPath),
+    readWorksets(companionPath),
+  ]);
+  return [
+    ...new Set([...worksets.map((record) => record.id), ...links.map((link) => link.name)]),
+  ].toSorted();
+}
+
+/**
+ * The active changes of every artifact type that belong neither to Workset `id` nor to a group
+ * holding one of `own`. Unlisted changes on a branch that holds a recorded Workset's id are its.
+ */
+export async function changesOutside(
+  companionPath: string,
+  id: string,
+  own: readonly string[],
+): Promise<string[]> {
+  const [links, { worksets }, idOf] = await Promise.all([
+    linksOfEveryType(companionPath),
+    readWorksets(companionPath),
+    configuredWorksetIds(companionPath),
+  ]);
+  const names = new Set(own.map(changeNameOf));
+  const onBranchOfId = new Set(
+    worksets.some((record) => record.id === id)
+      ? links
+          .filter((link) => link.branches.some((branch) => idOf(branch) === id))
+          .map((l) => l.name)
+      : [],
+  );
+  const belongs = (group: DerivedGroup): boolean =>
+    group.id === id ||
+    group.members.some((name) => names.has(name)) ||
+    (group.record === undefined && group.members.some((name) => onBranchOfId.has(name)));
+  return (await groupsOf(companionPath, links, worksets))
+    .filter((group) => !belongs(group))
+    .flatMap((group) => group.members);
+}
+
 async function derivedWorksetOf(
   companionPath: string,
   change: string,
@@ -279,10 +344,7 @@ async function derivedWorksetOf(
 ): Promise<{ id: string; implicit: boolean }> {
   const links = await activeLinks(companionPath).catch(() => []);
   if (!links.some((candidate) => candidate.name === change)) return { id: change, implicit: true };
-  const records = new Map(
-    worksets.map((record) => [record.id, record.changes.map(changeNameOf)] as const),
-  );
-  const group = deriveGroups(links, records).find((candidate) =>
+  const group = (await groupsOf(companionPath, links, worksets)).find((candidate) =>
     candidate.members.includes(change),
   );
   if (!group) return { id: change, implicit: true };
@@ -323,8 +385,6 @@ function documentOf(record: WorksetRecord): Record<string, unknown> {
     stage: record.stage,
     ...(record.workflow ? { workflow: record.workflow } : {}),
     createdAt: record.createdAt,
-    ...(record.queuedAt ? { queuedAt: record.queuedAt } : {}),
-    ...record.extra,
   };
 }
 
@@ -345,8 +405,6 @@ export interface NewWorkset {
   /** One-item shorthand for `repositories`; merged first. */
   repository?: string;
   repositories?: string[];
-  /** Starts the Workset at once; otherwise it is Later. */
-  start?: boolean;
   /** A Jira key, already validated and normalised. */
   ticket?: string;
   /** A path the companion declares; `default` writes none. */
@@ -384,8 +442,6 @@ export async function createWorkset(
     stage: "clarify-intent",
     ...(workflow ? { workflow } : {}),
     createdAt,
-    ...(input.start ? { queuedAt: createdAt } : {}),
-    extra: {},
   };
   if (await findWorkset(companionPath, record.id)) {
     throw new WorksetError(`a Workset ${record.id} already exists`);
@@ -474,8 +530,6 @@ export interface NewOutcome {
   repository?: string;
   /** The chosen repositories; required when several are linked. An explicit empty list is refused. */
   repositories?: string[];
-  /** Starts it at once; otherwise it is Later. */
-  start?: boolean;
   /** Optional Jira key naming the Workset's Delivery Branch; empty means none. */
   ticket?: string;
   /** A path the companion declares; `default` writes none. */
@@ -483,8 +537,15 @@ export interface NewOutcome {
 }
 
 async function derivedIds(companionPath: string): Promise<string[]> {
-  const links = await activeLinks(companionPath).catch(() => []);
-  return [...links.map((change) => change.name), ...deriveGroups(links).map((group) => group.id)];
+  const links = await linksOfEveryType(companionPath);
+  const idOf = await configuredWorksetIds(companionPath);
+  const groups = deriveGroups(links, undefined, idOf);
+  const recorded = links.flatMap((change) => change.branches.map(idOf));
+  return [
+    ...links.map((change) => change.name),
+    ...groups.map((group) => group.id),
+    ...recorded.filter((id) => id !== null),
+  ];
 }
 
 /** Creates a Workset from an outcome text; identifier and title are derived, the repositories default to the only linked one. */
@@ -536,97 +597,11 @@ export async function createOutcome(
       title,
       intent: input.text,
       repositories,
-      ...(input.start ? { start: true } : {}),
       ...(ticket ? { ticket: normalizeJiraKey(ticket) } : {}),
       ...(input.workflow ? { workflow: input.workflow } : {}),
     },
     now,
   );
-}
-
-export async function writeWorkset(
-  companionPath: string,
-  record: WorksetRecord,
-  options: { started?: boolean } = {},
-): Promise<void> {
-  const dir = worksetsDirOf(companionPath);
-  const { legacy, ...local } = record;
-  const { queuedAt: _queuedAt, ...unstarted } = local;
-  const temp = await writeTemp(dir, legacy && !options.started ? unstarted : local);
-  await fs.rename(temp, path.join(dir, `${record.id}.yaml`));
-  if (legacy) {
-    await fs.rm(path.join(legacyDirOf(companionPath), `${record.id}.yaml`), { force: true });
-  }
-}
-
-/** Deletes a Workset's record; a record already gone is no error. */
-export async function removeWorkset(companionPath: string, id: string): Promise<void> {
-  if (!isWorksetId(id)) {
-    throw new WorksetError(`Workset identifier ${JSON.stringify(id)} is not a kebab-case name`);
-  }
-  await Promise.all(
-    [worksetsDirOf(companionPath), legacyDirOf(companionPath)].map((dir) =>
-      fs.rm(path.join(dir, `${id}.yaml`), { force: true }),
-    ),
-  );
-}
-
-const NEXT_STAGE: Partial<Record<PreProposeStage, PreProposeStage>> = {
-  "clarify-intent": "explore",
-  explore: "ready",
-};
-
-/** Clarify intent → Explore change → ready, and only while no change is linked. */
-export async function advanceWorkset(companionPath: string, id: string): Promise<WorksetRecord> {
-  const record = await recordFor(companionPath, id);
-  if (record.changes.length > 0) {
-    throw new WorksetError(`Workset ${id} has linked changes; its stage follows them`);
-  }
-  const next = NEXT_STAGE[record.stage];
-  if (!next)
-    throw new WorksetError(`Workset ${id} is ready for propose; it advances no further by hand`);
-  const advanced = { ...record, stage: next };
-  await writeWorkset(companionPath, advanced);
-  return advanced;
-}
-
-async function recordFor(companionPath: string, id: string): Promise<WorksetRecord> {
-  if (!isWorksetId(id)) {
-    throw new WorksetError(`Workset identifier ${JSON.stringify(id)} is not a kebab-case name`);
-  }
-  const { worksets, problems } = await readWorksets(companionPath);
-  const record = worksets.find((workset) => workset.id === id);
-  if (record) return record;
-  const problem = problems.find((entry) => path.posix.basename(entry.path) === `${id}.yaml`);
-  throw new WorksetError(problem ? `${problem.path} ${problem.reason}` : `no Workset ${id}`);
-}
-
-function withoutRetiredFactoryFields({
-  lane: _lane,
-  priority: _priority,
-  ...extra
-}: Record<string, unknown>): Record<string, unknown> {
-  return extra;
-}
-
-/**
- * Starts a Workset, stamping `queuedAt` (kept when already started), or makes it Later
- * again, which clears it.
- */
-export async function setWorksetStarted(
-  companionPath: string,
-  id: string,
-  started: boolean,
-  now: () => Date = () => new Date(),
-): Promise<WorksetRecord> {
-  const record = await recordFor(companionPath, id);
-  const { queuedAt: _queuedAt, legacy, ...rest } = record;
-  const extra = withoutRetiredFactoryFields(record.extra);
-  const next: WorksetRecord = started
-    ? { ...rest, extra, queuedAt: record.queuedAt ?? now().toISOString() }
-    : { ...rest, extra };
-  await writeWorkset(companionPath, legacy ? { ...next, legacy } : next, { started });
-  return next;
 }
 
 export type LinkedChange =

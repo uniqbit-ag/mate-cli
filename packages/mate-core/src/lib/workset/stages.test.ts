@@ -29,7 +29,6 @@ const workset = (
   changes,
   stage,
   createdAt: "",
-  extra: {},
 });
 
 const planned: ActiveChangeState = {

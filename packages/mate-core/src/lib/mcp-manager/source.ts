@@ -19,13 +19,13 @@ import {
 
 import { engineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
-import { errnoCode } from "../../runtime/errno";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { BASE_AUDIENCE } from "../../tools/setup/dynamic-plugins/audiences";
 import { ConfigError } from "../orchestrator/types";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
 import { declaresMcpManager } from "./validate";
 import { isRecord } from "../../runtime/is-record";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 export const MCP_CONFIG_FILE = "mcp.yaml";
 
@@ -43,16 +43,6 @@ export interface McpFile extends McpManagerConfig {
 /** `mcp.yaml` beside the `framework.yaml` at `frameworkPath`. */
 export function mcpConfigPathFor(frameworkPath: string): string {
   return path.join(path.dirname(frameworkPath), MCP_CONFIG_FILE);
-}
-
-/** The text of `target`, or null when it does not exist. */
-export async function readOptionalText(target: string): Promise<string | null> {
-  try {
-    return await fs.readFile(target, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  }
 }
 
 function parseMcpYaml(text: string): unknown {
@@ -430,7 +420,7 @@ export async function legacyMcpManagerLocation(
   let declaresFile: boolean;
   try {
     raw = parse(await fs.readFile(frameworkPath, "utf8"));
-    declaresFile = declaresMcpFile(await readOptionalText(mcpConfigPathFor(frameworkPath)));
+    declaresFile = declaresMcpFile(await readFileIfExists(mcpConfigPathFor(frameworkPath), "utf8"));
   } catch {
     return null;
   }
