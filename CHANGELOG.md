@@ -34,6 +34,10 @@
 - With another companion in use because the linked one is missing, `mate doctor` checks the repository under the ID that companion gives it.
 - `mate session prepare` names a companion path that is a file as a missing folder.
 
+### The write checks read more shell commands correctly
+
+- The checks for artifact paths, secret files and commit attribution read the word `case` as an ordinary argument where it is one, as in `$(grep -c case file)`, and a quoted bracket in arithmetic, as in `(( n = ")" ))`, as text. The lines after such a command were skipped before.
+
 ### Submit checks a change you publish again
 
 - `mate artifact submit` checks a change that was published before and is submitted again as you submit it now. It took the change for published by its name alone, so a delta that no longer applied was pushed without a word, and with a dependent change in the group the check read the old copy from the inbox and warned `preflight-skipped` about a conflict you had already fixed.
