@@ -326,7 +326,8 @@ export class CompanionResolver {
     if (matches.length === 1 && options.write !== false) {
       const { folder } = matched[0]!;
       const linkedMeanwhile = await this.readRepoLocalLinks(folder, { own: true });
-      if (linkedMeanwhile.matches.length + linkedMeanwhile.missing.length === 0) {
+      if (isNonEmpty(linkedMeanwhile.matches)) return resolvedTo(linkedMeanwhile.matches);
+      if (linkedMeanwhile.missing.length === 0) {
         await writeRepoLocalCache(folder, matches[0]).catch((error: unknown) =>
           console.error(
             `${FRAMEWORK_NAME}: warning: failed to write the repository link in ${folder}: ${errorMessage(error)}`,

@@ -888,7 +888,7 @@ describe("CompanionResolver link contract", () => {
     expect(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8")).toBe(before);
   });
 
-  test("keeps a link that was recorded while the scan ran", async () => {
+  test("keeps and uses a link that was recorded while the scan ran", async () => {
     const root = await makeTempDir("resolver-linked-meanwhile-");
     const repoPath = path.join(root, "project");
     const scanned = path.join(root, "companion-scanned");
@@ -908,8 +908,9 @@ describe("CompanionResolver link contract", () => {
       return list();
     });
 
-    await new CompanionResolver(globalStore).resolve(repoPath);
+    const match = await new CompanionResolver(globalStore).resolve(repoPath);
 
+    expect(match).toEqual({ companionPath: chosen, repositoryId: "app" });
     expect((await store.load()).companions).toEqual([{ path: chosen, repositoryId: "app" }]);
   });
 

@@ -30,7 +30,7 @@
 - mate no longer removes a companion link because the companion's folder is missing, for example while its drive is not connected. It names the folder and continues with the linked companions it finds. `mate companion link` with **Replace** removes a link you no longer need.
 - **A missing `framework.yaml` now stops the command.** mate used to write a new file with default settings, which silently replaced the companion's choices. Commands that need the settings now name the missing file: restore it from Git, or run `mate companion setup` in the companion. A script that relied on the automatic file must run `mate companion setup` first.
 - With only missing companions linked, commands that need a companion name the missing folders, and `mate install` installs nothing.
-- A link that `mate companion link` records while another mate command looks up the companion is kept.
+- A link that `mate companion link` records while another mate command looks up the companion is kept and used.
 - With another companion in use because the linked one is missing, `mate doctor` checks the repository under the ID that companion gives it.
 - `mate session prepare` names a companion path that is a file as a missing folder.
 
