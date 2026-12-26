@@ -114,6 +114,20 @@ describe("resolveVaultPath", () => {
     await expect(resolveVaultPath(root, "docs/new.md")).resolves.toMatchObject({
       relative: "docs/new.md",
     });
+    await fs.mkdir(path.join(root, "docs"));
+    await expect(resolveVaultPath(root, "docs/new.md")).resolves.toMatchObject({
+      relative: "docs/new.md",
+    });
+  });
+
+  test("rejects a missing note below a folder link that leaves the root", async () => {
+    const root = await fixture();
+    const outside = await fixture();
+    await fs.symlink(outside, path.join(root, "link"), "dir");
+
+    await expect(resolveVaultPath(root, "link/new.md")).rejects.toThrow(
+      "the requested path leaves the companion root",
+    );
   });
 });
 

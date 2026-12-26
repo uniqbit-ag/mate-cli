@@ -100,12 +100,13 @@ describe("sessionsForRepository", () => {
   test("keeps sessions in the repository or its worktrees", () => {
     const other = { ...claude, id: "other", cwd: "/work/acme-other" };
     const nested = { ...claude, id: "nested", cwd: "/work/acme/packages/core" };
+    const dotted = { ...claude, id: "dotted", cwd: "/work/acme/..cache" };
     expect(
       sessionsForRepository(
-        [claude, opencode, other, nested],
+        [claude, opencode, other, nested, dotted],
         ["/work/acme", "/work/acme.worktrees/feature"],
       ).map((session) => session.id),
-    ).toEqual([claude.id, opencode.id, "nested"]);
+    ).toEqual([claude.id, opencode.id, "nested", "dotted"]);
   });
 
   test("an umbrella spans itself, its children, their worktrees, and its mirrored worktrees", async () => {

@@ -86,6 +86,17 @@ describe("companion access registration", () => {
     expect(event).not.toHaveProperty("message");
   });
 
+  test("approves an existing folder inside the companion", async () => {
+    const companion = tempDir("mate-add-dir-existing-");
+    fs.mkdirSync(path.join(companion, "notes"));
+
+    const event = await evaluation(companion, "external_directory", [
+      path.join(companion, "notes", "*"),
+    ]);
+
+    expect(event.effect).toBe("allow");
+  });
+
   test("keeps the verdict of another action", async () => {
     const companion = tempDir("mate-add-dir-action-");
 

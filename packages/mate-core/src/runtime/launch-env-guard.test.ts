@@ -49,12 +49,14 @@ const launch = () => ({
 });
 
 describe("launch environment guard", () => {
-  test("applies in the repository, a subfolder, a linked worktree, and the companion", () => {
+  test("applies in the repository, a subfolder, a linked worktree, and in the companion", () => {
     const sub = path.join(repo, "src");
+    const notes = path.join(companion, "notes");
     fs.mkdirSync(sub);
+    fs.mkdirSync(notes);
     const worktree = path.join(root, "acme.worktrees", "queue");
     git(repo, "worktree", "add", "-q", "-b", "workset/queue", worktree);
-    for (const dir of [repo, sub, worktree, companion]) {
+    for (const dir of [repo, sub, worktree, companion, notes]) {
       expect(launchEnvironmentApplies(launch(), dir)).toBe(true);
     }
   });
