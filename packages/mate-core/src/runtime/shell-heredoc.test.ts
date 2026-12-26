@@ -65,9 +65,26 @@ describe("commandTextMask on the line after", () => {
     "f() case a in a) echo;; esac",
     "if case a in a) echo;; esac; then case b in b) echo;; esac; fi",
     "for x do case $x in a) echo;; esac; done",
+    "case a in(a) echo b;; esac",
+    "case a in ((a|b)) echo b;; esac",
+    "case a in a) { echo b } esac",
+    "case a in a) echo b;; esac>f",
+    "if !(case a in a) true;; esac); then echo; fi",
+    "if { true } { case a in a) echo;; esac }",
+    "coproc N { case a in a) echo;; esac; }",
+    "coproc N case a in a) echo;; esac",
+    "time -p -- case a in a) echo;; esac",
+    "repeat 3 case a in a) echo;; esac",
+    "{ echo; } always { case a in a) echo;; esac; }",
+    "function f g { case a in a) echo;; esac; }",
     "while (( n < 2 )) do case a in a) echo;; esac; done",
   ])("closes the case statement in %j", (statement) => {
-    for (const command of [statement, `n=$(${statement})`, `n="$(${statement})"`]) {
+    for (const command of [
+      statement,
+      `n=$(${statement})`,
+      `n="$(${statement})"`,
+      `n="\`${statement}\`"`,
+    ]) {
       expect(commandTextMask(command + NEXT_LINE).at(-"> notes/x.md".length)).toBe(true);
     }
   });

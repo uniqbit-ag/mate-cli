@@ -39,10 +39,11 @@ const PAREN_SPANS = new Set<string | undefined>(["(", "=(", "<(", "$("]);
 
 /** Reserved words after which the shell reads the next word as a reserved word again. */
 const COMMAND_LEAD =
-  /(?:then|do|done|else|elif|if|fi|while|until|coproc|time(?:[ \t]+-p)?|[!{}])(?=[\s;&|()]|$)/y;
+  /(?:then|do|done|else|elif|if|fi|while|until|always|coproc(?:[ \t]+\w+(?=[ \t]+(?:case\b|[({])))?|repeat[ \t]+\S+|time(?:[ \t]+-p)?(?:[ \t]+--)?|[!{}])(?=[\s;&|()]|$)/y;
 /** Command starts that a compound command may follow without a separator. */
 const COMPOUND_FOLLOWS =
-  /^\s*(?:for\s+\w+|(?:for\s*)?\(\(.{0,1000}\)\)|\[\[\s.{0,1000}\s\]\]|function\s+[^\s()]+)\s*$/s;
+  /^\s*(?:for\s+\w+|(?:for\s*)?\(\(.*\)\)|\[\[\s.*\s\]\]|function(?:\s+[^\s()]+)+)\s*$/s;
+const COMPOUND_FOLLOWS_WITHIN = 1000;
 const CASE_CLAUSE_END = /;(?:;&?|[&|])/y;
 
 type AmbiguousTextMode = "ambiguousIsCommand" | "ambiguousIsText";
@@ -61,14 +62,15 @@ function scanCommandText(text: string, state: ScanState, mode: AmbiguousTextMode
   for (let i = 0; i < text.length; i++) {
     const span = spans.at(-1);
     const char = text[i]!;
-    const open = arithmeticOpen(text, i, wordStart);
+    const open = arithmeticOpen(text, i, wordStart && span !== "case");
     let nextWordStart = startsWords(span) && /[ \t\n;&|()]/.test(char);
     let nextCommandStart = false;
     mask[i] =
       span === "${" ? ambiguousIsCommand : span === undefined || !NO_COMMAND_SPANS.has(span);
     if (wordStart) {
-      commandStart ||= COMPOUND_FOLLOWS.test(text.slice(commandAt, i));
-      if (commandStart && span !== "case") {
+      commandStart ||=
+        i - commandAt <= COMPOUND_FOLLOWS_WITHIN && COMPOUND_FOLLOWS.test(text.slice(commandAt, i));
+      if ((commandStart || char === "}") && span !== "case") {
         leadEnd = matchEnd(COMMAND_LEAD, text, i) ?? leadEnd;
         if (i < leadEnd) commandAt = leadEnd;
       }
@@ -101,7 +103,7 @@ function scanCommandText(text: string, state: ScanState, mode: AmbiguousTextMode
       spans.pop();
       nextCommandStart = true;
       i += 3;
-    } else if (wordStart && span === "case" && /^in(?:\s|$)/.test(text.slice(i, i + 3))) {
+    } else if (wordStart && span === "case" && /^in(?:[\s(\\]|$)/.test(text.slice(i, i + 3))) {
       nextCommandStart = true;
       mask[++i] = true;
     } else if (char === "`") {
@@ -146,7 +148,7 @@ function scanCommandText(text: string, state: ScanState, mode: AmbiguousTextMode
       else if (char === "}") spans.pop();
     } else if (char === "(") {
       if (span !== "case" || !commandStart) {
-        const opened = parenSpan(text, i, span);
+        const opened = parenSpan(text, i, span, commandStart);
         spans.push(opened);
         nextCommandStart = opened !== "=(";
       }
@@ -189,9 +191,15 @@ function separatesCommands(span: string | undefined): boolean {
   return span !== "case" && span !== "=(";
 }
 
-function parenSpan(text: string, i: number, outer: string | undefined): string {
+function parenSpan(
+  text: string,
+  i: number,
+  outer: string | undefined,
+  commandStart: boolean,
+): string {
   const before = text[i - 1] ?? "";
   if (/[<>]/.test(before)) return "<(";
+  if (commandStart && before === "!") return "(";
   return outer === "=(" || outer === "case" || /[=?*+@!~]/.test(before) ? "=(" : "(";
 }
 
@@ -214,7 +222,7 @@ function arithmeticQuoteEnd(text: string, i: number, span: string): number {
 }
 
 function keywordAt(text: string, i: number, word: string): boolean {
-  return text.startsWith(word, i) && /^[\s;&|()]?$/.test(text[i + word.length] ?? "");
+  return text.startsWith(word, i) && /^[\s;&|()<>`]?$/.test(text[i + word.length] ?? "");
 }
 
 function arithmeticOpen(text: string, i: number, wordStart: boolean): number | undefined {
