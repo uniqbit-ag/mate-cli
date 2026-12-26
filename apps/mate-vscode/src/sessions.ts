@@ -113,7 +113,7 @@ export function attachCommand(session: Pick<Session, "id" | "runtime" | "daemonI
 
 function isInside(dir: string, root: string): boolean {
   const relative = path.relative(root, dir);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return relative === "" || (relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative));
 }
 
 /** Sessions whose directory is the repository, one of its worktrees, or inside them. */

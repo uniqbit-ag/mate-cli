@@ -74,13 +74,9 @@ function snapshotLaunchEnvironment(live: Environment): Environment {
   return globals[LAUNCH] ?? {};
 }
 
-function isInside(root: string, target: string): boolean {
-  return isWithin(realPathOf(target), realPathOf(root));
-}
-
 function launchCovers(launchEnv: Environment, cwd: string): boolean {
   const scope = launchEnv[MATE_ENV.repositoryPath] || launchEnv[MATE_ENV.companionPath];
-  return Boolean(scope) && isInside(scope!, cwd);
+  return Boolean(scope) && isWithin(realPathOf(cwd), realPathOf(scope!));
 }
 
 interface AppliedSession {

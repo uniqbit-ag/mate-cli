@@ -327,6 +327,10 @@ describe("wrappedOpenSpecCwd", () => {
 
   test("stays on the companion outside the repository or inside the companion", async () => {
     expect(await wrappedOpenSpecCwd(companion, repo, companion)).toEqual({ cwd: companion });
+    const nested = path.join(repo, "acme-companion");
+    const notes = path.join(nested, "notes");
+    await fs.mkdir(notes, { recursive: true });
+    expect(await wrappedOpenSpecCwd(nested, repo, notes)).toEqual({ cwd: nested });
     expect(await wrappedOpenSpecCwd(companion, repo, os.tmpdir())).toEqual({ cwd: companion });
     expect(await wrappedOpenSpecCwd(companion, undefined, repo)).toEqual({ cwd: companion });
   });
