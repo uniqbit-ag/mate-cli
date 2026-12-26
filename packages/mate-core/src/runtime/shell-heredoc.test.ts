@@ -42,6 +42,7 @@ describe("commandTextMask on the line after", () => {
     "a=(case b)",
     "n=$(echo a \\\n case f)",
     "n=$(ls >& case f)",
+    'n="$(case\\foo)"',
     "n=$(x=1 case f)",
     "n=$(for x in case b; do echo; done)",
   ])("reads case in %j as a plain word", (command) => {
@@ -66,6 +67,9 @@ describe("commandTextMask on the line after", () => {
     "if case a in a) echo;; esac; then case b in b) echo;; esac; fi",
     "for x do case $x in a) echo;; esac; done",
     "case a in(a) echo b;; esac",
+    "case a in [(]) echo b;; [!)]) echo c;; esac",
+    "cat =(case a in a) echo b;; esac)",
+    "case \\\n a in a) echo b;; esac",
     "case a in ((a|b)) echo b;; esac",
     "case a in a) { echo b } esac",
     "case a in a) echo b;; esac>f",
@@ -97,11 +101,13 @@ describe("commandTextMask on the line after", () => {
     '(( n = "(" ))',
     '(( n = "$(echo ")")" ))',
     'echo $[ "]" ]',
+    '(( n = "))" ))',
+    'echo $((a["$(echo "1")"]))"x"',
   ])("reads the bracket in %j as quoted", (command) => {
     expect(commandTextMask(command + NEXT_LINE).at(-"> notes/x.md".length)).toBe(true);
   });
 
-  test.each(['(( n = " ))', "(( n = ' ))", 'echo $(( " ))'])(
+  test.each(['(( n = " ))', "(( n = ' ))", 'echo $(( " ))', 'echo $(( "))"x"'])(
     "lets the unpaired quote in %j hide nothing",
     (command) => {
       const text = `${command}${NEXT_LINE}\necho "y"`;

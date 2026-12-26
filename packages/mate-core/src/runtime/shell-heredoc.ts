@@ -44,6 +44,7 @@ const COMMAND_LEAD =
 const COMPOUND_FOLLOWS =
   /^\s*(?:for\s+\w+|(?:for\s*)?\(\(.*\)\)|\[\[\s.*\s\]\]|function(?:\s+[^\s()]+)+)\s*$/s;
 const COMPOUND_FOLLOWS_WITHIN = 1000;
+const BRACKET_EXPRESSION = /\[[!^]?\]?[^\]\s'"`$\\]*\]/y;
 const CASE_CLAUSE_END = /;(?:;&?|[&|])/y;
 
 type AmbiguousTextMode = "ambiguousIsCommand" | "ambiguousIsText";
@@ -95,7 +96,7 @@ function scanCommandText(text: string, state: ScanState, mode: AmbiguousTextMode
       wordStart &&
       commandStart &&
       span !== "case" &&
-      /^case[ \t\\]/.test(text.slice(i, i + 5))
+      /^case(?:[ \t]|\\\n)/.test(text.slice(i, i + 6))
     ) {
       spans.push("case");
       i += 3;
@@ -135,7 +136,7 @@ function scanCommandText(text: string, state: ScanState, mode: AmbiguousTextMode
     } else if (span === "((" || span === "$((" || span === "$[") {
       if (i <= quoted.until && spans.length === quoted.depth) continue;
       if (char === "'" || char === '"') {
-        quoted = { until: arithmeticQuoteEnd(text, i, span), depth: spans.length };
+        quoted = { until: arithmeticQuoteEnd(text, i, span, closes), depth: spans.length };
       } else if (span === "$[") {
         if (char === "[") spans.push("$[");
         else if (char === "]") spans.pop();
@@ -146,6 +147,10 @@ function scanCommandText(text: string, state: ScanState, mode: AmbiguousTextMode
     } else if (span === "${") {
       if (char === "{") spans.push("${");
       else if (char === "}") spans.pop();
+    } else if (char === "[" && span === "case" && matchEnd(BRACKET_EXPRESSION, text, i)) {
+      const end = matchEnd(BRACKET_EXPRESSION, text, i)!;
+      mask.fill(true, i, end);
+      i = end - 1;
     } else if (char === "(") {
       if (span !== "case" || !commandStart) {
         const opened = parenSpan(text, i, span, commandStart);
@@ -200,6 +205,8 @@ function parenSpan(
   const before = text[i - 1] ?? "";
   if (/[<>]/.test(before)) return "<(";
   if (commandStart && before === "!") return "(";
+  if (before === "=" && /[\s;&|(]/.test(text[i - 2] ?? "\n")) return "<(";
+  if (/[?*+@!~]/.test(before) && text[i + 1] === ")") return "(";
   return outer === "=(" || outer === "case" || /[=?*+@!~]/.test(before) ? "=(" : "(";
 }
 
@@ -213,12 +220,34 @@ function matchEnd(pattern: RegExp, text: string, i: number): number | undefined 
  * Where the quote at `i` in arithmetic ends, or `i` when it may be a plain character: zsh runs
  * what follows `(( n = " ))`, so a closing quote behind the closing brackets is no evidence.
  */
-function arithmeticQuoteEnd(text: string, i: number, span: string): number {
-  const end = quoteEnd(text, i, text[i] === '"');
+function arithmeticQuoteEnd(
+  text: string,
+  i: number,
+  span: string,
+  closes: Map<number, number>,
+): number {
+  const end = text[i] === '"' ? doubleQuoteEnd(text, i, closes) : quoteEnd(text, i, false);
   if (end >= text.length) return i;
   const quoted = text.slice(i + 1, end);
-  const mayClose = span === "$[" ? /\]/ : /\)\s*\)/;
-  return quoted.includes("\n") || (mayClose.test(quoted) && /[\s;&|<>]/.test(quoted)) ? i : end;
+  if (quoted.includes("\n")) return i;
+  if (!(span === "$[" ? /\]/ : /\)\s*\)/).test(quoted)) return end;
+  const close = text.indexOf(span === "$[" ? "]" : "))", end + 1);
+  const closesBehind = close !== -1 && !text.slice(end, close).includes("\n");
+  return closesBehind && !/[\s;&|<>]/.test(quoted) ? end : i;
+}
+
+function doubleQuoteEnd(text: string, start: number, closes: Map<number, number>): number {
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === '"') return i;
+    else if (text[i] === "$" && text[i + 1] === "(") {
+      if (!closes.has(i + 1)) matchParens(text, i + 1, closes);
+      const close = closes.get(i + 1)!;
+      if (close === -1) return text.length;
+      i = close;
+    }
+  }
+  return text.length;
 }
 
 function keywordAt(text: string, i: number, word: string): boolean {
