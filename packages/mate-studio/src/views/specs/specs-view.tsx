@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  promptsFor,
   canonicalSpecPath,
   ROOT_AREA_LABEL,
   type SpecActionOffer,
@@ -216,9 +217,7 @@ function SpecActions({ capability, actions }: { capability: string; actions: Spe
           action={action.id}
           label={action.label}
           subject={capability}
-          prompts={Object.fromEntries(
-            copyAgents.map((agent) => [agent, action.prompts[agent](capability)]),
-          )}
+          prompts={promptsFor(action, copyAgents, capability)}
           className={ACTION_BUTTON}
         />
       ))}

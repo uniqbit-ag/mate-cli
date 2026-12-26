@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { findAction, specActionOffers, skillInstalledFor, SUBJECT_PATTERN } from "./actions";
+import {
+  findAction,
+  promptsFor,
+  specActionOffers,
+  skillInstalledFor,
+  SUBJECT_PATTERN,
+} from "./actions";
 
 describe("studio actions", () => {
   const show = findAction("show-me")!;
@@ -54,11 +60,20 @@ describe("studio actions", () => {
       expect(specActionOffers({ ...both, claude: [] }, ALL)[0]!.copyAgents).toEqual(["opencode"]);
     });
 
-    test("a runtime the companion does not allow gets no prompt", () => {
+    test("a runtime the companion does not allow is not named", () => {
       const shared = { claude: ["mate-show-me"], opencode: [], agents: ["mate-show-me"] };
       expect(specActionOffers(shared, ["claude", "pi"])[0]!.copyAgents).toEqual(["claude"]);
-      expect(specActionOffers(shared, ["pi", "agy"])).toEqual([]);
       expect(specActionOffers(shared, [])).toEqual([]);
+    });
+
+    test("without a named runtime, those reading the shared tree get a prompt without a name", () => {
+      const shared = { claude: ["mate-show-me"], opencode: [], agents: ["mate-show-me"] };
+      expect(specActionOffers(shared, ["pi"])[0]!.copyAgents).toEqual(["shared"]);
+      expect(specActionOffers(shared, ["agy"])[0]!.copyAgents).toEqual(["shared"]);
+      expect(specActionOffers({ ...shared, agents: [] }, ["pi"])).toEqual([]);
+      expect(promptsFor(show, ["shared"], "acme-capability")).toEqual({
+        shared: "Use the mate-show-me skill on spec acme-capability.",
+      });
     });
 
     test("no installed skill offers nothing", () => {

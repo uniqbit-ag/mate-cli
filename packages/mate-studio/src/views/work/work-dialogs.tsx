@@ -1,6 +1,6 @@
 import {
-  PROMPT_AGENT_LABELS,
-  type PromptAgent,
+  promptName,
+  type PromptTarget,
   type SharePreview,
   type StudioWorkCard,
   type StudioWorkPayload,
@@ -319,11 +319,11 @@ function StartManualDialog({ companion, card }: { companion: string; card: Studi
       {prompts && prompts.length > 0 ? (
         <div className="grid gap-2">
           {prompts.flatMap((entry) =>
-            Object.entries(entry).map(([agent, prompt]) => (
+            Object.entries(entry).map(([target, prompt]) => (
               <CommandLine
-                key={`${agent}:${prompt}`}
+                key={`${target}:${prompt}`}
                 text={prompt ?? ""}
-                label={`prompt for ${PROMPT_AGENT_LABELS[agent as PromptAgent]}`}
+                label={promptName(target as PromptTarget)}
               />
             )),
           )}

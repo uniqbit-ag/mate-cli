@@ -45,7 +45,7 @@ import {
 import { sameMembers, updateClaim } from "../../../lib/workset/transactions";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { pendingSubmittedChanges } from "../../../runtime/pending-records";
-import { type PromptAgent, promptAgentsFor, WORK_ACTIONS } from "./actions";
+import { promptsFor, type PromptTarget, promptTargetsFor, WORK_ACTIONS } from "./actions";
 import type { StudioSkillInventory } from "./mate-inventory";
 import type { StudioChange, StudioShippedChange } from "./payload";
 
@@ -53,7 +53,7 @@ export interface WorkLaunchOffer {
   action: string;
   subject: string;
   label: string;
-  prompts: Partial<Record<PromptAgent, string>>;
+  prompts: Partial<Record<PromptTarget, string>>;
 }
 
 export interface StudioWorkCard extends WorkCard {
@@ -137,14 +137,14 @@ function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
   if (!input.skills) return [];
   return wantedOffers(facts).flatMap(({ id, subject }) => {
     const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-    const copy = promptAgentsFor(action.skill, input.skills!, input.allowedAgents);
+    const copy = promptTargetsFor(action.skill, input.skills!, input.allowedAgents);
     if (copy.length === 0) return [];
     return [
       {
         action: action.id,
         subject,
         label: action.label,
-        prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
+        prompts: promptsFor(action, copy, subject),
       },
     ];
   });
@@ -298,7 +298,7 @@ export type WorkResult =
   | {
       ok: true;
       preview?: SharePreview;
-      prompts?: Partial<Record<PromptAgent, string>>[];
+      prompts?: Partial<Record<PromptTarget, string>>[];
       needsTake?: string[];
     }
   | { ok: false; kind: WorkRefusalKind; reason: string };

@@ -1,5 +1,5 @@
 import type { StudioSkillInventory } from "./mate-inventory";
-import { runtimesWith, type RuntimeWith } from "../../../runtime/agent-runtimes";
+import { runtimesOfTrait, runtimesWith, type RuntimeWith } from "../../../runtime/agent-runtimes";
 
 /** Runtimes Studio writes a prompt to copy for. */
 export type PromptAgent = RuntimeWith<"studioPrompts">;
@@ -8,6 +8,15 @@ export const PROMPT_AGENT_LABELS: Readonly<Record<PromptAgent, string>> = {
   claude: "Claude Code",
   opencode: "OpenCode",
 };
+
+/** Whom a prompt is written for; `shared` suits any runtime that reads the shared skill tree. */
+export type PromptTarget = PromptAgent | "shared";
+
+export const PROMPT_TARGETS: readonly PromptTarget[] = [...runtimesWith("studioPrompts"), "shared"];
+
+export function promptName(target: PromptTarget): string {
+  return target === "shared" ? "prompt" : `prompt for ${PROMPT_AGENT_LABELS[target]}`;
+}
 
 export const SUBJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -84,30 +93,49 @@ export function skillInstalledFor(
   return SKILL_TREES[agent].some((tree) => inventory[tree].includes(skill));
 }
 
-/** Runtimes the companion allows that have `skill` installed. */
-export function promptAgentsFor(
+/**
+ * The allowed runtimes with `skill`, each by name; `shared` when there is none and the companion
+ * allows another runtime that reads the shared skill tree.
+ */
+export function promptTargetsFor(
   skill: string,
   inventory: StudioSkillInventory,
   allowedAgents: readonly string[],
-): PromptAgent[] {
-  return runtimesWith("studioPrompts").filter(
+): PromptTarget[] {
+  const named = runtimesWith("studioPrompts").filter(
     (agent) => allowedAgents.includes(agent) && skillInstalledFor(inventory, skill, agent),
+  );
+  if (named.length > 0) return [...named];
+  const reads = runtimesOfTrait("sharedSkillRoot").some((id) => allowedAgents.includes(id));
+  return reads && inventory.agents.includes(skill) ? ["shared"] : [];
+}
+
+export function promptsFor(
+  action: StudioAction,
+  targets: readonly PromptTarget[],
+  subject: string,
+): Partial<Record<PromptTarget, string>> {
+  return Object.fromEntries(
+    targets.map((target) => [
+      target,
+      action.prompts[target === "shared" ? "opencode" : target](subject),
+    ]),
   );
 }
 
 export interface SpecActionOffer {
   action: StudioAction;
-  copyAgents: PromptAgent[];
+  copyAgents: PromptTarget[];
 }
 
-/** The actions with a prompt to copy, and the runtimes it can be copied for. */
+/** The actions with a prompt to copy, and whom it can be copied for. */
 export function specActionOffers(
   inventory: StudioSkillInventory | undefined,
   allowedAgents: readonly string[],
 ): SpecActionOffer[] {
   if (!inventory) return [];
   return STUDIO_ACTIONS.flatMap((action) => {
-    const copyAgents = promptAgentsFor(action.skill, inventory, allowedAgents);
+    const copyAgents = promptTargetsFor(action.skill, inventory, allowedAgents);
     return copyAgents.length === 0 ? [] : [{ action, copyAgents }];
   });
 }

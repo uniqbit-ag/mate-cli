@@ -408,6 +408,14 @@ describe("Specs actions", () => {
       page.unmount();
     });
 
+    it("names no runtime on the prompt for the shared skill tree", async () => {
+      const { page, html } = await openSpec([{ action: show, copyAgents: ["shared"] }]);
+      expect(html).toContain("Show me prompt</button>");
+      expect(html).toContain("Use the mate-show-me skill on spec acme-login.");
+      expect(html).not.toContain("prompt for");
+      page.unmount();
+    });
+
     it("offers nothing without offers or for an unsafe capability name", async () => {
       const none = await openSpec([]);
       expect(none.html).not.toContain("data-copy-prompt");

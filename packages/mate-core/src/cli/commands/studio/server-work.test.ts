@@ -253,38 +253,45 @@ describe("manual continuation", () => {
     handler.close();
   });
 
-  describe("in a companion that allows only pi", () => {
+  describe("in a companion that allows neither Claude Code nor OpenCode", () => {
     const skills = {
       claude: [],
       opencode: [],
       agents: ["mate-apply-change", "mate-explore-change", "mate-propose-change"],
     };
-    const work = createWorkServices({
-      inputFor: async () => ({
-        allowedAgents: ["pi"],
-        changes: [complete("acme-login")],
-        shipped: [],
-        skills,
-      }),
-    });
-    const start = () =>
-      work.act(companion, {
+    const workFor = (allowedAgents: string[]) =>
+      createWorkServices({
+        inputFor: async () => ({
+          allowedAgents,
+          changes: [complete("acme-login")],
+          shipped: [],
+          skills,
+        }),
+      });
+    const start = (allowedAgents: string[]) =>
+      workFor(allowedAgents).act(companion, {
         action: "start-manual",
         workset: "acme-login",
         members: ["acme-login"],
       });
 
-    test("a card names no runtime the companion refuses", async () => {
+    test("pi gets a prompt that names no runtime", async () => {
       writeChange(companion, "acme-login");
-      const card = (await work.work(companion)).cards.find((each) => each.id === "acme-login");
-      expect(card?.offers).toEqual([]);
-      expect(await start()).toEqual({ ok: true, prompts: [] });
+      const { cards } = await workFor(["pi"]).work(companion);
+      const prompts = { shared: "Use the mate-apply-change skill on change acme-login." };
+      expect(cards.find((each) => each.id === "acme-login")?.offers).toMatchObject([{ prompts }]);
+      expect(await start(["pi"])).toEqual({ ok: true, prompts: [prompts] });
     });
 
-    test("an incomplete plan is still refused", async () => {
+    test("without any allowed runtime there is no prompt", async () => {
+      writeChange(companion, "acme-login");
+      expect(await start([])).toEqual({ ok: true, prompts: [] });
+    });
+
+    test("an incomplete plan is refused without a prompt too", async () => {
       writeChange(companion, "acme-login");
       fs.rmSync(path.join(companion, "openspec/changes/acme-login/tasks.md"));
-      expect(await start()).toMatchObject({ ok: false, kind: "conflict" });
+      expect(await start([])).toMatchObject({ ok: false, kind: "conflict" });
     });
   });
 });

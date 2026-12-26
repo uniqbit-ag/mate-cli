@@ -4,7 +4,7 @@
 
 ### Studio has no agent terminal any more (breaking)
 
-- Studio no longer starts Claude Code or OpenCode sessions. **Work** and **Specs** keep the prompts to copy, one button each for Claude Code and OpenCode when the companion allows the runtime and has the skill: paste them into a session you start with `mate claude` or `mate opencode`. The read-only Chat stays.
+- Studio no longer starts Claude Code or OpenCode sessions. **Work** and **Specs** keep the prompts to copy, one button each for Claude Code and OpenCode when the companion allows the runtime and has the skill, or one button without a runtime name when it allows only pi or Antigravity CLI: paste them into a session you start with `mate claude` or `mate opencode`. The read-only Chat stays.
 - `mate studio` and `mate studio serve` still accept `--terminal` and `--detach-timeout`; both do nothing and print a note. `studio.terminal.agent` in `framework.yaml` still loads and has no effect.
 - `mate report` always writes a local file. Its receipt no longer has the delivery kind `studio`, and `MATE_STUDIO_REPORT_URL` and `MATE_STUDIO_REPORT_TOKEN` are ignored. `POST /api/reports` is gone; service plugins publish through `host.reports.publish`, which now also tells open pages, refuses more than 10 MiB of HTML and cuts titles to 200 characters.
 - Service plugins: `host.terminal` stays but reports no terminal and no sessions; Studio ignores `worksetSessions` and `pluginTerminals`, and `@uniqbit/mate-core/plugin-api` no longer exports their types. The service API version stays `1`. Studio pings their WebSockets and closes one that stops answering.

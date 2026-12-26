@@ -1,8 +1,6 @@
-import { PROMPT_AGENT_LABELS, type PromptAgent } from "@uniqbit/mate-core/studio";
+import { PROMPT_TARGETS, promptName, type PromptTarget } from "@uniqbit/mate-core/studio";
 
 import { Icon } from "./icon";
-
-const AGENTS = Object.keys(PROMPT_AGENT_LABELS) as PromptAgent[];
 
 export function CopyPrompts({
   action,
@@ -14,23 +12,23 @@ export function CopyPrompts({
   action: string;
   label: string;
   subject: string;
-  prompts: Partial<Record<PromptAgent, string>>;
+  prompts: Partial<Record<PromptTarget, string>>;
   className: string;
 }) {
-  return AGENTS.filter((agent) => prompts[agent]).map((agent) => {
-    const runtime = PROMPT_AGENT_LABELS[agent];
+  return PROMPT_TARGETS.filter((target) => prompts[target]).map((target) => {
+    const name = `${label} ${promptName(target)}`;
     return (
       <button
-        key={agent}
+        key={target}
         type="button"
         className={className}
         data-copy-prompt={action}
-        data-copy={prompts[agent]}
-        data-copy-label={`${label} prompt for ${runtime}`}
-        aria-label={`${label} prompt for ${runtime}: copy for ${subject}`}
+        data-copy={prompts[target]}
+        data-copy-label={name}
+        aria-label={`${name}: copy for ${subject}`}
       >
         <Icon name="copy" className="size-3.5" />
-        {label} prompt for {runtime}
+        {name}
       </button>
     );
   });

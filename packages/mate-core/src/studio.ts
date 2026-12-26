@@ -182,8 +182,11 @@ export { FRAMEWORK_NAME } from "./runtime/framework";
 export { formatCommand } from "./runtime/command-arg";
 export {
   findAction,
-  PROMPT_AGENT_LABELS,
+  PROMPT_TARGETS,
   type PromptAgent,
+  promptName,
+  promptsFor,
+  type PromptTarget,
   SUBJECT_PATTERN,
   specActionOffers,
   type SpecActionOffer,
