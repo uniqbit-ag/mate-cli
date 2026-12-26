@@ -4,14 +4,7 @@ import {
   type McpManagerServer,
   type McpManagerState,
 } from "@uniqbit/mate-core/studio";
-import {
-  type ComponentProps,
-  type FormEvent,
-  type ReactNode,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useRef, useState } from "react";
 
 import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
@@ -35,6 +28,7 @@ import { cn } from "../../lib/cn";
 import { mcpPreviewQuery } from "../../lib/mcp-query";
 import {
   type EntryKind,
+  headerRow,
   type HeaderRow,
   KIND_WORD,
   nameTaken,
@@ -77,7 +71,6 @@ export function McpDialogs({
 }: BodyProps & {
   dialog: McpDialog | null;
   open: boolean;
-  /** Where focus lands on close; the opening control may be gone by then. */
   finalFocus: () => HTMLElement | boolean | null;
 }) {
   return (
@@ -110,10 +103,6 @@ export function McpDialogs({
   );
 }
 
-/**
- * Adds or replaces an entry only once core accepts the resulting state; a name another entry of
- * the kind holds, or core's refusal, is shown instead.
- */
 function useCheckedEntry<K extends EntryKind>(
   { companion, state, onApply, onClose }: BodyProps,
   entry: K,
@@ -282,7 +271,6 @@ function ServerBody({ previous, ...body }: BodyProps & { previous: string | null
   );
 }
 
-/** Each header is a name, an optional scheme prefix and the one variable holding its value. */
 function HeaderRows({
   rows,
   onChange,
@@ -291,16 +279,13 @@ function HeaderRows({
   onChange: (rows: HeaderRow[]) => void;
 }) {
   const add = useRef<HTMLButtonElement>(null);
-  const id = useId();
   const change = (index: number, patch: Partial<HeaderRow>) =>
     onChange(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
   return (
     <fieldset className="m-0 grid gap-1.5 border-0 p-0 text-sm">
       <legend className="mb-1.5 p-0">Headers</legend>
       {rows.map((row, index) => (
-        // Rows have no identity of their own, and one is only ever removed with its own button.
-        // oxlint-disable-next-line react/no-array-index-key
-        <div key={`${id}-${index}`} className="flex items-center gap-1.5">
+        <div key={row.id} className="flex items-center gap-1.5">
           <CodeInput
             className="min-w-0 flex-1"
             value={row.header}
@@ -347,11 +332,7 @@ function HeaderRows({
         </div>
       ))}
       <div>
-        <Button
-          ref={add}
-          size="sm"
-          onClick={() => onChange([...rows, { header: "", prefix: "", variable: "" }])}
-        >
+        <Button ref={add} size="sm" onClick={() => onChange([...rows, headerRow()])}>
           <Icon name="plus" className="size-3.5" />
           Add header
         </Button>
@@ -373,7 +354,6 @@ function GroupBody({ previous, ...body }: BodyProps & { previous: string | null 
   const checked = useCheckedEntry(body, "groups", previous);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    // Catalog order, whatever order the boxes were ticked in.
     checked.submit(
       name.trim(),
       servers.filter((server) => members.includes(server)),
@@ -421,7 +401,6 @@ function DeleteBody({
   onApply,
   onClose,
 }: BodyProps & { entry: EntryKind; name: string }) {
-  // Held from the open: the delete empties it while the dialog is still closing.
   const [references] = useState(() => referenceText(state, entry, name));
   return (
     <>

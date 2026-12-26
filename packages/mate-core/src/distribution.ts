@@ -6,10 +6,10 @@ export interface DistributionUpdateConfig {
   /** npm registry used for update checks and downloads. Defaults to public npm. */
   registry?: string;
   /**
-   * Refuse to run commands while a newer version is available, instead of
-   * only printing a banner. Install-recovery commands (`install`, `update`,
-   * `doctor`, `help`, `companion setup|link`) stay available so the user can
-   * actually upgrade.
+   * Refuse to run commands while any newer release is cached, whatever the
+   * companion's `engines` range allows, instead of only printing a banner.
+   * Commands whose gate omits `updateGuard` stay runnable, so the user can
+   * still upgrade.
    */
   enforce?: boolean;
 }

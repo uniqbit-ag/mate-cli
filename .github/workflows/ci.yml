@@ -1,20 +1,10 @@
 name: CI
 
-# The pull-request gate, as one job to keep runner minutes down: one checkout,
-# one install, the product suites on every PR, and the remaining app suites only
-# when their files changed. Branch protection on main requires `ci-ok`.
-#
 # `completion-windows` is separate, because PowerShell and Git Bash need a
 # Windows runner. It tests only shell completion, when its files changed.
 #
 # mate-cli's integration/e2e suite stays out: it drives a TTY through `expect`,
 # which the ubuntu-latest runner image does not ship.
-#
-# Real-agent e2e stays out: it needs MATE_RUN_REAL_AGENT_TESTS=1 plus real
-# claude/opencode binaries, and this workflow provides neither.
-#
-# It also runs on every push to main: two PRs that pass alone can fail together,
-# because a PR's last run does not see what merged after it.
 on:
   pull_request:
   push:
@@ -33,15 +23,29 @@ jobs:
     name: ci-ok
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # `bun install`'s prepare script installs lefthook hooks; tests that
-      # commit inside the checkout must not fire them (.guildhall/verify
-      # exports the same).
-      LEFTHOOK: "0"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Scan commit history for secrets
+        env:
+          BETTERLEAKS_VERSION: 2.0.3
+          BETTERLEAKS_SHA256: 08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac
+        run: |
+          archive="betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/$archive"
+          echo "$BETTERLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" betterleaks
+          "$RUNNER_TEMP/betterleaks" git . --revision=HEAD --redact --jsonl \
+            --include=history,merges,commit-messages \
+            --validate=false --analyze=false \
+            --ignore-file=.betterleaksignore --allow-signature=secretlint-disable-line || {
+            echo "::error::History scan failed. Real secret: rotate it, then rewrite the commit that holds it; if that commit is already on main, add its match.fingerprint to .betterleaksignore after rotating. Deliberate fake: amend its commit with a secretlint-disable-line comment on the same line (block and next-line comments do not count here), or add match.fingerprint to .betterleaksignore."
+            exit 1
+          }
 
       - uses: dorny/paths-filter@v3
         id: changes
@@ -58,6 +62,7 @@ jobs:
               - "README.md"
               - "packages/mate-core/src/cli/usage.ts"
               - "packages/mate-core/src/cli/command-catalog/**"
+              - "packages/mate-core/src/tools/setup/mate.ts"
               - ".github/workflows/ci.yml"
 
       - uses: oven-sh/setup-bun@v2
@@ -66,6 +71,9 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Scan tracked files for secrets
+        run: bun run secrets
 
       - name: Lint
         run: bun run lint
@@ -82,12 +90,17 @@ jobs:
       - name: Check unused files and exports
         run: bun run knip
 
-      # Unfiltered: a manifest-only change can stale both image locks.
+      - name: Check engine floors
+        run: bun apps/mate-cli/scripts/check-engine-floors.ts
+
       - name: Check image lock drift
         run: bun run image-locks:check
 
       - name: Test image lock tooling
         run: bun run test:image-locks
+
+      - name: Test lint rules
+        run: bun run test:oxlint-rules
 
       - name: Test mate-container
         if: steps.changes.outputs.container == 'true'
@@ -100,13 +113,10 @@ jobs:
         if: steps.changes.outputs.vscode == 'true'
         run: bun run --filter @uniqbit/mate-vscode test
 
-      # Includes the command-reference check.
       - name: Check docs
         if: steps.changes.outputs.docs == 'true'
         run: bun run docs:check
 
-      # The product suites run on every PR, not path-gated: without them a red
-      # mate-core, mate-cli or mate-studio could reach main unnoticed.
       - name: Install the shells that completion is tested in
         run: sudo apt-get update && sudo apt-get install --yes zsh fish
 
@@ -114,6 +124,9 @@ jobs:
         env:
           TEST_REQUIRED_SHELLS: bash,zsh,fish,pwsh
         run: bun run --filter @uniqbit/mate-core test
+
+      - name: Test mate-mcp
+        run: bun run --filter @uniqbit/mate-mcp test
 
       - name: Test mate-cli (unit)
         run: bun run --cwd apps/mate-cli test:unit

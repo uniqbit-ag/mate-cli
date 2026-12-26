@@ -291,7 +291,6 @@ describe("copying the companion .opencode folder", () => {
   });
 });
 
-/** Stands in for any failure between two copies: a directory nothing may write into. */
 async function readOnlyDirectory(repoPath: string, rel: string): Promise<() => Promise<void>> {
   const dir = path.join(repoPath, rel);
   await fs.mkdir(dir, { recursive: true });
@@ -321,6 +320,26 @@ describe("an interrupted reconcile", () => {
     const report = await reconcileCompanionCopies(repoPath, companionPath);
     expect(report.warnings ?? []).toEqual([]);
     expect(report.changed?.written).toEqual([".opencode/skills/acme.md"]);
+  });
+
+  test("still rewrites an updated copy whose write was interrupted", async () => {
+    const { companionPath, repoPath } = await fixture();
+    await put(companionPath, ".opencode/commands/acme.md", "acme v1\n");
+    await reconcileCompanionCopies(repoPath, companionPath);
+    await put(companionPath, ".opencode/commands/acme.md", "acme v2\n");
+    const restore = await readOnlyDirectory(repoPath, ".opencode/commands");
+
+    try {
+      await expect(reconcileCompanionCopies(repoPath, companionPath)).rejects.toThrow();
+    } finally {
+      await restore();
+    }
+    const report = await reconcileCompanionCopies(repoPath, companionPath);
+
+    expect(report.changed?.written).toEqual([".opencode/commands/acme.md"]);
+    expect(await fs.readFile(path.join(repoPath, ".opencode", "commands", "acme.md"), "utf8")).toBe(
+      "acme v2\n",
+    );
   });
 
   test("keeps a withdrawn copy's exclude line until the copy is gone", async () => {
@@ -404,7 +423,6 @@ describe("copies across Checkouts of one clone", () => {
   const ACME = ".opencode/commands/acme.md";
   const OTHER = ".opencode/commands/other.md";
 
-  /** `worktree` records both copies; `main` only `other.md`, because its own `acme.md` shadows the companion's. */
   async function clone(): Promise<{ companionPath: string; main: string; worktree: string }> {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "acme-copies-clone-")));
     tempRoots.push(root);

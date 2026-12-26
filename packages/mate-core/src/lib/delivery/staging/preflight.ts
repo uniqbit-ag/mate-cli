@@ -3,11 +3,20 @@ import { inboxText } from "../../../runtime/pending-records";
 import { describeFailure, failureRemedy } from "./apply-chain";
 import { isCommitId, readDeliveryRecord } from "../record";
 import { sourceDir } from "./artifact-type";
-import { byFolderPath, bySubmitOrder, deltaBase, sourcePathOf } from "./pending";
+import {
+  byFolderPath,
+  bySubmitOrder,
+  deltaBase,
+  needsDeltaBase,
+  sourcePathOf,
+  specBaseOnTip,
+  withoutPublished,
+} from "./pending";
 import {
   chainContext,
   runChain,
   runMember,
+  unpublishedMembers,
   type ChainContext,
   type ProjectDeps,
   type RunMember,
@@ -26,23 +35,20 @@ export type PreflightDeps = ProjectDeps & {
  * - `failed`: publication would refuse `change`, a member of the group (null: unknown)
  * - `blocked`: publication would block the group on the stale delta of `change`, which this run
  *   pushes; only its copy on the pending branch can be resolved, so the push goes ahead
+ * - `postponed`: `change` applies, but the default branch archived it today already, so publication
+ *   refuses the group until the next day; the push goes ahead
  * - `skipped`: the group's `dependsOn` chain cannot be built or applied
  */
 export type PreflightResult =
   | { status: "passed"; message?: string }
   | { status: "failed"; change: string | null; message: string }
   | { status: "blocked"; change: string; message: string }
+  | { status: "postponed"; change: string; message: string }
   | { status: "skipped"; message: string };
 
 /**
- * Archives Delivery Group `group` as publication would, before submit hands `names` to
- * `submitGroups`: in a temporary worktree of the default branch, its unpublished `dependsOn`
- * chain, each from the pending branch unless another group of `deps.pushing` pushes its local
- * folder, then its members in publication order. Members are the local folders that push puts on
- * the pending branch, then the group's other changes there, each as the push leaves it; a
- * blocked change of `names` takes the default tip as base where the push would. Submit order is
- * the pending branch's, then as Git lists the folders this run would add. Leaves the checkout
- * untouched. Never throws.
+ * Archives Delivery Group `group` as publication would, in a temporary worktree of the default
+ * branch. Leaves the checkout untouched. Never throws.
  */
 export async function preflightGroup(
   companionPath: string,
@@ -57,7 +63,7 @@ export async function preflightGroup(
   });
   try {
     const context = await chainContext(companionPath, deps);
-    const { type, submitted, published, remote } = context;
+    const { type, submitted, remote } = context;
     fetched = context.warning;
     const carried = await localPushes(
       companionPath,
@@ -72,14 +78,12 @@ export async function preflightGroup(
     );
     if (carried === null) return skipped("Git could not tell which members changed locally");
     const local = new Set(carried);
-    const members: RunMember[] = await Promise.all(
-      [
-        ...carried,
-        ...submitted
-          .filter((change) => change.group === group && !local.has(change.name))
-          .map((change) => change.name),
-      ]
-        .filter((name) => !published.has(name))
+    const kept = submitted.filter((change) => change.group === group && !local.has(change.name));
+    const unpublished = remote
+      ? await withoutPublished(context.git, remote, pendingRef(remote), type, kept)
+      : kept;
+    const candidates: RunMember[] = await Promise.all(
+      [...carried, ...unpublished.map((change) => change.name)]
         .toSorted(
           bySubmitOrder(
             submitted.map((change) => change.name),
@@ -100,13 +104,13 @@ export async function preflightGroup(
           return { ...member, ...(rebased ? { rebased: true } : {}) };
         }),
     );
+    const members = await unpublishedMembers(context, candidates);
     if (members.length === 0) return passed(context.fetchError, group);
 
-    // Publication refuses a change it cannot date; submit dates every folder it pushes.
     if (remote) {
       for (const member of members) {
         if (member.source !== "submitted" || member.rebased || !member.submitted) continue;
-        if (member.submitted.touches.length === 0) continue;
+        if (!needsDeltaBase(member.submitted)) continue;
         const base = await deltaBase(
           context.git,
           defaultRef(remote),
@@ -124,22 +128,18 @@ export async function preflightGroup(
       }
     }
 
-    // Publication applies a dependency's pending copy; only one this run pushes is read here.
+    const restored = candidates.filter((candidate) => !members.includes(candidate));
     const elsewhere = await pushedElsewhere(companionPath, group, context, deps);
-    const onPending = new Set(submitted.map((change) => change.name));
-    const chainReads: ChainContext =
-      elsewhere === null
-        ? context
-        : {
-            ...context,
-            localDependencies: async (change) =>
-              onPending.has(change) && !elsewhere.has(change)
-                ? null
-                : context.localDependencies(change),
-          };
     const run = await runChain(
-      chainReads,
-      { dependencies: [...new Set(members.flatMap((member) => member.dependsOn))], members },
+      readingPendingDependencies(
+        withoutSubmitted(context, [...restored, ...(elsewhere?.restored ?? [])]),
+        elsewhere && new Set(elsewhere.changed.map((member) => member.name)),
+      ),
+      {
+        dependencies: [...new Set(members.flatMap((member) => member.dependsOn))],
+        members,
+        replaceArchives: true,
+      },
       async () => null,
     );
     if (run.status === "missing") {
@@ -147,19 +147,23 @@ export async function preflightGroup(
         `it depends on ${run.missing.map(inboxText).join(", ")}, which is neither here, submitted nor published`,
       );
     }
+    if (run.status === "ok" && run.archivedToday.length > 0) {
+      const [first] = run.archivedToday;
+      return {
+        status: "postponed",
+        change: first!,
+        message: `publication will refuse group ${group} today${fetched}: ${run.archivedToday.map(inboxText).join(", ")} was already published today, and an archive is named after its day. It is pushed anyway; publish it on another day.`,
+      };
+    }
     if (run.status !== "conflict") return passed(context.fetchError, group);
     const { failure } = run;
-    // describeFailure leaves out archive's own refusal once it parsed the delta; it names what to fix.
-    const refusal =
-      failure.kind === "apply" && failure.failure ? ` (${inboxText(failure.detail)})` : "";
-    const reason = `${describeFailure(failure, run.branch)}${refusal}`;
+    const reason = describeFailure(failure, run.branch, { withArchiveRefusal: true });
     const { change } = failure;
     if (change !== null && run.chain.some((member) => member.name === change)) {
       return skipped(`its dependencies cannot be published: ${reason}`);
     }
     const failing = members.find((member) => member.name === change);
     if (failure.kind === "stale") {
-      // Its base stays as recorded, so refusing would hold it here for good.
       if (failing?.source === "local" && !failing.submitted?.blocked) {
         return {
           status: "blocked",
@@ -183,13 +187,12 @@ export async function preflightGroup(
   }
 }
 
-/** The local folders the other groups of `deps.pushing` push; null when Git cannot tell. */
 async function pushedElsewhere(
   companionPath: string,
   group: string,
   context: ChainContext,
   deps: PreflightDeps,
-): Promise<Set<string> | null> {
+): Promise<{ changed: RunMember[]; restored: RunMember[] } | null> {
   const found = new Set<string>();
   const onPending = new Set(context.submitted.map((change) => change.name));
   for (const [other, names] of deps.pushing ?? []) {
@@ -202,13 +205,35 @@ async function pushedElsewhere(
     if (carried === null) return null;
     for (const name of carried) found.add(name);
   }
-  return found;
+  const members = [...found].map((name) => runMember(name, []));
+  const changed = await unpublishedMembers(context, members);
+  return { changed, restored: members.filter((member) => !changed.includes(member)) };
 }
 
-/**
- * Whether the push moves unchanged blocked `name`'s base to the default tip, deciding as
- * `pushGroup` does: on the local record's `specBase` and the copy on the pending branch.
- */
+function withoutSubmitted(context: ChainContext, members: readonly RunMember[]): ChainContext {
+  const names = new Set(members.map((member) => member.name));
+  return {
+    ...context,
+    submitted: context.submitted.filter((change) => !names.has(change.name)),
+  };
+}
+
+function readingPendingDependencies(
+  context: ChainContext,
+  pushedByOtherGroups: ReadonlySet<string> | null,
+): ChainContext {
+  if (pushedByOtherGroups === null) return context;
+  const onPending = new Set(context.submitted.map((change) => change.name));
+  return {
+    ...context,
+    published: context.published.difference(pushedByOtherGroups),
+    localDependencies: async (change) =>
+      onPending.has(change) && !pushedByOtherGroups.has(change)
+        ? null
+        : context.localDependencies(change),
+  };
+}
+
 async function pushAccepts(context: ChainContext, name: string): Promise<boolean> {
   const { git, remote, type } = context;
   if (!remote) return false;
@@ -220,9 +245,7 @@ async function pushAccepts(context: ChainContext, name: string): Promise<boolean
   );
   const specBase = record?.specBase;
   if (!specBase || !isCommitId(specBase) || !isCommitId(tip)) return false;
-  const shared = await git.run(["merge-base", specBase, tip]);
-  const commit = shared.stdout.trim();
-  const base = shared.status === 0 && isCommitId(commit) ? commit : specBase;
+  const base = (await specBaseOnTip(git, specBase, tip)) ?? specBase;
   if (base === tip) return false;
   return acceptsBlock(type, git, pendingRef(remote), sourcePathOf(type, name), base, tip);
 }

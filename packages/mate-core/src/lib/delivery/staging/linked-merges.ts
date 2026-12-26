@@ -9,14 +9,12 @@ import {
 import { isSettled, refreshRecord, type RefreshCache } from "../refresh";
 import { repositoryAccessFor, type RepositoryAccessDeps } from "../repository-access";
 
-/** A merge Git proved for one delivery, as a patch to the record's delivery. */
 export interface FoundMerge {
   repository: string;
   branch: string;
   patch: DeliveryPatch;
 }
 
-/** A linked delivery left unchecked: the signal aborted before its turn, or its check threw. */
 export interface UncheckedDelivery {
   change: string;
   repository: string;
@@ -37,7 +35,6 @@ export interface FindLinkedMergesDeps extends RepositoryAccessDeps {
   onUnchecked?: (delivery: UncheckedDelivery) => void;
 }
 
-/** A delivery a linked checkout may settle: a branch, not direct, not merged or dropped yet. */
 export function settleable(delivery: Delivery): delivery is Delivery & { branch: string } {
   return (
     delivery.notApplicable === undefined &&
@@ -47,7 +44,6 @@ export function settleable(delivery: Delivery): delivery is Delivery & { branch:
   );
 }
 
-/** One linked delivery to check, numbered in submit order. */
 interface Check {
   index: number;
   change: string;
@@ -150,7 +146,6 @@ export async function findLinkedMerges(
           };
           continue;
         }
-        // Killed mid-check, or answered from refs a failed fetch left stale: no answer.
         if (signal.aborted) {
           unchecked(check);
           continue;

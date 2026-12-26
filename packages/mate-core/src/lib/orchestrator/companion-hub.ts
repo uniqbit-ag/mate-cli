@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { FRAMEWORK_NAME } from "../../framework";
+import { CompanionUnavailableError } from "./companion-unavailable";
 import { ConfigStore, validateHubConfig } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, HubMember, HubMemberSource } from "./types";
@@ -16,9 +18,9 @@ import { applySetupCompatibilities } from "../../tools/setup";
 import { findRepoLocalRegistryFile } from "./repository-link";
 import { companionGit, describeGitFailure, type CompanionGit } from "../../runtime/companion-git";
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
+import { isStrictlyWithin } from "../../runtime/physical-path";
 
 export interface HubGitOptions {
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
 }
 
@@ -42,7 +44,6 @@ export interface HubPluginSyncDeps {
   setup?: (companionPath: string, config: FrameworkConfig, mode: "setup" | "sync") => Promise<void>;
 }
 
-/** Hub work is operator-driven, so it may prompt when a terminal is attached. */
 function hubGit(cwd: string, options: HubGitOptions = {}): CompanionGit {
   return companionGit(cwd, { prompt: "if-terminal", env: options.env });
 }
@@ -51,11 +52,6 @@ async function gitOutput(git: CompanionGit, args: string[]): Promise<string | nu
   const result = await git.run(args);
   const stdout = result.stdout.trim();
   return result.status === 0 && stdout ? stdout : null;
-}
-
-function isInsideDir(parent: string, candidate: string): boolean {
-  const relative = path.relative(path.resolve(parent), path.resolve(candidate));
-  return relative !== "" && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 function normalizeHubMemberId(value: string): string {
@@ -72,7 +68,7 @@ function validateHubMemberPath(hubPath: string, memberPath: string): string {
     throw new Error("Hub member path must be relative to the hub root.");
   }
   const resolved = path.resolve(hubPath, memberPath);
-  if (!isInsideDir(hubPath, resolved)) {
+  if (!isStrictlyWithin(resolved, hubPath)) {
     throw new Error(`Hub member path resolves outside the hub root: ${memberPath}`);
   }
   return resolved;
@@ -87,7 +83,12 @@ async function assertHubRoot(
 ): Promise<{ config: FrameworkConfig; store: ConfigStore }> {
   const resolved = path.resolve(hubPath);
   const configStore = new ConfigStore(frameworkConfigPath(resolved));
-  const config = await configStore.load();
+  const config = await configStore.load().catch((error) => {
+    if (!(error instanceof CompanionUnavailableError)) throw error;
+    throw new Error(
+      `Not a companion hub: ${configStore.configPath} is missing. Restore it from the hub's Git history, or run \`${FRAMEWORK_NAME} hub init\` in ${resolved} to create a new hub.`,
+    );
+  });
   if (config.type !== "hub") {
     throw new Error(`Not a companion hub: ${resolved}`);
   }
@@ -322,10 +323,6 @@ export async function syncHub(
   return results;
 }
 
-/**
- * Hubs persisted before provider bootstrapping carry `allowedAgents: []`;
- * an empty list on a hub means "all built-in agents", not "none".
- */
 export function backfillHubAllowedAgents(config: FrameworkConfig): boolean {
   if (config.type !== "hub" || config.allowedAgents.length > 0) return false;
   config.allowedAgents = listSetupProviderCompatibilities().map((entry) => entry.agent);

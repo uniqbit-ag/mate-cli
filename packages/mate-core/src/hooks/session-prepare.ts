@@ -1,4 +1,3 @@
-/** Prepares a plain Claude session in a Claude-wrapped repository as `mate claude` would. */
 import fs from "node:fs";
 
 import { errorMessage } from "../runtime/error-message";
@@ -37,9 +36,7 @@ export interface SessionPrepareHookDeps {
   runner: (mateBin: string, repoPath: string) => PrepareRunner;
   startSync: (mateBin: string, repoPath: string) => void;
   timeoutMs: number;
-  /** The main thread's instruction read, after the prepare. */
   instructions?: InstructionHookDeps;
-  /** Session registry writes; defaults to the real registry. */
   registry?: SessionRegisterDeps;
 }
 
@@ -53,7 +50,6 @@ export const sessionPrepareHookDeps: SessionPrepareHookDeps = {
   timeoutMs: PREPARE_TIMEOUT_MS,
 };
 
-/** `systemMessage` only: the model must never be told to repair the companion. */
 function operatorMessage(lines: string[]): HookOutcome {
   return hookOutcome(lines.length > 0 ? { systemMessage: lines.join("\n") } : null);
 }
@@ -71,7 +67,6 @@ async function runLocalPhase(
   }
 }
 
-/** The local phase's notes, and the Git sync it leaves for the caller to start. */
 interface Prepared {
   notes: string[];
   startSync: () => void;
@@ -79,11 +74,6 @@ interface Prepared {
 
 const NO_SYNC = (): void => {};
 
-/**
- * Inert under a launch environment or where the plan gives it nothing to own.
- * Awaits the local phase within a bound, then starts Git sync detached. Always
- * exits zero: a failed prepare must not block the session.
- */
 export async function runSessionPrepareHook(
   env: HookEnv,
   cwd: string = process.cwd(),
@@ -97,7 +87,6 @@ function prepareFailure(error: unknown): string {
   return `${FRAMEWORK_NAME}: session prepare failed: ${errorMessage(error)}`;
 }
 
-/** A prepare that throws becomes a note, so the instructions after it still go out. */
 async function guardedPrepare(
   env: HookEnv,
   folder: string,
@@ -110,7 +99,6 @@ async function guardedPrepare(
   }
 }
 
-/** A sync that fails to start becomes a note. */
 function startSync(prepared: Prepared): string[] {
   try {
     prepared.startSync();
@@ -120,7 +108,6 @@ function startSync(prepared: Prepared): string[] {
   }
 }
 
-/** Prepares the Checkout the session serves, a borrowing worktree's own root included. */
 async function prepare(
   env: HookEnv,
   folder: string,
@@ -171,7 +158,6 @@ export async function runSessionStartHook(
   const registry = deps.registry ?? sessionRegisterDeps;
   const wrapCopy = isWrapCopy(call);
   const folder = hookFolder(input, env, cwd);
-  // Registration never throws; it runs beside the prepare, off its critical path.
   const registering = registersHere(wrapCopy, folder, registry)
     ? registerClaudeSession(env, cwd, input, registry)
     : Promise.resolve();

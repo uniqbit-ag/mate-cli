@@ -32,11 +32,6 @@ interface Fixture {
   configStore: GlobalConfigStore;
 }
 
-/**
- * A wrapped `acme-app` whose projection names the `acme` companion. The user's
- * Mate configuration registers `registered` companions; the companion's
- * registry links the `linked` repositories.
- */
 function fixture(
   options: {
     registered?: (f: { companionPath: string; root: string }) => string[];
@@ -107,7 +102,6 @@ describe("querySessionContext", () => {
   });
 
   describe("a companion spelled with a link before `..`", () => {
-    /** `<root>/d/fwd/../acme` leads to `<root>/acme`; `<root>/d/acme` is the decoy. */
     const configuredOf = (root: string) => `${root}/d/fwd/../acme`;
 
     function linkedFixture(registered: (f: { companionPath: string; root: string }) => string[]) {

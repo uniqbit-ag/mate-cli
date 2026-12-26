@@ -3,7 +3,6 @@ import type { StudioSpecGraph } from "@uniqbit/mate-core/studio";
 
 await import("../../../test/dom");
 
-/** The WebGL canvas cannot run here; the stub records that the renderer was asked for. */
 let rendererLoads = 0;
 /**
  * The real canvas module. bun's mock.module overrides are process-wide and never auto-restored
@@ -118,7 +117,6 @@ describe("the Graph panel", () => {
 
 describe("the Graph view", () => {
   async function mount(wire: StudioSpecGraph, node?: string) {
-    // Held data only: there is no server runtime to refetch from.
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: Infinity, retry: false } },
     });

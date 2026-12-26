@@ -6,25 +6,23 @@ const COMMAND_PAUSE_MS = 450;
 const OUTPUT_PAUSE_MS = 250;
 
 interface Progress {
-  /** Lines fully shown. */
-  line: number;
-  /** Characters typed of the current command line. */
-  chars: number;
+  shownLines: number;
+  typedChars: number;
 }
 
-function nextDelay(lines: TerminalLine[], { line, chars }: Progress): number | null {
-  const current = lines[line];
+function nextDelay(lines: TerminalLine[], { shownLines, typedChars }: Progress): number | null {
+  const current = lines[shownLines];
   if (!current) return null;
   if (current.kind === "output") return OUTPUT_PAUSE_MS;
-  return chars === 0 ? COMMAND_PAUSE_MS : TYPE_MS;
+  return typedChars === 0 ? COMMAND_PAUSE_MS : TYPE_MS;
 }
 
-function advance(lines: TerminalLine[], { line, chars }: Progress): Progress {
-  const current = lines[line];
-  if (current?.kind === "command" && chars < current.text.length) {
-    return { line, chars: chars + 1 };
+function advance(lines: TerminalLine[], { shownLines, typedChars }: Progress): Progress {
+  const current = lines[shownLines];
+  if (current?.kind === "command" && typedChars < current.text.length) {
+    return { shownLines, typedChars: typedChars + 1 };
   }
-  return { line: line + 1, chars: 0 };
+  return { shownLines: shownLines + 1, typedChars: 0 };
 }
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
@@ -47,18 +45,14 @@ function Caret({ className = "" }: { className?: string }) {
   );
 }
 
-/**
- * Plays the install → link → launch sequence once. The server render and
- * `prefers-reduced-motion` both show the finished transcript.
- */
 export function TerminalDemo({ lines }: { lines: TerminalLine[] }) {
   const reduceMotion = useSyncExternalStore(
     subscribeReducedMotion,
     () => window.matchMedia(reducedMotionQuery).matches,
     () => true,
   );
-  const [typed, setTyped] = useState<Progress>({ line: 0, chars: 0 });
-  const progress = reduceMotion ? { line: lines.length, chars: 0 } : typed;
+  const [typed, setTyped] = useState<Progress>({ shownLines: 0, typedChars: 0 });
+  const progress = reduceMotion ? { shownLines: lines.length, typedChars: 0 } : typed;
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -68,7 +62,7 @@ export function TerminalDemo({ lines }: { lines: TerminalLine[] }) {
     return () => clearTimeout(timer);
   }, [lines, typed, reduceMotion]);
 
-  const done = progress.line >= lines.length;
+  const done = progress.shownLines >= lines.length;
 
   return (
     <div className="w-full overflow-hidden rounded-xl border bg-fd-card text-left shadow-lg">
@@ -83,8 +77,8 @@ export function TerminalDemo({ lines }: { lines: TerminalLine[] }) {
         aria-label="Terminal: mate install, mate companion link, mate claude"
       >
         {lines.map((line, index) => {
-          if (index > progress.line) return null;
-          const partial = index === progress.line;
+          if (index > progress.shownLines) return null;
+          const partial = index === progress.shownLines;
           if (line.kind === "output") {
             if (partial) return null;
             return (
@@ -93,7 +87,7 @@ export function TerminalDemo({ lines }: { lines: TerminalLine[] }) {
               </div>
             );
           }
-          const text = partial ? line.text.slice(0, progress.chars) : line.text;
+          const text = partial ? line.text.slice(0, progress.typedChars) : line.text;
           return (
             <div key={`command:${line.text}`}>
               <Prompt />

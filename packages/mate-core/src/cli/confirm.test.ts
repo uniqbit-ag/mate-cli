@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, test } from "bun:test";
 
 import { confirmPrompt } from "../lib/components/confirm-prompt";
@@ -28,41 +29,41 @@ function createTtyOutput(): NodeJS.WriteStream & PassThrough {
   return stream;
 }
 
-async function runConfirm(
-  keys: string[],
+async function runConfirmShowing(
+  keys: readonly string[],
   defaultYes?: boolean,
-  inputGuardMs = 0,
-): Promise<boolean> {
+): Promise<{ result: boolean; shown: string | undefined }> {
   const stdin = createTtyInput();
   const stdout = createTtyOutput();
   const stderr = createTtyOutput();
-  const promise = confirmPrompt("Continue?", { stdin, stdout, stderr, defaultYes, inputGuardMs });
+  let written = "";
+  stdout.on("data", (chunk) => (written += String(chunk)));
+  const promise = confirmPrompt("Continue?", {
+    stdin,
+    stdout,
+    stderr,
+    defaultYes,
+    inputGuardMs: 0,
+  });
 
   await new Promise((resolve) => setTimeout(resolve, 50));
   for (const key of keys) stdin.write(key);
 
-  return promise;
+  const result = await promise;
+  const shown = stripVTControlCharacters(written)
+    .split("▸")
+    .at(-1)
+    ?.match(/^\s*(\w+)/)?.[1];
+  return { result, shown };
+}
+
+async function runConfirm(keys: readonly string[], defaultYes?: boolean): Promise<boolean> {
+  return (await runConfirmShowing(keys, defaultYes)).result;
 }
 
 describe("confirmPrompt", () => {
-  test("returns true when y is pressed", async () => {
-    await expect(runConfirm(["y"])).resolves.toBe(true);
-  });
-
   test("returns true when Y is pressed", async () => {
     await expect(runConfirm(["Y"])).resolves.toBe(true);
-  });
-
-  test("returns false when n is pressed", async () => {
-    await expect(runConfirm(["n"])).resolves.toBe(false);
-  });
-
-  test("returns false when q is pressed", async () => {
-    await expect(runConfirm(["q"])).resolves.toBe(false);
-  });
-
-  test("returns false on enter when default No is selected", async () => {
-    await expect(runConfirm(["\r"])).resolves.toBe(false);
   });
 
   test("returns true after navigating to Yes and pressing enter", async () => {
@@ -73,16 +74,23 @@ describe("confirmPrompt", () => {
     await expect(runConfirm(["\x1b[C", "\x1b[D", "\r"])).resolves.toBe(false);
   });
 
-  test("returns true on enter when defaultYes preselects Yes", async () => {
-    await expect(runConfirm(["\r"], true)).resolves.toBe(true);
-  });
-
   test("returns false after navigating from default Yes to No", async () => {
     await expect(runConfirm(["\x1b[C", "\r"], true)).resolves.toBe(false);
   });
 
-  test("returns false on Ctrl+C even when Yes is preselected", async () => {
-    await expect(runConfirm(["\x03", "\r"], true)).resolves.toBe(false);
+  test.each([
+    { keys: ["y"], defaultYes: false, label: "Yes" },
+    { keys: ["n"], defaultYes: true, label: "No" },
+    { keys: ["q"], defaultYes: true, label: "No" },
+    { keys: ["\x1b"], defaultYes: true, label: "No" },
+    { keys: ["\x03", "\r"], defaultYes: true, label: "No" },
+    { keys: ["\r"], defaultYes: false, label: "No" },
+    { keys: ["\r"], defaultYes: true, label: "Yes" },
+  ])("$keys from defaultYes=$defaultYes ends on ▸ $label", async ({ keys, defaultYes, label }) => {
+    await expect(runConfirmShowing(keys, defaultYes)).resolves.toEqual({
+      result: label === "Yes",
+      shown: label,
+    });
   });
 
   test("discards Enter typed before the input guard elapses", async () => {

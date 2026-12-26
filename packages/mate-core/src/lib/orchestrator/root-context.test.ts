@@ -174,3 +174,42 @@ test("resolves core when nothing is configured", async () => {
   expect(context.rootPath).toBeUndefined();
   expect(context.resolution.failures).toEqual([]);
 });
+
+test.each(["env", "registry"] as const)(
+  "a companion found through the %s keeps its missing framework.yaml missing",
+  async (origin) => {
+    const { writeRepoLocalRegistryEntry } = await import("./repository-link");
+    const root = await makeTempDir("root-context-missing-settings-");
+    const working = path.join(root, "working");
+    const companion = path.join(root, "companion");
+    await fs.mkdir(working, { recursive: true });
+    await fs.mkdir(companion, { recursive: true });
+    if (origin === "env") process.env.MATE_ARTIFACT_PATH = companion;
+    else await writeRepoLocalRegistryEntry(working, companion, { id: "app", path: working }, "git");
+
+    const context = await resolveRootContext(working, { globalConfigStore: globalStoreIn(root) });
+
+    const configPath = path.join(companion, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    expect(context.origin).toBe(origin);
+    expect(context.unavailable).toContain(configPath);
+    expect(context.resolution.failures.map((failure) => failure.companionPath)).toEqual([
+      companion,
+    ]);
+    expect(await fs.readdir(companion)).toEqual([]);
+  },
+);
+
+test("names the missing folder when no linked companion exists", async () => {
+  const { writeRepoLocalRegistryEntry } = await import("./repository-link");
+  const root = await makeTempDir("root-context-missing-folder-");
+  const working = path.join(root, "working");
+  const companion = path.join(root, "companion");
+  await fs.mkdir(working, { recursive: true });
+  await writeRepoLocalRegistryEntry(working, companion, { id: "app", path: working }, "git");
+
+  const context = await resolveRootContext(working, { globalConfigStore: globalStoreIn(root) });
+
+  expect(context.kind).toBe("working");
+  expect(context.unavailable).toContain(companion);
+  expect(context.unavailable).toContain("mate companion link");
+});

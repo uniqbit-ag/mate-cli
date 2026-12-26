@@ -52,10 +52,6 @@ async function readDependencies(workspaceRoot: string): Promise<Record<string, s
   return manifest.dependencies;
 }
 
-/**
- * Simulates `npm install`: materializes every dependency of the manifest,
- * prunes the rest and writes the lockfile and the tree's install record.
- */
 function fakeNpm(): { runner: NpmInstallRunner; calls: string[]; npmrc: Array<string | null> } {
   const calls: string[] = [];
   const npmrc: Array<string | null> = [];
@@ -107,7 +103,6 @@ function install(
   });
 }
 
-/** Restores a tree from the committed lockfile, as `npm ci` does. */
 const fakeNpmCi: NpmInstallRunner = async (workspaceRoot) => {
   const lock = JSON.parse(
     await fs.readFile(path.join(workspaceRoot, "package-lock.json"), "utf8"),
@@ -416,7 +411,6 @@ describe("frozen restore per workspace", () => {
 });
 
 describe("migration out of the union workspace", () => {
-  /** The shared workspace as a Mate before audience workspaces left it: base plus every audience. */
   async function unionCompanion(config: unknown = CONFIG): Promise<string> {
     const dir = await companion(config);
     const union = { plugins: [BASE, READER, TESTER] };

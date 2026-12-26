@@ -1,6 +1,5 @@
 import { cn } from "../lib/cn";
 
-/** Line icons on a 20px grid, drawn locally so the page loads nothing from another host. */
 const PATHS = {
   home: "M3 10.5 10 4l7 6.5M5 9v7h4v-4h2v4h4V9",
   flow: "M6 4v4m0 4v4M6 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 0h5a3 3 0 0 1 3 3v1m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
@@ -8,7 +7,6 @@ const PATHS = {
   doc: "M6 3h5l4 4v10H6zM11 3v4h4M8.5 11h4M8.5 14h4",
   folder: "M3 6.5V15h14V8H9.5L8 6H3.5",
   chart: "M4 16V9m4 7V5m4 11v-5m4 5V8",
-  // Three nodes and the edges between them.
   graph:
     "M3 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m10-1a2 2 0 1 0 4 0 2 2 0 1 0-4 0m-5 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 5.8l6-.6M5.7 7.9l3.6 5.3m5-6.3-3.4 6.3",
   search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm4.5-1.5L17 17",
@@ -30,7 +28,6 @@ const PATHS = {
   widen: "M3 10h14M6 7l-3 3 3 3m8-6 3 3-3 3",
   eye: "M2.5 10S5 4.5 10 4.5 17.5 10 17.5 10 15 15.5 10 15.5 2.5 10 2.5 10Zm7.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
   pencil: "m12.5 4.5 3 3L7 16H4v-3zM11 6l3 3",
-  // Three round dots: zero-length segments drawn by the round line cap.
   more: "M5 10h.01M10 10h.01M15 10h.01",
   grip: "M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10M9 9v4m2-4v4",

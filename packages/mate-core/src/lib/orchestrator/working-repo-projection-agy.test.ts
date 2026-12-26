@@ -155,7 +155,6 @@ describe("the agy companion copies entry", () => {
 
     expect(await exists(at(f, RULE_PATH))).toBe(false);
     expect(await exists(at(f, SKILL_PATH))).toBe(false);
-    // The core block hides `/.agents/` itself; the copies block names no agy copy any more.
     expect(await exclude(f)).not.toContain(`/${SKILL_PATH}`);
     expect(await exclude(f)).not.toContain(`/${RULE_PATH}`);
   });

@@ -28,7 +28,6 @@ const originalSkillsCli = { ...skillsCliDeps };
 const COMPANION = "/tmp/acme-companion";
 const CONFIG: FrameworkConfig = { type: "companion", allowedAgents: ["claude"] };
 
-/** In-memory working tree: uncommitted paths and their content. */
 interface World {
   changed: Set<string>;
   content: Map<string, string>;
@@ -70,7 +69,6 @@ function setup(
   options: {
     current?: string;
     latest?: string | Error;
-    /** Returns the managed-output report the sync would give; none when void. */
     sync?: (world: World) => void | ManagedOutputReport | Promise<void | ManagedOutputReport>;
     floorWrites?: boolean;
     skillsLock?: boolean;
@@ -79,13 +77,16 @@ function setup(
     interactive?: boolean;
     git?: Partial<GitOps>;
     world?: World;
-    /** Paths the untrack step removes from the index. */
     untracked?: string[];
   } = {},
 ): Setup {
   const world = options.world ?? { changed: new Set(), content: new Map() };
   const git = fakeGit(world, options.git);
-  const sync = mock(async () => (await options.sync?.(world)) ?? []);
+  const sync = mock(async (companionPath: string, config: FrameworkConfig) => ({
+    companionPath,
+    config,
+    report: (await options.sync?.(world)) ?? [],
+  }));
   const skills = mock(options.skills ?? (async () => {}));
   const floor = mock(async () => {
     if (options.floorWrites === false) return false;
@@ -104,6 +105,7 @@ function setup(
       if (latest instanceof Error) throw latest;
       return latest;
     },
+    readEngineRange: async () => undefined,
     loadConfig: async () => CONFIG,
     syncCompanionFiles: sync,
     untrackSkillCopies: untrack,
@@ -174,7 +176,7 @@ afterEach(() => {
 });
 
 describe("mate companion update — progress", () => {
-  test("prints both phases before the change report and the commit prompt", async () => {
+  test("prints every phase before the change report and the commit prompt", async () => {
     setup({ sync: regenerateSkill, answers: [false] });
     const { out } = await run();
 
@@ -183,6 +185,7 @@ describe("mate companion update — progress", () => {
         [
           "mate · Updating companion",
           "  ✓ Checking registry",
+          "  ✓ Reading companion config",
           "  ✓ Syncing companion files",
           "",
         ].join("\n"),
@@ -203,6 +206,82 @@ describe("mate companion update — progress", () => {
     expect(out).toContain("  ✗ Syncing companion files failed\n");
     expect(err).toContain("companion file synchronization failed: acme broke");
     expect(process.exitCode).toBe(1);
+  });
+
+  test("an unreadable config fails its own step and starts no sync", async () => {
+    const { sync, floor } = setup();
+    Object.assign(companionUpdateDeps, {
+      loadConfig: async () => {
+        throw new Error("acme is invalid");
+      },
+    });
+    const { out, err } = await run();
+
+    expect(out).toContain("  ✗ Reading companion config failed\n");
+    expect(err).toContain("could not read the companion config: acme is invalid");
+    expect(err).not.toContain("synchronization");
+    expect(process.exitCode).toBe(1);
+    expect(sync).not.toHaveBeenCalled();
+    expect(floor).not.toHaveBeenCalled();
+  });
+});
+
+describe("mate companion update — engines.mate floor", () => {
+  const withFloor = (mate: string) =>
+    Object.assign(companionUpdateDeps, { readEngineRange: async () => mate });
+
+  test.each([">=0.18.0-canary.2", "^1.0.0", "0.16.0 || >=0.18.0-canary.1"])(
+    "refuses a companion that requires %s and writes nothing",
+    async (range) => {
+      const { sync, floor, git } = setup({ sync: regenerateSkill });
+      withFloor(range);
+      const { err } = await run(["--yes"]);
+
+      expect(err).toContain(`this companion requires mate ${range}`);
+      expect(err).toContain("once a stable mate meets or passes that range");
+      expect(process.exitCode).toBe(1);
+      expect(sync).not.toHaveBeenCalled();
+      expect(floor).not.toHaveBeenCalled();
+      expect(git.commit).not.toHaveBeenCalled();
+    },
+  );
+
+  test("names the required mate before it validates the config", async () => {
+    setup();
+    withFloor(">=0.18.0-canary.2");
+    const loadConfig = mock(async () => {
+      throw new Error("unknown key");
+    });
+    Object.assign(companionUpdateDeps, { loadConfig });
+    const { err } = await run();
+
+    expect(err).toContain("this companion requires mate >=0.18.0-canary.2");
+    expect(loadConfig).not.toHaveBeenCalled();
+  });
+
+  test.each([">=0.17.0", "^0.15.0", "0.15.0 || 0.16.0", "not-a-range"])(
+    "replaces %s",
+    async (range) => {
+      const { floor } = setup();
+      withFloor(range);
+      await run(["--yes"]);
+
+      expect(floor).toHaveBeenCalledWith(COMPANION, ">=0.17.0");
+    },
+  );
+
+  test.each([
+    ["0.17.0 || >=0.19.0-canary.1", "0.17.0 || >=0.19.0-canary.1"],
+    ["0.16.0 || 0.17.0 || >=0.19.0", "0.17.0 || >=0.19.0"],
+    [">=0.15.0 <0.18.0 || >=0.19.0", ">=0.17.0 <0.18.0 || >=0.19.0"],
+    [">=0.15.0 || >=0.19.0-canary.1", ">=0.17.0"],
+    ["* || >=0.19.0", ">=0.17.0"],
+  ])("raises %s to %s", async (range, raised) => {
+    const { floor } = setup();
+    withFloor(range);
+    await run(["--yes"]);
+
+    expect(floor).toHaveBeenCalledWith(COMPANION, raised);
   });
 });
 
@@ -609,12 +688,15 @@ describe("mate companion update — commit scope", () => {
       answers: [false],
     });
     const { err } = await run();
-    expect(untrack).toHaveBeenCalledWith(COMPANION, CONFIG);
+    expect(untrack).toHaveBeenCalledWith({
+      companionPath: COMPANION,
+      config: CONFIG,
+      report: [mateSkill(".claude/skills/mate-propose-change")],
+    });
     expect(err).not.toContain("can no longer be separated");
     expect(err).toContain(`overwrote local edits to mate-managed skills:\n  ${proposeCopy}\n`);
     expect(err).not.toContain(doctorCopy);
     expect(confirm).toHaveBeenCalled();
-    // Declined: the removals stay staged by the untrack step, nothing is committed.
     expect(git.commit).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
   });
@@ -830,7 +912,6 @@ describe("mate companion update — real working tree", () => {
     await fs.mkdir(path.join(root, "fresh"), { recursive: true });
     await fs.writeFile(path.join(root, "fresh", "SKILL.md"), "new\n");
 
-    // The collapsed `skills/` only contains the reported skill, so it stays a conflict.
     const changes = await diffChangedPaths(root, ops, before, [mateSkill("skills/acme")]);
     expect(changes.written).toEqual(["fresh/", "skills/", "tracked.md"]);
     expect(changes.conflict).toEqual(["skills/"]);
@@ -845,7 +926,6 @@ describe("mate companion update — real working tree", () => {
     await fs.writeFile(path.join(retired, "SKILL.md"), "mine\n");
     git("add", ".");
     git("commit", "-q", "-m", "skills");
-    // Uncommitted edits on both before the update runs.
     await fs.appendFile(path.join(onboard, "SKILL.md"), "edited\n");
     await fs.appendFile(path.join(retired, "SKILL.md"), "edited\n");
     const ops = defaultGitOps(root, undefined);
@@ -876,12 +956,10 @@ describe("mate companion update — real working tree", () => {
     await write(retired, "---\nmetadata:\n  author: mate\n---\n");
     git("add", ".");
     git("commit", "-q", "-m", "skills");
-    // A local edit to a copy before the update runs.
     await write(propose, "local edit\n");
     const ops = defaultGitOps(root, undefined);
     const before = await snapshotChangedPaths(root, ops);
 
-    // The sync: rewrites the copies, removes the retired skill, writes the managed block.
     await write(propose, "v2\n");
     await write(shared, "v2\n");
     await fs.rm(path.dirname(path.join(root, retired)), { recursive: true });
@@ -927,7 +1005,6 @@ describe("mate companion update — real working tree", () => {
     expect(tracked).not.toContain("mate-propose-change");
     expect(await fs.readFile(path.join(root, propose), "utf8")).toBe("v2\n");
 
-    // Once ignored, a later edit to a copy is never a changed path.
     await write(shared, "local edit\n");
     expect(await ops.changedPaths()).toEqual([]);
   });
@@ -945,6 +1022,16 @@ describe("mate companion update — real working tree", () => {
     const stat = await fs.stat(configPath);
     expect(await companionUpdateDeps.writeEngineFloor(root, ">=0.17.0")).toBe(false);
     expect((await fs.stat(configPath)).mtimeMs).toBe(stat.mtimeMs);
+  });
+
+  test("reads engines.mate from a config with unknown keys", async () => {
+    const configPath = path.join(root, ".mate", "config", "framework.yaml");
+    await fs.writeFile(configPath, 'acme: true\nengines:\n  mate: ">=0.18.0"\n');
+    expect(await companionUpdateDeps.readEngineRange(root)).toBe(">=0.18.0");
+    await fs.writeFile(configPath, "type: companion\nengines: acme\n");
+    expect(await companionUpdateDeps.readEngineRange(root)).toBeUndefined();
+    await fs.rm(configPath);
+    expect(await companionUpdateDeps.readEngineRange(root)).toBeUndefined();
   });
 
   test("replaces an older floor", async () => {

@@ -81,7 +81,14 @@ export function forgeOf(repo: RemoteRepo, markers?: ForgeMarkers): Forge | null 
 
 const encodedPath = (value: string): string => value.split("/").map(encodeURIComponent).join("/");
 
-const webBase = (repo: RemoteRepo): string => `https://${repo.host}/${repositoryPath(repo)}`;
+function webHost(host: string): string {
+  const labels = host.split(".");
+  const sshOnly = labels[0] === "ssh" || labels[0] === "altssh";
+  return sshOnly && labels.length > 2 ? labels.slice(1).join(".") : host;
+}
+
+const webBase = (repo: RemoteRepo): string =>
+  `https://${webHost(repo.host)}/${repositoryPath(repo)}`;
 
 /**
  * The web URL at which a person creates the pull request for `branch`, on `https://<host>` of the

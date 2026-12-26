@@ -65,7 +65,6 @@ export async function prepareTriageSession(
   options: PrepareTriageOptions,
 ): Promise<{ files: TriageSessionFiles; agents: FoundAgent[] }> {
   const { now, cwd } = options;
-  // The target lookup and the companion rule may refuse, so they run before the session folder exists.
   const target = options.target
     ? lookupFrictionTarget(options.target, { homeDir: options.homeDir, verb: "Triage" })
     : undefined;

@@ -32,13 +32,8 @@ import {
   type LaunchRequest,
 } from "./types";
 
-/** What a companion file sync hands a launch when no Capability ships a Claude plugin folder. */
 const NOTHING_GATHERED = { launch: [], loadWarnings: [], published: [], report: [] };
 
-/**
- * The real adapters, so each runtime's own share of a launch stays under test;
- * only the checks against the install and the agent process are stubbed.
- */
 class TestClaudeAdapter extends ClaudeAdapter {
   readonly validateLaunch = mock(
     async (..._args: Parameters<ClaudeAdapter["validateLaunch"]>) => {},
@@ -87,7 +82,6 @@ function makeRequest(overrides: Partial<LaunchRequest> = {}): LaunchRequest {
   return { tool: "claude", args: ["--print", "hello"], ...overrides };
 }
 
-/** Only `configStore.load` is read once `resolveConfig` is stubbed. */
 function launchContext(config: FrameworkConfig, companionPath = "/tmp/companion"): LaunchContext {
   const configStore = new ConfigStore(
     path.join(companionPath, ".mate", "config", "framework.yaml"),
@@ -102,19 +96,13 @@ function launchContext(config: FrameworkConfig, companionPath = "/tmp/companion"
   };
 }
 
-/** `prepare` answers for the launch scope's outcomes, so a stub has to report some. */
 function projectedNothing(): ProjectionResult {
   return { root: "/tmp/repo/.mate", scope: "launch", outcomes: [], warnings: [] };
 }
 
-/** Every launch refreshes the Projection Root; tests not about it stub it out. */
 const originalRefreshProjectionRoot = sessionPrepareDeps.refreshProjectionRoot;
 const refreshProjectionRoot = mock(async () => ({ kind: "current" }) as never);
 
-/**
- * Every Claude launch with a repository runs the Claude wrap pass. Stubbed
- * rather than left to write into the real `/tmp/repo`.
- */
 const originalRunWrapPass = sessionPrepareDeps.runWrapPass;
 const CARRIED = { hooks: [{ type: "command", command: "acme-wrapped" }] };
 const claudeWrapState = wrapStateOf(
@@ -362,14 +350,6 @@ describe("FrameworkLauncher", () => {
     );
   });
 
-  /**
-   * The inverse of what a wrap does, and the reason the two commands cannot
-   * collide: the launch scope declares the runtime document entries so
-   * `mate working cleanup` reaches them, but hands them no render. An entry
-   * given no render claims nothing about its destination, so a launch cannot
-   * create one — and only `mate wrap` ever places a document in a Working
-   * Repository.
-   */
   test("hands the launch scope no render, so it can place no runtime document", async () => {
     const { launcher } = createLauncher();
     const projectWorkingRepo = mock(async (_input: ProjectionInput) => projectedNothing());
@@ -394,7 +374,6 @@ describe("FrameworkLauncher", () => {
 
     const input = projectWorkingRepo.mock.calls[0]?.[0];
     expect(input?.runtimeDocuments).toBeUndefined();
-    /** And the launch scope is still what writes the rest of the working repo. */
     expect(input?.repoPath).toBe("/tmp/repo");
     expect(input?.companionPath).toBe("/tmp/companion");
   });
@@ -613,10 +592,6 @@ describe("FrameworkLauncher", () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-launcher-readonly-"));
     const blocker = path.join(root, "not-a-directory");
     await fs.writeFile(blocker, "", "utf8");
-    /**
-     * Its own companion, not the shared `/tmp/companion`: the real refresh spawns
-     * `openspec store register` once another test has left an `openspec/` there.
-     */
     const companionPath = path.join(root, "companion");
     await fs.mkdir(companionPath);
 
@@ -718,10 +693,6 @@ describe("FrameworkLauncher", () => {
   });
 });
 
-/**
- * A Claude launch is a wrap followed by a launch: the attended
- * prepare creates or reconciles the wrap, and the adapter defers to it.
- */
 describe("launching in a wrapped working repository", () => {
   function stubPrepare(runWrapPass: typeof sessionPrepareDeps.runWrapPass) {
     const original = {
@@ -938,7 +909,6 @@ describe("an OpenCode-only wrap", () => {
   });
 });
 
-/** The Claude adapter plans the delivery; these pin where its plan sits in a launch. */
 describe("the Claude delivery plan at launch", () => {
   const tempRoots: string[] = [];
 
@@ -948,7 +918,6 @@ describe("the Claude delivery plan at launch", () => {
     );
   });
 
-  /** A launcher whose companion is a real directory holding `settings`. */
   async function launcherWithCompanion(settings: object) {
     const companionPath = await fs.mkdtemp(path.join(os.tmpdir(), "acme-launch-plan-"));
     tempRoots.push(companionPath);
@@ -992,7 +961,6 @@ describe("the Claude delivery plan at launch", () => {
     expect(adapter.validateLaunch).not.toHaveBeenCalled();
   });
 
-  /** One launcher serves every launch; nothing one prepare plans may leak into another. */
   test("two prepares on one launcher each keep their own derived settings", async () => {
     const { launcher, adapter, companionPath } = await launcherWithCompanion({
       hooks: { Stop: [CARRIED] },

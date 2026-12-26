@@ -23,7 +23,11 @@ test.skipIf(process.platform === "win32")(
       '#!/bin/sh\necho "{\\"ok\\":true,\\"handoff\\":\\"${CLAUDE_CODE_SESSION_ID-unset} ${OPENCODE_SESSION_ID-unset}\\"}"\n',
       { mode: 0o755 },
     );
-    const env = { ...process.env, CLAUDE_CODE_SESSION_ID: "s-claude", OPENCODE_SESSION_ID: "s-oc" };
+    const env = {
+      ...process.env,
+      CLAUDE_CODE_SESSION_ID: "s-claude",
+      OPENCODE_SESSION_ID: "s-oc",
+    };
 
     const printed = await spawnNextHandoff(launcher, env)("acme-fix", root);
 

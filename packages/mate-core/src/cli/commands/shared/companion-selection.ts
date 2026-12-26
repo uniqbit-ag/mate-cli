@@ -5,7 +5,9 @@ import {
   CompanionResolver,
   type CompanionMatch,
   findRepoLocalLinkedRepository,
+  reportMissingFolders,
 } from "../../../lib/orchestrator/repository-link";
+import { missingFoldersError } from "../../../lib/orchestrator/companion-unavailable";
 import { shellQuote } from "../../../lib/delivery/staging/apply-chain";
 import { repositoryFromEnvironment } from "../../../lib/orchestrator/framework-context";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
@@ -15,14 +17,19 @@ import { resolveProjection } from "../../../runtime/projection";
 import { selectCompanion } from "../../companion-selector";
 
 export const launchAmbiguityDeps = {
-  resolveCompanionMatches: async (cwd: string) =>
-    (await new CompanionResolver(new GlobalConfigStore()).resolveWithDiagnostics(cwd))
-      .ambiguousMatches,
-  /**
-   * The resolver reports `ambiguousMatches` as `[]` for an unambiguous link, so
-   * the Linked Companions are that list when populated and the single match
-   * otherwise.
-   */
+  resolveCompanionMatches: async (cwd: string) => {
+    const { ambiguousMatches, failures } = await new CompanionResolver(
+      new GlobalConfigStore(),
+    ).resolveWithDiagnostics(cwd);
+    if (ambiguousMatches.length > 1) reportMissingFolders(failures);
+    return ambiguousMatches;
+  },
+  resolveMissingCompanions: async (cwd: string): Promise<string[]> =>
+    (
+      await new CompanionResolver(new GlobalConfigStore()).resolveWithDiagnostics(cwd, {
+        write: false,
+      })
+    ).failures.map((failure) => failure.companionPath),
   resolveLinkedCompanions: async (
     cwd: string,
     options?: { write?: boolean },
@@ -50,8 +57,10 @@ export interface CompanionSelectionOptions {
   sessionRepository?: boolean;
   /** Pin an interactive answer for this process without writing a projection. */
   persistSelection?: boolean;
-  /** Never open the picker; an unresolved ambiguity returns false as it does without a TTY. */
-  interactive?: false;
+}
+
+export function companionChosenAtDispatch(env: NodeJS.ProcessEnv): string | undefined {
+  return env.MATE_ARTIFACT_PATH || undefined;
 }
 
 function pin(match: Pick<CompanionMatch, "companionPath" | "repositoryId">): void {
@@ -90,7 +99,7 @@ export async function withLinkedCompanionHints(
   }
   const hints = holders.map(
     (holder) =>
-      `${FRAMEWORK_NAME}: ${change} is in the linked companion ${holder}; re-run with --companion ${/^[\w./-]+$/.test(holder) ? holder : shellQuote(holder)}.`,
+      `${change} is in the linked companion ${holder}; re-run with --companion ${/^[\w./-]+$/.test(holder) ? holder : shellQuote(holder)}.`,
   );
   return [message, ...hints].join("\n");
 }
@@ -102,6 +111,10 @@ export function takeCompanionFlag(
   let companion: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
+    if (arg === "--") {
+      rest.push(...args.slice(index));
+      break;
+    }
     if (arg === "--companion") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) return { error: "--companion requires a path" };
@@ -118,21 +131,19 @@ export function takeCompanionFlag(
   return companion === undefined ? { args: rest } : { args: rest, companion };
 }
 
-/**
- * Rank 1. Validated against the Linked Companions so a wrap can never record a
- * companion that does not link the Working Repository.
- */
 async function pinExplicitCompanion(
   cwd: string,
   companion: string,
   sessionRepository = false,
 ): Promise<string | undefined> {
   const resolved = path.resolve(companion);
-  const linked = sessionRepository
-    ? await sessionLinkedCompanions(cwd)
-    : await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
+  const repositoryPath = sessionRepository ? (repositoryFromEnvironment(cwd)?.path ?? cwd) : cwd;
+  const linked = await launchAmbiguityDeps.resolveLinkedCompanions(repositoryPath);
   const chosen = linked.find((match) => path.resolve(match.companionPath) === resolved);
   if (!chosen) {
+    if ((await launchAmbiguityDeps.resolveMissingCompanions(repositoryPath)).includes(resolved)) {
+      return missingFoldersError([resolved]).message;
+    }
     return withCompanions(
       `${resolved} does not link this working repo; linked companions are:`,
       linked,
@@ -143,11 +154,6 @@ async function pinExplicitCompanion(
   return undefined;
 }
 
-/**
- * Rank 3. Only reached when the link is ambiguous, so `matches` is the full set
- * of Linked Companions — a projected companion absent from it no longer links
- * the repository and is ignored rather than pinning a dead path.
- */
 function projectedCompanion(cwd: string, matches: CompanionMatch[]): CompanionMatch | null {
   const projected = launchAmbiguityDeps.resolveProjection(cwd);
   if (!projected) return null;
@@ -156,7 +162,6 @@ function projectedCompanion(cwd: string, matches: CompanionMatch[]): CompanionMa
   return matches.find((match) => path.resolve(match.companionPath) === resolved) ?? null;
 }
 
-/** Best-effort: a read-only Working Repository warns and the command proceeds. */
 async function recordCompanion(cwd: string, chosen: CompanionMatch): Promise<void> {
   const repository = await launchAmbiguityDeps.findRepoLocalLinkedRepository(cwd);
   if (!repository) return;
@@ -166,13 +171,9 @@ async function recordCompanion(cwd: string, chosen: CompanionMatch): Promise<voi
 
 /**
  * Pins a companion selection into env vars when the current working repo is
- * linked from multiple companions. Commands that should respect an already
- * selected companion can call this before any context resolution. Resolution
- * order: explicit companion, launch environment, Projection Root, picker — the
- * environment above the projection, so no projection can degrade a session Mate
- * configured. A picked companion is recorded at the Projection Root, so the
- * question is asked once rather than once per command. Returns why no companion
- * could be pinned, for the caller to print.
+ * linked from multiple companions. Resolution order: explicit companion, launch
+ * environment, Projection Root, picker. A picked companion is recorded at the
+ * Projection Root. Returns why no companion could be pinned, for the caller to print.
  */
 export async function ensureUnambiguousCompanion(
   cwd: string = process.cwd(),
@@ -194,7 +195,7 @@ export async function ensureUnambiguousCompanion(
     }
   }
 
-  if (options.interactive === false || !process.stdin.isTTY || !process.stdout.isTTY) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
     return withCompanions(
       `this working repo is linked from multiple companions; re-run in a TTY to choose one, run \`${FRAMEWORK_NAME} wrap --companion <path>\`, or set MATE_ARTIFACT_PATH.`,
       ambiguousMatches,

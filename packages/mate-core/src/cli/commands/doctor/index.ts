@@ -11,7 +11,6 @@ export { collectDoctorReport, doctorAgyDeps } from "./collect";
 export { doctorFindings } from "./findings";
 export type { DoctorReport } from "./report";
 
-/** One step: the checks run concurrently, so finer steps would finish in arbitrary order. */
 async function collectWithProgress(deps: DoctorDeps): Promise<DoctorReport> {
   const progress = (deps.createProgress ?? createStartupProgress)("Checking setup");
   try {

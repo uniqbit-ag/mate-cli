@@ -32,4 +32,14 @@ describe("isolatedTestEnv", () => {
       fs.rmSync(home, { recursive: true, force: true });
     }
   });
+
+  test("drops the session id a suite run inside a Claude Code session would inherit", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "isolated-home-"));
+    try {
+      const env = isolatedTestEnv({ CLAUDE_CODE_SESSION_ID: "s1" }, home, "/real-home");
+      expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
 });

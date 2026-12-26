@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { canonicalPath, physicalPath } from "./physical-path";
+import { canonicalPath, isStrictlyWithin, isWithin, physicalPath } from "./physical-path";
 
 const tempRoots: string[] = [];
 
@@ -12,7 +12,6 @@ afterEach(() => {
   for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** `forward` links to `outside/sub`, so `forward/../companion` is `outside/companion`; `companion` is the decoy. */
 function linkFixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "physical-path-")));
   tempRoots.push(root);
@@ -54,4 +53,15 @@ describe("canonicalPath", () => {
     expect(canonicalPath(missing)).toBe(missing);
     expect(canonicalPath("")).toBe("");
   });
+});
+
+test.each([
+  ["a child", "/acme/hub/web", true, true],
+  ["a child named with leading dots", "/acme/hub/..cache", true, true],
+  ["the root itself", "/acme/hub", true, false],
+  ["the direct parent", "/acme", false, false],
+  ["a sibling that shares the prefix", "/acme/hub-old", false, false],
+])("%s of a root", (_case, target, within, strictlyWithin) => {
+  expect(isWithin(target, "/acme/hub")).toBe(within);
+  expect(isStrictlyWithin(target, "/acme/hub")).toBe(strictlyWithin);
 });

@@ -5,10 +5,7 @@ import path from "node:path";
 import { repoLocalDirPath } from "../runtime/repo-local";
 import { writeAtomic } from "../runtime/write-atomic";
 
-/**
- * The last plugin prepare's operator notes, per phase. The V2 server API has
- * no toast, so the TUI reads them with its staleness lines and toasts new ones.
- */
+/** The OpenCode V2 server API has no toast, so the TUI reads these notes and toasts new ones. */
 export type SessionNotePhase = "prepare" | "sync";
 
 type SessionNotes = Partial<Record<SessionNotePhase, string[]>>;
@@ -26,11 +23,6 @@ function readAll(repoPath: string): SessionNotes {
   }
 }
 
-/**
- * Per notes file, the record still in flight. Each record reads the file and
- * writes it back; the background sync's report can overlap the next prepare's,
- * and an unordered write would bring back notes the other just cleared.
- */
 const inFlight = new Map<string, Promise<void>>();
 
 /** Replaces one phase's notes; an empty list clears them. Best-effort. */
@@ -64,9 +56,7 @@ async function writeNotes(
     }
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await writeAtomic(target, `${JSON.stringify(next, null, 2)}\n`);
-  } catch {
-    /* the log already carries the notes */
-  }
+  } catch {}
 }
 
 export function readSessionNotes(repoPath: string): string[] {

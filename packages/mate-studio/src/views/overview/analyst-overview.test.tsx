@@ -119,7 +119,6 @@ describe("AnalystOverview", () => {
   it("links into the vault and Specs, keeping the mode", () => {
     const links = hrefs(render());
     for (const link of links) expect(link.searchParams.get("studioMode")).toBe("analysis");
-    // Each view has its own path now; the vault target is still named by `path` or `dir`.
     const targets = links.map((link) => [
       link.pathname.slice(1) || "dashboard",
       link.searchParams.get("path") ?? link.searchParams.get("dir"),

@@ -1,17 +1,23 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
+import { VIEW_PLACEHOLDER_CLASS, ViewPlaceholder } from "../shell/navigation-progress";
+import {
+  NARROW_FRAME,
+  TERMINAL_COLLAPSED_ATTRIBUTE,
+  TERMINAL_WIDTH_PROPERTY,
+} from "../stores/terminal-ui";
 import { studioPaletteCss } from "./palette";
 
 const SOURCE = readFileSync(path.join(import.meta.dir, "app.css"), "utf8");
-/** Whitespace collapsed, so checks read the rules whatever the file's formatting. */
 const FLAT = SOURCE.replace(/\s+/g, " ");
 
 const SRC = path.resolve(import.meta.dir, "..");
 const ASSETS = path.resolve(import.meta.dir, "../../dist/client/assets");
 
-/** Every TSX file under src, for the class names the views use. */
 function views(dir = SRC): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
@@ -20,7 +26,6 @@ function views(dir = SRC): string[] {
   });
 }
 
-/** The declarations of the rule whose selector list starts with `selector`. */
 function rule(selector: string): string {
   const start = FLAT.indexOf(`${selector} {`);
   if (start === -1) return "";
@@ -63,7 +68,6 @@ describe("the stylesheet", () => {
     expect(FLAT).toContain("--shadow-float: var(--drawer-shadow);");
     const shadows = [...FLAT.matchAll(/box-shadow: ([^;]+);/g)].map((match) => match[1]!);
     for (const value of shadows) {
-      // Insets mark a current item and borders; only floating layers cast the palette shadow.
       expect(
         value === "var(--drawer-shadow)" || value === "none" || value.startsWith("inset"),
       ).toBe(true);
@@ -162,11 +166,11 @@ describe("the terminal frame", () => {
 
   it("collapses only side by side and floats as a drawer below 1200px", () => {
     const wide = FLAT.slice(FLAT.indexOf("@media (min-width: 1201px)"));
-    expect(wide.slice(0, wide.indexOf("@media (max-width: 1200px)"))).toContain(
-      "data-terminal-collapsed",
+    expect(wide.slice(0, wide.indexOf(`@media ${NARROW_FRAME}`))).toContain(
+      TERMINAL_COLLAPSED_ATTRIBUTE,
     );
-    const narrow = FLAT.slice(FLAT.indexOf("@media (max-width: 1200px)"));
-    const drawer = narrow.slice(0, narrow.indexOf("/* Navigation feedback"));
+    const narrow = FLAT.slice(FLAT.indexOf(`@media ${NARROW_FRAME}`));
+    const drawer = narrow.slice(0, narrow.indexOf(".nav-progress {"));
     expect(drawer).toContain("position: fixed;");
     expect(drawer).toContain("box-shadow: var(--drawer-shadow);");
     expect(drawer).toContain(".terminal-sidebar[data-drawer-open] { transform: none;");
@@ -175,6 +179,29 @@ describe("the terminal frame", () => {
 
   it("gives the terminal the navigation sidebar's tint", () => {
     expect(rule(".terminal-sidebar")).toContain("background: var(--bg-rail);");
+  });
+});
+
+describe("the names the stylesheet shares with the code", () => {
+  it("floats the terminal as a drawer at the frame's narrow query", () => {
+    expect(FLAT).toContain(`@media ${NARROW_FRAME} {`);
+  });
+
+  it("collapses the terminal on the attribute the store sets", () => {
+    expect(FLAT).toContain(`:root[${TERMINAL_COLLAPSED_ATTRIBUTE}] .studio-frame[data-terminal]`);
+  });
+
+  it("sizes the terminal from the width property the store sets", () => {
+    expect(FLAT).toContain(`var(${TERMINAL_WIDTH_PROPERTY},`);
+  });
+
+  it("runs the progress bar while a view shows its placeholder", () => {
+    expect(renderToStaticMarkup(createElement(ViewPlaceholder))).toContain(
+      `class="${VIEW_PLACEHOLDER_CLASS} `,
+    );
+    expect(FLAT).toContain(
+      `.studio-frame:has(.${VIEW_PLACEHOLDER_CLASS}) .nav-progress { animation: nav-progress `,
+    );
   });
 });
 

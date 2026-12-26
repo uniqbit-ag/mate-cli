@@ -94,7 +94,6 @@ async function renderPlacements(lines: string[]): Promise<{ footer: string; side
   (store["mate-session-notes"] as { lines: string[] }).lines = lines;
   const frames: Record<string, string> = {};
   for (const claim of claims) {
-    // one renderer at a time
     const rendered = await testRender(() => claim.render() as never, { width: 100, height: 12 });
     await rendered.renderOnce();
     frames[claim.prepend ?? claim.append ?? ""] = rendered.captureCharFrame();

@@ -1,5 +1,4 @@
 /**
- * Extract repository name from a git URL.
  * Handles SSH (git@host:user/repo.git and ssh://git@host:port/user/repo.git),
  * HTTPS (https://host/user/repo.git),
  * and URLs without .git suffix.
@@ -19,7 +18,6 @@ export function extractRepoName(url: string): string | null {
       return null;
     }
   } else if (/^[^/\s@]+@[^/\s:]+:.+/.test(cleaned)) {
-    // Handle scp-style SSH URLs: git@github.com:user/repo.git
     repositoryPath = cleaned.slice(cleaned.indexOf(":") + 1);
   } else {
     repositoryPath = cleaned.replace(/^https?:\/\//i, "");
@@ -30,6 +28,5 @@ export function extractRepoName(url: string): string | null {
     return null;
   }
 
-  // Strip .git suffix
   return lastPart.replace(/\.git$/, "");
 }

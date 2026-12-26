@@ -1,9 +1,3 @@
-/**
- * The guard hook of a runtime other than Claude Code: its translator turns the runtime's tool call
- * into the Claude tool call `validate-artifact-path` judges, so every runtime runs one set of
- * checks (secrets, commit attribution, artifact placement, forked companion). Fails closed inside
- * a Mate context.
- */
 import { readCompanionRuntimeContext } from "../runtime/env";
 import { errorMessage } from "../runtime/error-message";
 import { FRAMEWORK_NAME } from "../runtime/framework";
@@ -11,6 +5,7 @@ import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import type { HookEnv } from "./hook-io";
 import type { FrictionRuntime } from "../runtime/friction-log";
 import { evaluate } from "./validate-artifact-path";
+import { isRecord } from "../runtime/is-record";
 
 export type GuardArgs = Record<string, unknown>;
 
@@ -23,7 +18,6 @@ export interface ClaudeCall {
 export class UnreadableCall extends Error {}
 
 export interface RuntimeGuardTranslator<Decision = unknown> {
-  /** The runtime friction is recorded under. */
   readonly runtime: FrictionRuntime;
   /** Runtime state folders the artifact check treats as outside the repository. */
   stateRoots(env: HookEnv): string[];
@@ -34,14 +28,9 @@ export interface RuntimeGuardTranslator<Decision = unknown> {
   translate(name: string, args: GuardArgs, cwd: string): ClaudeCall | null;
   /** The target when the call changes Mate's own hook wiring for this runtime. */
   touchesWiring(call: ClaudeCall): string | null;
-  /** The refusal for a call that changes `target`, Mate's hook wiring. */
   wiringRefusal(target: string): string;
   /** The runtime's refusal on stdout. */
   respond(reason: string): Decision;
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function guardFailure<Decision>(
@@ -53,7 +42,6 @@ function guardFailure<Decision>(
   );
 }
 
-/** Whether a Mate context covers `folder`; an error reading it counts as covered. */
 function servedBy(env: HookEnv, folder: string): boolean {
   try {
     return Boolean(readCompanionRuntimeContext(env, folder).companionPath);
@@ -80,11 +68,8 @@ export async function decideRuntimeToolCall<Decision>(
 ): Promise<Decision | null> {
   const input = isRecord(payload) ? payload : null;
   const cwd = input && typeof input.cwd === "string" && input.cwd ? input.cwd : processCwd;
-  /**
-   * The launch environment is judged against the hook's own folder, as Claude's
-   * hook does: a payload `cwd` elsewhere must not strip it and turn the guard off.
-   */
-  guardLaunchEnvironment(env, processCwd);
+  const launchEnvironmentFolder = processCwd;
+  guardLaunchEnvironment(env, launchEnvironmentFolder);
   if (!env.MATE_ARTIFACT_PATH && !servedBy(env, cwd) && !servedBy(env, processCwd)) return null;
   const toolCall = input ? translator.toolCall(input) : null;
   if (!toolCall) return guardFailure(translator, "the hook payload has no readable tool call");
@@ -94,14 +79,7 @@ export async function decideRuntimeToolCall<Decision>(
     if (!call) return null;
     const wiring = translator.touchesWiring(call);
     if (wiring) return translator.respond(translator.wiringRefusal(wiring));
-    // A search is judged once per include glob: the Claude check reads one glob per call.
-    const searches =
-      call.tool_name === "Grep" && Array.isArray(call.tool_input.globs)
-        ? (call.tool_input.globs as string[]).map((glob) => ({
-            ...call,
-            tool_input: { path: call.tool_input.path, glob },
-          }))
-        : [];
+    const searches = oneSearchPerIncludeGlob(call);
     for (const search of searches.slice(1)) {
       const refused = await judge(translator, search, input, env, cwd, deps);
       if (refused) return refused;
@@ -115,6 +93,14 @@ export async function decideRuntimeToolCall<Decision>(
   } catch (error) {
     return guardFailure(translator, errorMessage(error));
   }
+}
+
+function oneSearchPerIncludeGlob(call: ClaudeCall): ClaudeCall[] {
+  if (call.tool_name !== "Grep" || !Array.isArray(call.tool_input.globs)) return [];
+  return (call.tool_input.globs as string[]).map((glob) => ({
+    ...call,
+    tool_input: { path: call.tool_input.path, glob },
+  }));
 }
 
 async function judge<Decision>(

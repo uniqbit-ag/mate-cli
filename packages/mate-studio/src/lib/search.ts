@@ -21,20 +21,14 @@ import {
 const FRICTION_SORTS = ["repeats", "recent"] as const;
 export type FrictionSort = (typeof FRICTION_SORTS)[number];
 
-/** The option `value` names, or `undefined`. */
 export const oneOf = <T extends string>(options: readonly T[], value: unknown): T | undefined =>
   options.find((option) => option === value);
 
-/** The address every view shares: which companion, through which Studio mode. */
 export interface StudioSearch {
   companion?: string;
   /** The mode asked for; the server's startup profile decides the effective one. */
   studioMode?: StudioMode;
-  usageDays?: number;
-  usageRepository?: string;
-  /** Absent for any other period; the view then shows its default. */
   frictionDays?: FrictionViewDays;
-  /** Absent, or a value naming no option, means the control's default. */
   frictionState?: StateFilter;
   frictionType?: SubjectType;
   frictionKind?: ReportKind;
@@ -49,8 +43,6 @@ export function validateStudioSearch(raw: {
   companion?: unknown;
   studioMode?: unknown;
   role?: unknown;
-  usageDays?: unknown;
-  usageRepository?: unknown;
   frictionDays?: unknown;
   frictionState?: unknown;
   frictionType?: unknown;
@@ -66,11 +58,6 @@ export function validateStudioSearch(raw: {
   if (typeof raw.role === "string") params.set(LEGACY_ROLE_PARAM, raw.role);
   const mode = requestedMode(params);
   if (mode) search.studioMode = mode;
-  const days = Number(raw.usageDays);
-  if (/^\d+$/.test(String(raw.usageDays)) && Number.isInteger(days) && days >= 1 && days <= 365)
-    search.usageDays = days;
-  if (typeof raw.usageRepository === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(raw.usageRepository))
-    search.usageRepository = raw.usageRepository;
   const frictionDays = frictionViewDays(raw.frictionDays);
   if (frictionDays) search.frictionDays = frictionDays;
   const frictionState = oneOf(STATE_FILTERS, raw.frictionState);
@@ -96,7 +83,6 @@ export function parseStudioSearch(searchStr: string): Record<string, string> {
   return Object.fromEntries(first);
 }
 
-/** Addresses written before {@link parseStudioSearch} quote a value that reads as JSON. */
 function unquoted(value: string): string {
   if (!value.startsWith('"')) return value;
   try {
@@ -124,7 +110,6 @@ export function stringifyStudioSearch(search: Record<string, unknown>): string {
   return text ? `?${text}` : "";
 }
 
-/** The Specs view's search and filters; absent means All. */
 export interface SpecsSearch {
   q?: string;
   repo?: string;
@@ -135,7 +120,6 @@ function searchText(value: unknown): string | undefined {
   return typeof value === "string" ? value.trim() || undefined : undefined;
 }
 
-/** Values naming nothing in the companion's specs are dropped by the view, not here. */
 export function validateSpecsSearch(raw: {
   q?: unknown;
   repo?: unknown;

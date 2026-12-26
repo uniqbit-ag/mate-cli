@@ -9,8 +9,6 @@ import { createThemeCss, createThemeRule } from "@tanstack/highlight/theme";
 import githubDark from "@tanstack/highlight/themes/github-dark";
 import githubLight from "@tanstack/highlight/themes/github-light";
 
-/** Sole boundary against `@tanstack/highlight`, so an upstream API break stays a single-file fix. */
-
 function resolveHighlightLanguage(candidate: string | undefined): string {
   return normalizeLanguage(candidate);
 }

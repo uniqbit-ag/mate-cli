@@ -40,7 +40,6 @@ describe("names and anchors", () => {
   test("a change name is one segment that is not the archive directory", () => {
     expect(isChangeName("acme")).toBe(true);
     expect(isChangeName("2026-01-02-acme")).toBe(true);
-    // Wider than kebab-case: archives made under older naming rules still resolve.
     expect(isChangeName("2025-05-01-Acme+Fix")).toBe(true);
     for (const name of ["", ".", "..", "../acme", "a/b", "a\\b", "archive", ".hidden"]) {
       expect(isChangeName(name)).toBe(false);
@@ -166,7 +165,6 @@ describe("locate over a declared layout", () => {
       dir: record,
       archived: true,
     });
-    // The name alone finds its newest record.
     expect(await locate(companion, layout, "acme-glossary")).toEqual({
       dir: record,
       archived: true,

@@ -15,6 +15,7 @@ import * as configCmd from "./commands/config";
 import * as doctorCmd from "./commands/doctor";
 import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
+import * as mcpCmd from "./commands/mcp";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
 import * as sessionCmd from "./commands/session/prepare";
@@ -45,6 +46,7 @@ const BUILT_IN_COMMANDS = [
   "config",
   "doctor",
   "friction",
+  "mcp",
   "cap",
   "update",
   "working",
@@ -94,6 +96,7 @@ describe("command gating", () => {
         return true;
       }),
       spyOn(pluginCmd, "runPluginCommand").mockImplementation(record("plugin")),
+      spyOn(mcpCmd, "runMcpCommand").mockImplementation(record("mcp")),
       spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(async () => {}),
       spyOn(updateChecker, "showUpdateBannerIfAvailable").mockImplementation(async () => {}),
       spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => undefined),
@@ -489,6 +492,14 @@ describe("command gating", () => {
     expect(dispatched).toEqual(["update", "doctor"]);
   });
 
+  test("update asks for no update notice and doctor does", async () => {
+    await main(["node", "mate", "update"], recordingDeps().deps);
+    expect(updateChecker.showUpdateBannerIfAvailable).not.toHaveBeenCalled();
+
+    await main(["node", "mate", "doctor"], recordingDeps().deps);
+    expect(updateChecker.showUpdateBannerIfAvailable).toHaveBeenCalledTimes(1);
+  });
+
   test("the retired workspace namespace is rejected as an unknown command", async () => {
     const errors: string[] = [];
     const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
@@ -514,6 +525,26 @@ describe("command gating", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  test("mate help with a mistyped subcommand lists the group's commands, as the command itself does", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
+      errors.push(Bun.stripANSI(args.join(" ")));
+    });
+    try {
+      const { deps } = recordingDeps();
+      await main(["node", "mate", "help", "companion", "lnik"], deps);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    const text = errors.join("\n");
+    expect(text).toStartWith(
+      "mate: Unknown companion command: lnik\nDid you mean `mate companion link`?",
+    );
+    expect(text).toContain("  mate companion link ");
+    expect(text).not.toContain("Set up, link and maintain companions.");
+    expect(process.exitCode).toBe(1);
   });
 
   test("working cleanup dispatches without companion selection, install preflight, or root gating", async () => {
@@ -576,6 +607,13 @@ describe("command gating", () => {
     await main(["node", "mate", "wrap"], deps);
     expect(gateCalls).toEqual(["companion", "install"]);
     expect(dispatched).toEqual(["wrap"]);
+  });
+
+  test("plugin install --user runs from a folder with no companion", async () => {
+    const { gateCalls, deps } = recordingDeps({ companion: "no companion matches this folder" });
+    await main(["node", "mate", "plugin", "install", "--user", "@acme/notes"], deps);
+    expect(gateCalls).toEqual([]);
+    expect(dispatched).toEqual(["plugin"]);
   });
 
   test("wrap asks past a recorded answer and forwards an explicit companion", async () => {
@@ -851,6 +889,28 @@ describe("command gating", () => {
     }
   });
 
+  test("a preflight that install cannot fix prints its own remedy and repairs nothing", async () => {
+    const { gateCalls, deps } = recordingDeps();
+    deps.inspectInstallPreflight = async () => {
+      gateCalls.push("install");
+      return { ok: false, reason: "acme settings are missing", installCannotFix: true };
+    };
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((line: string) => {
+      errors.push(line);
+    });
+    try {
+      await main(["node", "mate", "claude"], deps);
+      expect(gateCalls).toEqual(["companion", "install"]);
+      expect(dispatched).toEqual([]);
+      expect(process.exitCode).toBe(1);
+      expect(errors.join("\n")).toContain("acme settings are missing");
+      expect(errors.join("\n")).not.toContain("mate install");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   test("repairs recoverable installation state once before dispatch", async () => {
     const { gateCalls, deps } = recordingDeps();
     let inspections = 0;
@@ -1005,6 +1065,7 @@ describe("command gating", () => {
       for (const args of [
         ["workflow", "--help"],
         ["workflow", "help"],
+        ["workflow", "--companion", "/work/acme-companion", "help"],
         ["workflow", "done", "-h"],
         ["plugin", "install", "--help"],
         ["artifact", "--companion", "/work/acme-companion", "publish", "--help"],
@@ -1019,8 +1080,9 @@ describe("command gating", () => {
       expect(printed.slice(5).map((page) => page.split("\n")[0])).toEqual([
         "mate workflow <command>",
         "mate workflow <command>",
+        "mate workflow <command>",
         "mate workflow done <skill> [<change>] [options]",
-        "mate plugin install <package>[@version] [options]",
+        "mate plugin install [--local | --user] <package>[@version]",
         expect.stringMatching(/^mate artifact publish /),
         "mate workflow done <skill> [<change>] [options]",
         "mate workflow done <skill> [<change>] [options]",

@@ -1,15 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Image lock drift entries over `lock-drift.ts`.
- *
- *   bun scripts/image-locks/cli.ts check [workspace-root]
- *     Read-only: fails when a global-tools lock no longer matches the release
- *     packages or its own pinned graph. Runs on every pull request.
- *
- *   bun scripts/image-locks/cli.ts refresh [workspace-root]
- *     Maintainer, before publication: refresh both locks from the local release
- *     packages, keeping every pin the dependency change does not explain.
- */
 import path from "node:path";
 
 import {

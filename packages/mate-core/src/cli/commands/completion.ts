@@ -12,7 +12,10 @@ import {
   StartupFileError,
   writeManagedBlock,
 } from "../../lib/shell-startup-file";
+import { errnoCode } from "../../runtime/errno";
+import { errorMessage } from "../../runtime/error-message";
 import { mateHome, runtimeCompletionScript } from "../../runtime/runtime-directory";
+import { slashPath } from "../../runtime/slash-path";
 import { writeAtomicThroughLink } from "../../runtime/write-atomic";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
 import { completionScript } from "../completion/scripts";
@@ -87,10 +90,7 @@ function chosenShell(
 
 /** `$HOME/...` in double quotes, so that a shared startup file works on every machine. */
 const scriptInHome = (shell: CompletionShell): string =>
-  `"$HOME/${path
-    .relative(path.dirname(mateHome("/")), runtimeCompletionScript(shell, "/"))
-    .split(path.sep)
-    .join("/")}"`;
+  `"$HOME/${slashPath(path.relative(path.dirname(mateHome("/")), runtimeCompletionScript(shell, "/")))}"`;
 
 function posixBlock(shell: "bash" | "zsh"): string[] {
   const script = scriptInHome(shell);
@@ -186,12 +186,9 @@ function powershellProfiles({ ask, env, find, platform }: CompletionDeps): Power
   throw new CompletionError("PowerShell is not on PATH.", SUPPORTED);
 }
 
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 /** An unreadable or read-only file, or one that mate cannot edit safely. */
 function isFileProblem(error: unknown): boolean {
-  return error instanceof StartupFileError || (error as NodeJS.ErrnoException).code !== undefined;
+  return error instanceof StartupFileError || errnoCode(error) !== undefined;
 }
 
 /** The files that install changed, and those that had everything already. */
@@ -212,7 +209,7 @@ async function installBlocks(
     } catch (error) {
       if (!isFileProblem(error)) throw error;
       const block = managedBlock(lines).join("\n");
-      print.error(errorText(error), `Add these lines to ${file} yourself:\n\n${block}`);
+      print.error(errorMessage(error), `Add these lines to ${file} yourself:\n\n${block}`);
       process.exitCode = 1;
     }
   }
@@ -293,7 +290,7 @@ async function uninstall(shell: CompletionShell, deps: CompletionDeps): Promise<
         if ((await namesManagedBlock(file)) && (await removeManagedBlock(file))) removed.push(file);
       } catch (error) {
         if (!isFileProblem(error)) throw error;
-        print.error(errorText(error), `Remove mate's completion lines from ${file} yourself.`);
+        print.error(errorMessage(error), `Remove mate's completion lines from ${file} yourself.`);
         failed = true;
       }
     }
@@ -327,7 +324,7 @@ export async function runCompletionCommand(
     });
   } catch (error) {
     if (!(error instanceof CompletionError) && !isFileProblem(error)) throw error;
-    print.error(errorText(error), error instanceof CompletionError ? error.hint : undefined);
+    print.error(errorMessage(error), error instanceof CompletionError ? error.hint : undefined);
     process.exitCode = 1;
   }
 }

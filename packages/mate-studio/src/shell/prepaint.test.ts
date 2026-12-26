@@ -9,7 +9,6 @@ import {
   VAULT_TREE_STORAGE_KEY,
 } from "./prepaint";
 
-/** Runs the pre-paint script against a stored state and an address; reports what it did. */
 function prepaint(stored: Record<string, string>, address: { pathname: string; search: string }) {
   const attributes = new Map<string, string>();
   const replaced: string[] = [];

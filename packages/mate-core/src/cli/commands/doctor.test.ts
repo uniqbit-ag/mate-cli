@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { parse, stringify } from "yaml";
 
 import packageJson from "../../../package.json";
 import { createTempDir, overrideEnv } from "../../../../../test/fixtures";
@@ -39,7 +40,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** `--json` goes through `writeJsonStdout`, the rendered report through `console.log`. */
 async function captureStdout(fn: () => Promise<void>): Promise<string> {
   const chunks: string[] = [];
   const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
@@ -160,12 +160,10 @@ describe("runDoctorCommand", () => {
 
     expect(output).toContain("Tool Installations");
     expect(output).toContain("bun");
-    // OpenSpec ships with Mate, so no PATH entry is needed for it.
     const bundled = locateOpenSpec();
     if (!("bin" in bundled)) throw new Error(bundled.missing);
     expect(output).toContain(`openspec ${bundled.version}`);
     expect(output).toContain(bundled.bin);
-    // A table row, not a substring: the checkout path may itself contain "rtk".
     expect(output).not.toMatch(/\|\s*rtk\s*\|/);
     expect(output).toContain("ok");
     expect(output).toContain("missing");
@@ -233,7 +231,6 @@ describe("runDoctorCommand", () => {
     const binPath = path.join(root, "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(binPath, { recursive: true });
-    // Located without a version, as when its manifest is unreadable.
     const stub = await makeExecutable(binPath, "openspec-stub");
     const companionPath = await setupCompanion(root, repoPath, {
       allowedAgents: ["claude"],
@@ -319,6 +316,7 @@ describe("runDoctorCommand", () => {
             verified.push(companionPath);
             return {
               failures: [{ package: "@acme/reader", reason: "not installed" }],
+              warnings: [],
               capabilities: [],
             };
           },
@@ -377,7 +375,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
 
@@ -827,6 +825,42 @@ describe("doctor mcpManager variables", () => {
     expect(text).toContain("ACME_KEY");
     expect(json + text).not.toContain("s3cr3t");
   });
+
+  test("a companion that has moved to mcp.yaml reports no legacy location", async () => {
+    const report = JSON.parse(await run({ ACME_TOKEN: "set" }));
+    expect(report.mcpLegacyLocation).toBeUndefined();
+  });
+
+  test("a framework.yaml still declaring mcpManager is reported, naming mcp.yaml", async () => {
+    const root = await makeTempDir("doctor-mcp-legacy-");
+    const repoPath = path.join(root, "working");
+    await fs.mkdir(repoPath, { recursive: true });
+    const companionPath = await setupCompanion(root, repoPath);
+    const frameworkPath = path.join(
+      companionPath,
+      `.${FRAMEWORK_NAME}`,
+      "config",
+      "framework.yaml",
+    );
+    const legacy = {
+      ...parse(await fs.readFile(frameworkPath, "utf8")),
+      mcpManager: config.mcpManager,
+    };
+    await fs.writeFile(frameworkPath, stringify(legacy), "utf8");
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    const env = { ACME_TOKEN: "set" };
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore, env }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore, env }),
+    );
+
+    expect(JSON.parse(json).mcpLegacyLocation).toBe("legacy");
+    expect(text).toContain("moves it to mcp.yaml");
+  });
 });
 
 describe("doctor audiences", () => {
@@ -939,7 +973,7 @@ describe("doctor OpenSpec rules keys", () => {
       runDoctorCommand(["--json"], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
     return JSON.parse(output) as {
@@ -956,7 +990,7 @@ describe("doctor OpenSpec rules keys", () => {
       runDoctorCommand([], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
 
@@ -1022,7 +1056,7 @@ describe("doctor companion CLAUDE.md text", () => {
   const options = (root: string, globalConfigStore: GlobalConfigStore) => ({
     cwd: root,
     globalConfigStore,
-    inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+    inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
   });
 
   async function doctorJson(root: string, globalConfigStore: GlobalConfigStore) {
@@ -1105,10 +1139,6 @@ describe("doctor companion CLAUDE.md text", () => {
 });
 
 describe("contributed Claude plugins", () => {
-  /**
-   * A companion with `capabilities` enabled for Claude; context-mode's folder
-   * holds a manifest when `installed`, and `marketplace` as its marketplace file.
-   */
   async function companion(capabilities: string[], installed = false, marketplace?: string) {
     const root = await makeTempDir("doctor-claude-plugins-");
     const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -1131,7 +1161,7 @@ describe("contributed Claude plugins", () => {
     const deps = {
       cwd: root,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+      inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
     };
     return { folder, deps };
   }
@@ -1275,7 +1305,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
     claude: { pluginDirectories: [{ path: folder }] },
   });
 
-  /** Runs doctor in a Claude companion whose registrations are `registrations` beside the Claude provider. */
   async function doctorWith(argv: string[], registrations: PluginRegistration[]) {
     const root = await makeTempDir("doctor-claude-capabilities-");
     const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -1295,7 +1324,7 @@ describe("Claude plugins of a distribution's Capabilities", () => {
           globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
           inspectPlugins: async (companionPath) => {
             verified.push(companionPath);
-            return { failures: [], capabilities: [] };
+            return { failures: [], warnings: [], capabilities: [] };
           },
           hydratePlugins: async () => {},
           inspectClaudePlugins: (companionPath, config) =>
@@ -1445,7 +1474,7 @@ describe("doctor friction", () => {
       runDoctorCommand(argv, {
         cwd: fixture.root,
         globalConfigStore: fixture.globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
         env: { HOME: fixture.home },
         now,
       }),
@@ -1550,8 +1579,8 @@ describe("doctor friction", () => {
   });
 });
 
-describe("doctor without writes", () => {
-  test("leaves a stale repo-local companion pointer in place", async () => {
+describe("doctor with a missing companion", () => {
+  test("reports the missing folder and keeps its link", async () => {
     const root = await makeTempDir("doctor-read-only-");
     const repoPath = path.join(root, "working");
     await fs.mkdir(repoPath, { recursive: true });
@@ -1560,12 +1589,14 @@ describe("doctor without writes", () => {
     const before = await fs.readFile(registry, "utf8");
     await fs.rm(companionPath, { recursive: true, force: true });
 
-    await collectDoctorReport({
+    const report = await collectDoctorReport({
       cwd: repoPath,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      write: false,
     });
 
+    expect(report.resolutionFailures.map((failure) => failure.companionPath)).toEqual([
+      companionPath,
+    ]);
     expect(await fs.readFile(registry, "utf8")).toBe(before);
   });
 
@@ -1580,7 +1611,6 @@ describe("doctor without writes", () => {
     const report = await collectDoctorReport({
       cwd: repoPath,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      write: false,
     });
 
     expect(report.companionPath).toBe(companionPath);
@@ -1607,7 +1637,6 @@ describe("the pi extension line", () => {
     return { root, repoPath, globalConfigStore };
   }
 
-  /** A distribution whose asset root ships a `pi-extension/` folder, with or without its entry. */
   async function shippingExtension(root: string, withEntry: boolean): Promise<void> {
     const { getActiveDistribution, setActiveDistribution } = await import("../../distribution");
     const assets = path.join(root, "assets");

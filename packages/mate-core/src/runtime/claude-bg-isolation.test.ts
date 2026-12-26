@@ -16,11 +16,9 @@ interface Setup {
   root: string;
   repo: string;
   config: string;
-  /** A background session's environment, as its tools see it. */
   env: Record<string, string>;
 }
 
-/** A main checkout `acme` and a background job with `state`. */
 async function setup(state: object = {}): Promise<Setup> {
   const root = await createTempDir("mate-bg-isolation-");
   roots.push(root);
@@ -38,7 +36,6 @@ async function writeSettings(file: string, bgIsolation: string): Promise<void> {
   await fs.writeFile(file, JSON.stringify({ worktree: { bgIsolation } }));
 }
 
-/** Makes `checkout` a linked worktree of a clone beside it. */
 async function linkWorktree(checkout: string): Promise<void> {
   const gitDir = path.join(checkout, "..", "main", ".git", "worktrees", "acme");
   await fs.mkdir(gitDir, { recursive: true });

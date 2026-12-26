@@ -1,12 +1,7 @@
 import { companionGit } from "../../runtime/companion-git";
 
-/** Companion roots Mate deploys its skill copies into, independent of active runtimes. */
 const SKILL_ROOTS = [".claude/skills", ".agents/skills"] as const;
 
-/**
- * Managed `.gitignore` entries for Mate-owned skill copies, by exact name so a
- * companion-authored skill sharing a prefix stays tracked.
- */
 export function skillIgnoreEntries(names: readonly string[]): string[] {
   return names.flatMap((name) => SKILL_ROOTS.map((root) => `${root}/${name}/`));
 }

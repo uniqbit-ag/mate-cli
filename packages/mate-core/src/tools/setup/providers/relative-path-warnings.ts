@@ -1,4 +1,3 @@
-/** Dotted key path of each string under `value` that starts with `./` or `../`. */
 function relativePathValues(value: unknown, at: string[]): string[] {
   if (typeof value === "string") {
     return value.startsWith("./") || value.startsWith("../") ? [at.join(".")] : [];
@@ -12,7 +11,6 @@ function relativePathValues(value: unknown, at: string[]): string[] {
   return [];
 }
 
-/** One wrap warning per relative path under `value`; a fold reports them, never rewrites. */
 export function relativePathWarnings(
   configPath: string,
   value: unknown,

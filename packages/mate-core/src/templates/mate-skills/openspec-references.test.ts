@@ -18,10 +18,6 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-/**
- * A stand-in OpenSpec package: `bin/openspec.js` writes one SKILL.md per workflow and
- * tool, with the body each test supplies.
- */
 async function fakeOpenSpec(
   body: (workflow: string, tool: string) => string,
   { frontmatter = true } = {},
@@ -138,7 +134,6 @@ describe("renderOpenSpecReferences", () => {
       expect(file).toContain(
         "swap only the prefix per **Skill invocation** in this skill's `SKILL.md`",
       );
-      /** The notice follows the license header and precedes the vendored body. */
       expect(file.indexOf("do not edit. -->")).toBeLessThan(file.indexOf("Skill invocation"));
     }
     for (const tool of ["claude", "agents"]) {

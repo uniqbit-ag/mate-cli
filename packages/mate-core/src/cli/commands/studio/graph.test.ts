@@ -36,7 +36,6 @@ function archive(
   return { anchor, capabilities, entries };
 }
 
-/** Edges as readable `[source id, target id, kind, weight]` tuples. */
 function edgesOf(graph: StudioSpecGraph, kind?: StudioGraphEdgeKind) {
   const out: [string, string, StudioGraphEdgeKind, number][] = [];
   for (let index = 0; index < graph.edges.length; index += GRAPH_EDGE_STRIDE) {
@@ -254,7 +253,6 @@ describe("deriveSpecGraph at scale", () => {
 
     expect(graph.nodes.length).toBeGreaterThan(19_000);
     expect(graph.edges.length / GRAPH_EDGE_STRIDE).toBeGreaterThan(100_000);
-    // Measured at about 0.5 s and 5.7 MB; the bounds leave room for slower machines.
     expect(elapsed).toBeLessThan(5_000);
     expect(JSON.stringify(graph).length).toBeLessThan(8_000_000);
   });

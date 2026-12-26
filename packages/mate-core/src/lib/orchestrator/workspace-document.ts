@@ -12,7 +12,6 @@ import {
   printParseErrorCode,
 } from "jsonc-parser";
 
-/** Added to the workspace `settings` only when the key is absent; a developer value wins. */
 const MANAGED_WORKSPACE_SETTINGS: Readonly<Record<string, unknown>> = {
   "git.detectWorktrees": true,
   "scm.alwaysShowRepositories": true,

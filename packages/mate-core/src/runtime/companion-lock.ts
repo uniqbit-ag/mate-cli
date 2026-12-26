@@ -5,19 +5,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
-
-/**
- * Per-companion lock under `<mate home>/locks/`, outside the companion's tree;
- * repos share a companion, so a per-repo lock would race pulls. Re-entrant per
- * async call chain, not per process. The same mechanism locks any other path
- * under a namespace of its own.
- */
+import { errnoCode } from "./errno";
 
 export interface CompanionLockOptions {
   homeDir?: string;
   /** `false` tries once and returns `acquired: false` at once when the lock is held. */
   wait?: boolean;
-  /** How long to wait for another holder before giving up. */
   timeoutMs?: number;
   pollMs?: number;
   /** Called once, when the lock is found held and the caller starts waiting. */
@@ -30,9 +23,7 @@ function pathKey(keyPath: string): string {
   let resolved = path.resolve(keyPath);
   try {
     resolved = fsSync.realpathSync(resolved);
-  } catch {
-    /* an unresolvable path is still keyed by its spelling */
-  }
+  } catch {}
   return crypto.createHash("sha256").update(resolved).digest("hex").slice(0, 32);
 }
 
@@ -40,49 +31,55 @@ export function companionLockPath(companionPath: string, homeDir?: string): stri
   return path.join(mateHome(homeDir), "locks", `${pathKey(companionPath)}.lock`);
 }
 
-/** A lock on any path, in a namespace of its own so it never collides with a companion's. */
 function pathLockPath(namespace: string, keyPath: string, homeDir?: string): string {
   return path.join(mateHome(homeDir), "locks", namespace, `${pathKey(keyPath)}.lock`);
 }
 
 const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 
-/** An unreadable holder id is only trusted this long, so a corrupt lock cannot block forever. */
 const UNREADABLE_LOCK_GRACE_MS = 10_000;
 
+/**
+ * The holder id this process writes: its pid, then a tag of this run, so a
+ * later process reusing the pid, as PID 1 in a container does, takes a lock
+ * an earlier run left behind as stale. Earlier builds read only the pid.
+ */
+const LOCK_HOLDER = `${process.pid} ${crypto.randomBytes(8).toString("hex")}`;
+
 async function holderAlive(lockPath: string, raw: string): Promise<boolean> {
-  const pid = Number.parseInt(raw.trim(), 10);
+  const [pidText = "", tag] = raw.trim().split(/\s+/);
+  const pid = Number.parseInt(pidText, 10);
   if (!Number.isInteger(pid) || pid <= 0) {
     const stat = await fs.stat(lockPath).catch(() => null);
     return stat !== null && Date.now() - stat.mtimeMs < UNREADABLE_LOCK_GRACE_MS;
   }
+  if (pid === process.pid && tag !== undefined) return raw.trim() === LOCK_HOLDER;
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return errnoCode(error) === "EPERM";
   }
 }
 
 /**
- * The holder's pid is written to a private file first and hard-linked into
+ * The holder's id is written to a private file first and hard-linked into
  * place, so the lock never exists without its holder: a contender reading an
  * empty file in between would otherwise take it as stale and remove it.
  */
 async function tryAcquire(lockPath: string): Promise<boolean> {
   const tempPath = `${lockPath}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, String(process.pid));
+  await fs.writeFile(tempPath, LOCK_HOLDER);
   try {
     await fs.link(tempPath, lockPath);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (errnoCode(error) !== "EEXIST") throw error;
   } finally {
     await fs.rm(tempPath, { force: true });
   }
   const raw = await fs.readFile(lockPath, "utf8").catch(() => null);
   if (raw === null || (await holderAlive(lockPath, raw))) return false;
-  /** A dead holder's lock is removed only if it is still the one just read. */
   if ((await fs.readFile(lockPath, "utf8").catch(() => null)) === raw) {
     await fs.rm(lockPath, { force: true });
   }

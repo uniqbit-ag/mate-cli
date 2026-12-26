@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 import { getActiveDistribution, setActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { ConfigStore } from "../lib/orchestrator/config-store";
 import type { FrameworkConfig, PluginDeclaration } from "../lib/orchestrator/types";
 import * as hydrateModule from "./setup/dynamic-plugins/hydrate";
 import * as installModule from "./setup/dynamic-plugins/install";
@@ -16,7 +17,6 @@ import { createOpenCodePlugin } from "./setup/providers/opencode";
 import { PluginRegistry } from "./setup/registry";
 import { executeSetup, renderAudienceClaudeMcpServers } from "./setup";
 
-/** One entry per workspace install: its companion-relative root and the packages it was given. */
 const installCalls: Array<[workspace: string, packages: string[]]> = [];
 const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -30,7 +30,6 @@ beforeEach(async () => {
   spies.push(
     spyOn(installModule, "installDeclaredPlugins").mockImplementation(
       async (workspaceRoot: string, declarations: PluginDeclaration[]) => {
-        // Setup resolves its cwd, so the root is compared from `.mate` on.
         installCalls.push([
           workspaceRoot.slice(workspaceRoot.lastIndexOf(`${path.sep}.mate${path.sep}`) + 1),
           declarations.map((d) => d.package),
@@ -178,6 +177,37 @@ test("a launch renders the audience plugins' declared Claude servers and no base
   );
 
   expect(servers).toEqual({ "acme-reader-docs": { command: "acme-reader-mcp" } });
+});
+
+test("a launch renders the servers an audience enables in mcp.yaml", async () => {
+  const configDir = path.join(companion, `.${FRAMEWORK_NAME}`, "config");
+  await fs.mkdir(configDir, { recursive: true });
+  await fs.writeFile(
+    path.join(configDir, "framework.yaml"),
+    "allowedAgents: [claude]\ncapabilities: []\naudiences:\n  ba: {}\n",
+  );
+  await fs.writeFile(
+    path.join(configDir, "mcp.yaml"),
+    [
+      "servers:",
+      "  acme-docs: { command: acme-docs-mcp }",
+      "  acme-api: { command: acme-api-mcp }",
+      "enabled: { servers: [acme-docs] }",
+      "audiences:",
+      "  ba: { enable: { servers: [acme-api] } }",
+      "",
+    ].join("\n"),
+  );
+  const config = await new ConfigStore(path.join(configDir, "framework.yaml")).load();
+
+  const { servers } = await renderAudienceClaudeMcpServers(
+    companion,
+    config,
+    "ba",
+    new PluginRegistry([createClaudePlugin()]),
+  );
+
+  expect(servers).toEqual({ "acme-api": { command: "acme-api-mcp" } });
 });
 
 test("a launch leaves out an audience server the base set already delivers and names it", async () => {

@@ -47,7 +47,7 @@ beforeEach(async () => {
 
 afterEach(() => team.cleanup());
 
-function handlerFor(options: { writable?: boolean; token?: string; app?: StudioApp } = {}) {
+function handlerFor(options: { token?: string; app?: StudioApp } = {}) {
   return createStudioFetch(
     {
       collectStudioInventory: async () => ({
@@ -80,7 +80,6 @@ function handlerFor(options: { writable?: boolean; token?: string; app?: StudioA
       },
     },
     {
-      writable: options.writable ?? true,
       ...(options.app ? { app: options.app } : {}),
       ...(options.token
         ? {
@@ -120,6 +119,157 @@ describe("Work on a plain installation", () => {
   });
 });
 
+describe("a Workset linking a declared artifact type's work", () => {
+  beforeEach(() => {
+    write(companion, ".mate/config/framework.yaml", 'engines:\n  mate: ">=1.0.2-canary.11"\n');
+    write(
+      companion,
+      ".mate/config/workflow.yaml",
+      "version: 1\nartifacts:\n  research:\n    change: research/{name}/\n    archive: notes/research/{id}/\n    delivery: none\n    reviews: { brief: brief.md }\n    publish:\n      apply: { builtin: archive-only }\n",
+    );
+    write(
+      companion,
+      ".mate/config/workflows/research.yaml",
+      "version: 1\nstages:\n  - id: research\n    steps: [{ skill: acme-research }]\n  - id: review\n    review: [brief]\n  - id: submit\n    artifact: research\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+    );
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    write(companion, "research/acme-question/brief.md", "# Brief\n");
+    write(companion, "research/acme-question/delivery-path.yaml", "path: research\n");
+  });
+
+  const cardOf = async () =>
+    (await handlerFor().services.work(digest)).cards.find((card) => card.id === "acme-a")!;
+
+  test("active declared work is placed by its path and offers no propose", async () => {
+    write(
+      companion,
+      "research/acme-question/delivery.yaml",
+      "version: 1\nchange: acme-question\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
+    );
+    const card = await cardOf();
+    expect(card).toMatchObject({
+      stage: "human-review",
+      members: [{ name: "acme-question", stage: "human-review" }],
+    });
+    expect(card.offers).toEqual([]);
+  });
+
+  test("a dropped member is named by its reason", async () => {
+    write(
+      companion,
+      "research/acme-question/delivery.yaml",
+      "version: 1\nchange: acme-question\nstate: dropped\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
+    );
+    const card = await cardOf();
+    expect(card.members).toEqual([
+      expect.objectContaining({ name: "acme-question", problem: "dropped" }),
+    ]);
+    expect(card.diagnostics).toEqual(["acme-question is dropped"]);
+  });
+
+  test("declared work alone offers no share or start", async () => {
+    const card = await cardOf();
+    expect(card.actions.share).toContain("only declared work");
+    expect(card.actions["start-manual"]).toContain("only declared work");
+  });
+
+  test("active declared work is labelled by its own stage", async () => {
+    const card = await cardOf();
+    expect(card).toMatchObject({ stage: "propose", stageLabel: "Research" });
+    expect(card.members).toEqual([expect.objectContaining({ stageLabel: "Research" })]);
+  });
+
+  test("an OpenSpec change in apply keeps its offer beside declared work at propose", async () => {
+    writeChange(companion, "acme-login");
+    write(companion, "openspec/changes/acme-login/tasks.md", "- [x] 1.1 Do it\n");
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    const work = createWorkServices({
+      inputFor: async () => ({
+        changes: [{ ...complete("acme-login"), completedTasks: 1 }],
+        shipped: [],
+        skills: { claude: ["mate-apply-change", "mate-propose-change"], opencode: [], agents: [] },
+      }),
+    });
+    const card = (await work.work(companion)).cards.find((each) =>
+      each.members.some((member) => member.name === "acme-question"),
+    )!;
+    expect(card.stage).toBe("propose");
+    expect(card.offers.map(({ action, subject }) => ({ action, subject }))).toEqual([
+      { action: "apply-change", subject: "acme-login" },
+    ]);
+  });
+
+  test("a guarded Run on declared work beside an OpenSpec change is judged by its own stage", async () => {
+    write(
+      companion,
+      "research/acme-question/delivery.yaml",
+      "version: 1\nchange: acme-question\nstate: submitted\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
+    );
+    writeChange(companion, "acme-login");
+    write(companion, "openspec/changes/acme-login/tasks.md", "- [x] 1.1 Do it\n");
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    const work = createWorkServices({
+      inputFor: async () => ({
+        changes: [{ ...complete("acme-login"), completedTasks: 1 }],
+        shipped: [],
+      }),
+    });
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-question" })).toContain(
+      "submitted for publication",
+    );
+  });
+
+  test("a submitted OpenSpec change stays refused beside unsubmitted declared work", async () => {
+    writeChange(companion, "acme-login");
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
+    );
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    const work = createWorkServices({
+      inputFor: async () => ({ changes: [complete("acme-login")], shipped: [] }),
+    });
+    const card = await cardOf();
+    expect(card.stage).toBe("propose");
+    expect(card.actions.share).toContain("submitted for publication");
+    expect(card.actions["start-manual"]).toContain("submitted for publication");
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
+      "submitted for publication",
+    );
+  });
+
+  test("a guarded Run is refused for submitted declared work", async () => {
+    write(
+      companion,
+      "research/acme-question/delivery.yaml",
+      "version: 1\nchange: acme-question\nstate: submitted\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
+    );
+    const work = createWorkServices({
+      inputFor: async () => ({ changes: [], shipped: [] }),
+    });
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-question" })).toContain(
+      "submitted for publication",
+    );
+  });
+});
+
 describe("manual continuation", () => {
   test("offers copyable prompts without a terminal; a start writes nothing", async () => {
     writeChange(companion, "acme-login");
@@ -149,25 +299,6 @@ describe("manual continuation", () => {
 });
 
 describe("guards", () => {
-  test("read-only Studio refuses mutations but may refresh", async () => {
-    writeChange(companion, "acme-login");
-    const handler = handlerFor({ writable: false });
-    expect(await act(handler, { action: "capture", text: "Acme." })).toMatchObject({
-      ok: false,
-      kind: "access",
-    });
-    expect(await act(handler, { action: "share-preview", workset: "acme-login" })).toMatchObject({
-      ok: false,
-      kind: "access",
-    });
-    expect(await act(handler, { action: "refresh" })).toEqual({ ok: true });
-    const work = await handler.services.work(digest);
-    for (const card of work.cards) {
-      for (const reason of Object.values(card.actions)) expect(reason).toContain("read-only");
-    }
-    handler.close();
-  });
-
   test("unknown companions and Worksets are refused", async () => {
     const handler = handlerFor();
     await expect(
@@ -227,12 +358,82 @@ describe("guards", () => {
       "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
     );
     const work = createWorkServices({
-      writable: true,
       inputFor: async () => ({ changes: [complete("acme-login")], shipped: [] }),
     });
     expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
       "submitted for publication",
     );
+  });
+
+  test("a guarded Run is refused for a submitted change beside an unsubmitted one", async () => {
+    writeChange(companion, "acme-login");
+    writeChange(companion, "acme-logout");
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
+    );
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-login, acme-logout]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    const work = createWorkServices({
+      inputFor: async () => ({
+        changes: [complete("acme-login"), complete("acme-logout")],
+        shipped: [],
+      }),
+    });
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
+      "submitted for publication",
+    );
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-logout" })).toBeNull();
+  });
+
+  async function leftoverCard(edit?: string) {
+    const specBase = "a".repeat(40);
+    const record = `version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\nspecBase: ${specBase}\n`;
+    const archive = "openspec/changes/archive/2026-12-20-acme-login";
+    writeChange(companion, "acme-login");
+    fs.cpSync(path.join(companion, "openspec/changes/acme-login"), path.join(companion, archive), {
+      recursive: true,
+    });
+    write(companion, `${archive}/delivery.yaml`, record);
+    commitAll(companion, "publish acme-login");
+    write(companion, "openspec/changes/acme-login/delivery.yaml", record);
+    if (edit) write(companion, "openspec/changes/acme-login/proposal.md", edit);
+    const work = createWorkServices({
+      inputFor: async () => ({
+        changes: [complete("acme-login")],
+        shipped: [
+          {
+            name: "acme-login",
+            anchor: "2026-12-20-acme-login",
+            archivedOn: "2026-12-20",
+            specs: [],
+            hasProposal: true,
+          },
+        ],
+      }),
+    });
+    return (await work.work(companion)).cards.find((entry) => entry.id === "acme-login");
+  }
+
+  test("a submitted leftover with a published archive of the same spec base is delivered", async () => {
+    const card = await leftoverCard();
+    expect(card?.members[0]).toMatchObject({ name: "acme-login", delivered: true });
+    expect(card?.members[0]?.problem).toBeUndefined();
+    expect(card?.needsYou).toBe(false);
+  });
+
+  test("an edited leftover is delivered, names the edit and its remedy, and needs a person", async () => {
+    const card = await leftoverCard("# Acme login, edited\n");
+    expect(card?.members[0]).toMatchObject({
+      delivered: true,
+      problem:
+        "openspec/changes/acme-login/ was edited after it was submitted; submit acme-login again or delete the folder",
+    });
+    expect(card?.needsYou).toBe(true);
   });
 
   test("share preview then a changed artifact makes the confirmation stale", async () => {

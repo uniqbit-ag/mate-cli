@@ -13,8 +13,6 @@ import { writeRepoLocalRegistryEntry } from "./repository-link";
 import { reconcileServingClaudeWrap } from "./serving-claude-wrap";
 import { runWrapPass } from "./wrap-pass";
 
-/** The main worktree's Claude wrap serves its linked worktrees (design Decisions 12 and 13). */
-
 const roots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
@@ -27,7 +25,6 @@ interface Served extends LinkedClone {
   worktree: string;
 }
 
-/** A linked clone with an adopted sibling worktree; `~/.claude.json` lands in the clone's folder. */
 async function servedClone(): Promise<Served> {
   const clone = await linkedClone(roots);
   const home = path.join(clone.root, "home");

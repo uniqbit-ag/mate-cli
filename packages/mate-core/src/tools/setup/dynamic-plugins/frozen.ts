@@ -10,12 +10,9 @@ import type { NpmInstallRunner, PluginInstallResult } from "./install";
 export class FrozenInstallError extends Error {}
 
 export interface FrozenInstallDeps {
-  /** Restores the exact locked tree; defaults to `npm ci`. */
   runNpmCi?: NpmInstallRunner;
   env?: Record<string, string | undefined>;
-  /** Ordinary install that writes this workspace's manifest and lockfile; named when one is missing. */
   relockCommand?: string;
-  /** Packages declared under an audience; one recorded in this workspace marks an unmigrated companion. */
   audiencePackages?: ReadonlySet<string>;
 }
 
@@ -74,12 +71,6 @@ function sameMap(a: Record<string, string>, b: Record<string, string>): string[]
   return differences.toSorted();
 }
 
-/**
- * Compares the installed tree's hidden lockfile with the committed lockfile:
- * every non-optional locked package must be installed at the locked version
- * and integrity, and nothing extra may be installed. Package presence alone
- * proves nothing.
- */
 async function treeMismatches(workspaceRoot: string, lock: Lockfile): Promise<string[]> {
   const hiddenText = await readText(path.join(workspaceRoot, "node_modules", ".package-lock.json"));
   if (hiddenText === null) {
@@ -131,7 +122,6 @@ export async function installDeclaredPluginsFrozen(
   const manifestFile = path.join(workspaceRoot, "package.json");
   const lockFile = path.join(workspaceRoot, "package-lock.json");
   const [manifestText, lockText] = await Promise.all([readText(manifestFile), readText(lockFile)]);
-  // Nothing declared and nothing recorded: there is no workspace to restore.
   if (sorted.length === 0 && manifestText === null) return [];
   if (manifestText === null) {
     throw new FrozenInstallError(

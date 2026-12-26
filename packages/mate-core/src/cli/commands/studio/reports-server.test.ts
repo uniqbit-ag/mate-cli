@@ -48,12 +48,11 @@ function harness(options: Partial<StudioServerOptions> = {}) {
         limits: { termGraceMs: 10, reapMs: 10 } as never,
       },
     },
-    { invocation: "serve", writable: true, terminal: true, token: TOKEN, ...options },
+    { invocation: "serve", terminal: true, token: TOKEN, ...options },
   );
   const origin = `http://localhost:${server.port}`;
   const cookie = `mate_studio_${server.port}=${TOKEN}`;
 
-  /** Starts a terminal session for a companion and returns its injected env. */
   const session = async (companion: string) => {
     const messages: unknown[] = [];
     const ws = new WebSocket(`ws://localhost:${server.port}/api/terminal`, {

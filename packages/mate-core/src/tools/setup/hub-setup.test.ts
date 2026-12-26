@@ -145,7 +145,6 @@ describe("hub setup scope", () => {
       "---\nmode: primary\n---\nAcme agent.\n",
     );
 
-    // Disabling the capability tears the files back down, hub scope or not.
     const disabledCapability: CapabilityPlugin = { ...capability, isEnabled: () => false };
     const disabledRegistry = new PluginRegistry([
       createClaudePlugin(),

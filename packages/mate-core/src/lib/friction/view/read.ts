@@ -11,8 +11,6 @@ import { describeFingerprint } from "../describe";
 import { eventSubjectType } from "../fields";
 import type { FrictionGroup, FrictionGroupState, FrictionView } from "./model";
 
-// The one reader that joins the Friction Log with the Friction States (ADR-026); reads only.
-
 interface FrictionWindow {
   days: number;
   homeDir?: string;
@@ -48,7 +46,6 @@ export function readFrictionRecords(scope: FrictionScope, window: FrictionWindow
   return joinFrictionStates(events, reports, window.homeDir);
 }
 
-/** Adds the Friction States of the given records' fingerprints and Free Reports. */
 export function joinFrictionStates(
   events: FrictionEvent[],
   reports: FrictionReport[],

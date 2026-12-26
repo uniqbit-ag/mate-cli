@@ -8,9 +8,9 @@ import {
   CompanionGitSync,
   CompanionGitSyncError,
   describeGitFailure,
-  submittedLayouts,
   syncCompanionGit,
 } from "./companion-git-sync";
+import { submittedLayouts } from "../delivery/staging/registry";
 import { companionGitDeps } from "../../runtime/companion-git";
 import { companionLockPath } from "../../runtime/companion-lock";
 import { makeSshStub, stubSshUrl } from "../../../../../test/ssh-stub";
@@ -59,7 +59,6 @@ async function makeRepository(): Promise<{ root: string; companion: string; upst
 
 const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
 
-/** A `git` on PATH that logs `<GIT_TERMINAL_PROMPT>\t<argv>` per call, then runs the real one. */
 async function recordingGit(root: string): Promise<{
   env: Record<string, string | undefined>;
   calls: () => Promise<Array<{ prompt: string; args: string }>>;

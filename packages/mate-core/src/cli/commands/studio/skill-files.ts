@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { SKILL_DIRS, type StudioSkillInventory } from "./mate-inventory";
 import { codeTree, markdownTree, type MdNode } from "./views/vault/markdown-tree";
+import { isWithin } from "../../../runtime/physical-path";
 
 export type SkillAgent = keyof StudioSkillInventory;
 
@@ -14,7 +15,6 @@ export interface SkillFileEntry {
 
 export interface SkillPreview {
   files: SkillFileEntry[];
-  /** More files than listed were found. */
   truncated: boolean;
   /** The file shown: SKILL.md unless another was asked for; `null` when the folder is empty. */
   open: { path: string; nodes: MdNode[] | null; note: string | null } | null;
@@ -44,12 +44,6 @@ const defaultFs: SkillPreviewFs = {
   readFile: (target) => fs.readFile(target),
 };
 
-const inside = (root: string, target: string): boolean => {
-  const relative = path.relative(root, target);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-};
-
-/** Every file under the skill's folder, bounded, skipping links that leave it. */
 async function listFiles(
   skillFs: SkillPreviewFs,
   root: string,
@@ -66,7 +60,7 @@ async function listFiles(
       }
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
       const resolved = await skillFs.realpath(path.join(dir, entry.name)).catch(() => null);
-      if (resolved === null || !inside(root, resolved)) continue;
+      if (resolved === null || !isWithin(resolved, root)) continue;
       if (entry.isDirectory()) {
         if (depth < MAX_DEPTH) await walk(resolved, relative, depth + 1);
       } else if (entry.isFile()) {
@@ -76,7 +70,6 @@ async function listFiles(
     }
   };
   await walk(root, "", 0);
-  // SKILL.md first: it is what the agent reads.
   files.sort((a, b) => Number(b.path === "SKILL.md") - Number(a.path === "SKILL.md"));
   return { files, truncated };
 }
@@ -112,7 +105,7 @@ export async function readSkillPreview(
   const skillsDir = path.join(companionPath, SKILL_DIRS[agent], "skills");
   const root = await skillFs.realpath(path.join(skillsDir, name)).catch(() => null);
   const companionRoot = await skillFs.realpath(companionPath);
-  if (root === null || !inside(companionRoot, root)) {
+  if (root === null || !isWithin(root, companionRoot)) {
     throw new SkillPreviewError(`${name} is not installed for this agent`);
   }
   const { files, truncated } = await listFiles(skillFs, root);

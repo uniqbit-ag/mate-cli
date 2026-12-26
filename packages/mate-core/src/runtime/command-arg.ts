@@ -9,7 +9,6 @@ export function quoteCommandArg(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/** One command line from its words, each quoted with `quoteCommandArg`. */
 export function formatCommand(words: string[]): string {
   return words.map(quoteCommandArg).join(" ");
 }

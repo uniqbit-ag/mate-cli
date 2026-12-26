@@ -10,6 +10,8 @@ import { applySetupCompatibilities, executeSetup, renderWorkingRuntimeDocuments 
 import {
   detectGlobalTokensaveIntegrations,
   formatGlobalTokensaveWarning,
+  isLegacyContext7ClaudeMcpEntry,
+  isLegacyContext7OpenCodeMcpEntry,
 } from "./retired-capabilities";
 
 const tempDirs: string[] = [];
@@ -327,6 +329,48 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
     expect(serialized).toContain("custom-mcp");
   });
 
+  test("does not carry the context7 servers Mate wrote into working documents", async () => {
+    const companionPath = await makeTempDir("mate-carry-docs-companion-");
+    const repoPath = await makeTempDir("mate-carry-docs-repo-");
+    await fs.mkdir(path.join(companionPath, ".opencode"), { recursive: true });
+    await fs.writeFile(
+      path.join(companionPath, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          context7: { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] },
+          custom: { command: "custom-mcp", args: [] },
+        },
+      }),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(companionPath, ".opencode", "opencode.json"),
+      JSON.stringify({
+        mcp: {
+          servers: {
+            context7: { type: "local", command: ["context7-mcp"] },
+            custom: { type: "local", command: ["custom-mcp"] },
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const rendered = await renderWorkingRuntimeDocuments(
+      companionPath,
+      {
+        type: "companion",
+        allowedAgents: ["claude", "opencode"],
+        packageManagers: ["bun"],
+        capabilities: [{ name: "context7" }],
+      },
+      repoPath,
+    );
+    const serialized = JSON.stringify(rendered.documents);
+    expect(serialized).not.toContain("context7");
+    expect(serialized).toContain("custom-mcp");
+  });
+
   test("detects global TokenSave integration without modifying global files and reports it in doctor", async () => {
     const homeDir = await makeTempDir("mate-global-tokensave-");
     const claudeRules = path.join(homeDir, ".claude", "rules", "tokensave.md");
@@ -381,5 +425,39 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
       expect(stderr).toContain(`mate cap ${name}`);
       expect(stderr).toContain("removed");
     }
+  });
+});
+
+describe("Context7 servers Mate wrote", () => {
+  const claudeMateShapes = [
+    { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] },
+    { command: "npx.cmd", args: ["-y", "@upstash/context7-mcp@4.2.0"] },
+    { command: "npx", args: ["-y", "@upstash/context7-mcp"] },
+    { command: "npx.cmd", args: ["-y", "@upstash/context7-mcp"] },
+    { command: "context7-mcp", args: [] },
+    { command: "context7-mcp" },
+  ];
+  const claudeUserShapes = [
+    { command: "bunx", args: ["@upstash/context7-mcp"] },
+    { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0", "--api-key", "x"] },
+    { command: "context7-mcp", args: ["--stdio"] },
+  ];
+
+  test.each(claudeMateShapes)("Claude entry %j is Mate's", (entry) => {
+    expect(isLegacyContext7ClaudeMcpEntry(entry)).toBe(true);
+  });
+
+  test.each(claudeUserShapes)("Claude entry %j is the user's", (entry) => {
+    expect(isLegacyContext7ClaudeMcpEntry(entry)).toBe(false);
+  });
+
+  test.each(claudeMateShapes)("OpenCode array form of %j is Mate's", ({ command, args }) => {
+    const entry = { type: "local", command: [command, ...(args ?? [])], disabled: false };
+    expect(isLegacyContext7OpenCodeMcpEntry(entry)).toBe(true);
+  });
+
+  test.each(claudeUserShapes)("OpenCode array form of %j is the user's", ({ command, args }) => {
+    const entry = { type: "local", command: [command, ...args], disabled: false };
+    expect(isLegacyContext7OpenCodeMcpEntry(entry)).toBe(false);
   });
 });

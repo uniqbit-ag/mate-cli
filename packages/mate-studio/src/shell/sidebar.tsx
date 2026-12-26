@@ -30,7 +30,6 @@ interface SidebarProps {
 
 const MODE_ICONS: Record<StudioMode, IconName> = { engineering: "code", analysis: "eye" };
 
-/** Counts of what needs the person, from data the page already holds. */
 function useNeedsYou(shell: ShellData, search: StudioSearch): Partial<Record<StudioView, number>> {
   const engineering = useBrowser() && shell.studioMode === "engineering" && shell.selected !== null;
   const overview = useQuery({
@@ -141,7 +140,6 @@ function NavGroup(props: {
   );
 }
 
-/** Views plugin services ship as their own modules. */
 function PluginNavGroup({
   shell,
   search,
@@ -151,7 +149,6 @@ function PluginNavGroup({
   search: StudioSearch;
   collapsed: boolean;
 }) {
-  // Hooks below need the router, so a Studio without plugin views renders nothing first.
   if (shell.pluginViews.length === 0) return null;
   return <PluginNavLinks shell={shell} search={search} collapsed={collapsed} />;
 }
@@ -193,7 +190,6 @@ function PluginNavLinks({
   );
 }
 
-/** How many things a plugin view says wait on the person; asked in the browser only. */
 function usePluginAttention(entry: ShellPluginView, companion: string | null): number | undefined {
   const browser = useBrowser();
   const attention = useQuery({
@@ -271,7 +267,6 @@ function NavLink({
     <Tooltip label={title} disabled={!collapsed}>
       <Link
         to={VIEW_PATHS[view]}
-        preload={view === "usage" ? false : undefined}
         search={search}
         className={cn(
           "sidebar-nav-link relative flex h-8 items-center gap-2.5 rounded-[6px] px-2.5 text-sm whitespace-nowrap text-[color-mix(in_srgb,var(--text)_82%,var(--muted))] no-underline hover:bg-surface hover:text-text rail-min:justify-center rail-min:px-0",
@@ -291,7 +286,6 @@ function NavLink({
 
 const MODE_NOTE_ID = "studio-mode-note";
 
-/** Why a mode is shown but cannot be chosen; only the appliance disables one. */
 function unavailableNote(shell: ShellData): string | null {
   const disabled = STUDIO_MODES.filter((mode) => !shell.enabledModes.includes(mode));
   if (disabled.length === 0) return null;
@@ -301,7 +295,6 @@ function unavailableNote(shell: ShellData): string | null {
     : `${names} is unavailable here.`;
 }
 
-/** The Mode switch keeps the companion and, where the other mode offers it, the view. */
 function ModeSwitch({
   shell,
   search,
@@ -325,9 +318,7 @@ function ModeSwitch({
         onValueChange={(next) => {
           const mode = next[0] as StudioMode | undefined;
           if (!mode || mode === shell.studioMode || !shell.enabledModes.includes(mode)) return;
-          // The layout keeps standing; only the view waits for its data.
           holdShellForMode(queryClient, search, shell, mode);
-          // A view the other mode is not offered lands on its Overview.
           void navigate({
             to: viewsFor(mode, { chat: shell.chat }).includes(view) ? VIEW_PATHS[view] : "/",
             search: (previous: Record<string, unknown>) => ({ ...previous, studioMode: mode }),
@@ -362,7 +353,6 @@ function ModeSwitch({
   );
 }
 
-/** A report published while another view was shown. */
 function ReportsBadge() {
   const shown = usePageUi((state) => state.reportsBadge);
   return shown ? (

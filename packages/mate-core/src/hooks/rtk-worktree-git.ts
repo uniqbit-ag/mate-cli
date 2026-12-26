@@ -1,4 +1,3 @@
-// Deny a git call RTK would wrap in a Claude session moved into a linked worktree.
 import { movedIntoLinkedWorktree } from "../runtime/entered-worktree";
 import {
   companionSelectsRtk,
@@ -20,7 +19,6 @@ export interface RtkWorktreeGitDeps {
 /**
  * A deny naming the runnable command, else no output. Never `updatedInput`: two
  * rewriting hooks race and the slower one wins, so a rewrite could lose to RTK's.
- * Cheapest checks first; `rtk rewrite` runs only for a moved session with RTK selected.
  */
 export function buildRtkWorktreeGit(
   input: unknown,

@@ -12,10 +12,6 @@ import { getVault, getVaultChildren, getVaultMatches } from "../server/vault";
 import { getWork } from "../server/work";
 import { type CompanionView, getCompanionView } from "../server/views";
 
-/**
- * Every companion-scoped Studio query, and which of them each trigger makes stale. Keys start
- * with the companion digest (`null` when none is selected), so one prefix is one companion.
- */
 const keys = {
   companion: (companion: string | null) => [companion] as const,
   shell: (companion: string | null) => [companion, "shell"] as const,
@@ -28,7 +24,6 @@ const keys = {
   graph: (companion: string) => [companion, "graph"] as const,
 };
 
-/** Per file and per filter, so unbounded; dropped a while after their last use. */
 const VAULT_GC_MS = 5 * 60_000;
 
 export interface VaultSearch {
@@ -81,7 +76,6 @@ export const skillPreviewQuery = (
     queryFn: () => getSkillPreview({ data: { companion, agent, name, file } }),
   });
 
-/** A plugin view's attention count from its service's route; a board change refetches it. */
 export const pluginAttentionQuery = (companion: string, url: string) =>
   queryOptions({
     queryKey: [...keys.views(companion), "plugin-attention", url],
@@ -93,7 +87,6 @@ export const pluginAttentionQuery = (companion: string, url: string) =>
       const answer = (await response.json()) as { count?: unknown };
       return typeof answer.count === "number" ? answer.count : 0;
     },
-    // Board events refetch it; this only covers a missed one.
     refetchInterval: 30_000,
   });
 
@@ -130,7 +123,6 @@ export const reportsQuery = (companion: string) =>
     queryFn: () => getReports({ data: { companion } }),
   });
 
-/** Never loaded ahead: Core builds the graph only when the Graph view asks for it. */
 export const graphQuery = (companion: string) =>
   queryOptions({
     queryKey: keys.graph(companion),
@@ -141,7 +133,6 @@ async function stale(queryClient: QueryClient, ...queryKeys: (readonly unknown[]
   await Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
-/** After a server event for `companion`; views refetch in place (design D7). */
 export async function afterEvent(
   queryClient: QueryClient,
   companion: string,
@@ -153,13 +144,11 @@ export async function afterEvent(
   } else if (type === "reports") {
     await stale(queryClient, keys.reports(companion));
   }
-  // `vault-tree` only marks the tree stale; the viewer refreshes it (studio-vault).
 }
 
 export const afterWorkAction = (queryClient: QueryClient, companion: string) =>
   stale(queryClient, keys.work(companion), keys.views(companion));
 
-/** The refresh answer is shown at once; the companion's other vault reads follow. */
 export function afterVaultRefresh(
   queryClient: QueryClient,
   companion: string,
@@ -175,14 +164,11 @@ export function afterVaultRefresh(
   });
 }
 
-/** After the markdown tree moved: the companion's shown vault reads (listings, files) refetch. */
 export const afterVaultTreeMove = (queryClient: QueryClient, companion: string) =>
   stale(queryClient, keys.vault(companion));
 
-/** After the open file changed on disk or was saved. */
 export const afterVaultFileChange = (queryClient: QueryClient, companion: string) =>
   stale(queryClient, keys.vaultViews(companion));
 
-/** After Refresh collected `companion` again; other companions keep what they hold. */
 export const afterRefresh = (queryClient: QueryClient, companion: string | undefined) =>
   stale(queryClient, keys.companion(companion ?? null));

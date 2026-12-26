@@ -1,10 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Writes the OpenSpec workflow references the Mate stage skills follow, and their
- * third-party notices, from the OpenSpec CLI bundled with mate-core.
- *
- *   bun scripts/vendor-openspec/vendor.ts   regenerate after raising the OpenSpec pin
- */
 import fs from "node:fs/promises";
 import path from "node:path";
 

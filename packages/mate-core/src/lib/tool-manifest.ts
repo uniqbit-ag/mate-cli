@@ -28,10 +28,27 @@ export function toolVersion(name: string): string {
   return version;
 }
 
+/** The pinned release artifact `key` of `name`, with its URL under the release tagged `v<version>`. */
+export function toolArtifact(
+  name: string,
+  key: string,
+): { url: string; file: string; sha256: string } {
+  const tool = readToolManifest().tools?.[name] as
+    | {
+        version: string;
+        base_url?: string;
+        artifacts?: Record<string, { file: string; sha256: string }>;
+      }
+    | undefined;
+  const artifact = tool?.artifacts?.[key];
+  if (!tool?.base_url || !artifact)
+    throw new Error(`tool manifest names no ${key} artifact for ${name}`);
+  return { ...artifact, url: `${tool.base_url}/v${tool.version}/${artifact.file}` };
+}
+
 /**
- * Warns when a readable installed version differs from the pin, older or newer:
- * Mate reviewed only the pinned one. Never throws (install-contract `update`).
- * `binary` is the installed file: the warning names it, because `command` may install elsewhere.
+ * Warns when a readable installed version differs from the pin, older or newer.
+ * `binary` is the installed file the warning names.
  */
 export function warnOnVersionDrift(
   tool: string,

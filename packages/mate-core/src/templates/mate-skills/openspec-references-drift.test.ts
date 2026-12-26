@@ -12,8 +12,6 @@ import {
   VENDORED_WORKFLOWS,
 } from "./openspec-references";
 
-/** The committed vendored files must equal what the bundled OpenSpec CLI renders. */
-
 const SKILLS_ROOT = import.meta.dirname;
 
 function bundledCli(): string {

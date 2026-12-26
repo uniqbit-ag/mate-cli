@@ -56,7 +56,6 @@ const change = (
 ): StudioChange =>
   positioned({ name, completedTasks: done, totalTasks: total, artifacts: [], ...extra });
 
-/** The Workflow view in a browser, for the stage panel. */
 async function mount(
   changes: StudioChange[] = [],
   overrides: Partial<StudioCompanionPayload> = {},
@@ -90,7 +89,6 @@ async function mount(
 
 const labels = (path: WorkflowPath): string[] => path.steps.map((step) => step.label);
 
-/** Consecutive steps of one phase, in stage order. */
 const phaseIds = (path: WorkflowPath) => {
   const phases: [string, string[]][] = [];
   for (const step of path.steps) {
@@ -330,14 +328,12 @@ describe("Workflow view", () => {
     expect(markup).not.toContain("the whole run");
   });
 
-  /** The markup of the mate-full path. */
   const fullPanel = (markup: string): string =>
     markup.slice(markup.indexOf('data-workflow-schema-panel="mate-full"'));
 
   const attributes = (markup: string, name: string): string[] =>
     [...markup.matchAll(new RegExp(`${name}="([^"]+)"`, "g"))].map((match) => match[1]!);
 
-  /** The graph's markup within a panel. */
   const graphOf = (panel: string): string =>
     panel.slice(panel.indexOf('aria-label="Delivery Path map"'), panel.indexOf("</nav>"));
 

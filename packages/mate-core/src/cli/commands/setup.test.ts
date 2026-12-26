@@ -1,3 +1,4 @@
+import { CommandFailure, reportCommandFailure } from "../command-failure";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +17,8 @@ import { ConfigStore } from "../../lib/orchestrator/config-store";
 import type { SetupDependencies } from "../../tools/setup";
 import { runSetupCommand, runSetupCommandWithDeps, setupCommandDeps } from "./setup";
 import type { SetupSelections } from "../../lib/orchestrator/setup-compatibilities";
+import { WORKFLOW_BRANCH_VERSION } from "../../runtime/workflow/declaration";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 
 const tempRoots: string[] = [];
 
@@ -35,19 +38,13 @@ async function withCwd<T>(cwd: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function withProcessExitStub<T>(fn: () => Promise<T>): Promise<{ error: unknown }> {
-  const originalExit = process.exit;
-  process.exit = ((code?: number) => {
-    throw new Error(`EXIT:${code ?? 0}`);
-  }) as typeof process.exit;
-
+async function settled(fn: () => Promise<unknown>): Promise<{ error: unknown }> {
   try {
     await fn();
     return { error: null };
   } catch (error) {
+    reportCommandFailure(error);
     return { error };
-  } finally {
-    process.exit = originalExit;
   }
 }
 
@@ -79,7 +76,7 @@ describe("runSetupCommandWithDeps", () => {
       throw new Error("setup should not run");
     });
 
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       withCwd(cwd, () =>
         runSetupCommandWithDeps([], {
           confirm: confirmMock,
@@ -91,7 +88,7 @@ describe("runSetupCommandWithDeps", () => {
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(executeMock).not.toHaveBeenCalled();
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
     await expect(fs.access(path.join(cwd, `.${FRAMEWORK_NAME}`))).rejects.toThrow();
   });
 
@@ -270,7 +267,6 @@ describe("runSetupCommandWithDeps", () => {
       {
         allowedAgents: ["claude"],
         packageManagers: ["bun", "uv"],
-        // No framework.yaml yet: a new companion's defaults, without OpenSpec.
         capabilities: [{ name: "react-doctor" }],
         git: "default",
       },
@@ -292,15 +288,17 @@ describe("runSetupCommandWithDeps", () => {
     await expect(setup("--capability", "openspec", "--acme")).rejects.toThrow(
       "Unknown option: --acme",
     );
-    const exit = spyOn(process, "exit").mockImplementation(() => {
-      throw new Error("exit");
+    const leftover = setup("--capability", "openspec", "--openspec-schema", "mate-v1");
+    await expect(leftover).rejects.toThrow("Unknown option: --openspec-schema");
+    await expect(leftover).rejects.toMatchObject({
+      hint: expect.stringContaining("the schema is chosen per change"),
     });
-    try {
-      await expect(setup("--git-mode", "acme")).rejects.toThrow("exit");
-      expect(exit).toHaveBeenCalledWith(1);
-    } finally {
-      exit.mockRestore();
-    }
+    const ticket = setup("--ticket", "jira");
+    await expect(ticket).rejects.toThrow("Unknown option: --ticket");
+    await expect(ticket).rejects.toMatchObject({
+      hint: expect.stringContaining(`engines.mate: ">=${WORKFLOW_BRANCH_VERSION}"`),
+    });
+    await expect(setup("--git-mode", "acme")).rejects.toBeInstanceOf(CommandFailure);
     expect(executeMock).not.toHaveBeenCalled();
   });
 
@@ -339,88 +337,54 @@ describe("runSetupCommandWithDeps", () => {
     );
   });
 
-  describe("--ticket", () => {
-    async function companionWith(openspec: Record<string, unknown> | null): Promise<string> {
-      const companionPath = await makeTempDir("mate-setup-cli-ticket-");
-      await new ConfigStore(
-        path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-      ).save({
-        type: "companion",
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: openspec ? [{ name: "openspec", ...openspec }] : [],
-      });
-      return companionPath;
-    }
-
-    function execute() {
-      return mock(async () => ({ config: { allowedAgents: [], capabilities: [] } }));
-    }
-
-    async function setup(companionPath: string, argv: string[], executeMock = execute()) {
-      const selectorMock = mock(async () => {
-        throw new Error("selector should not run");
-      });
-      const outcome = await withProcessExitStub(() =>
-        withCwd(companionPath, () =>
-          runSetupCommandWithDeps(argv, {
-            inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
-            selectSetupCompatibilities: selectorMock,
-            executeSetup: executeMock as never,
-          }),
-        ),
-      );
-      expect(selectorMock).not.toHaveBeenCalled();
-      return { ...outcome, executeMock };
-    }
-
-    test("jira saves the setting and keeps the other openspec settings", async () => {
-      const companionPath = await companionWith({ protectedBranches: ["release/*"] });
-      const { executeMock } = await setup(companionPath, ["--ticket", "jira"]);
-      expect(executeMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          capabilities: [{ name: "openspec", protectedBranches: ["release/*"], ticket: "jira" }],
-        }),
-        expect.anything(),
-      );
+  test("other flags keep a saved legacy ticket setting", async () => {
+    const companionPath = await makeTempDir("mate-setup-cli-ticket-");
+    await new ConfigStore(
+      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
+    ).save({
+      type: "companion",
+      allowedAgents: ["claude"],
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec", ticket: "jira" }],
     });
+    const executeMock = mock(async () => ({ config: { allowedAgents: [], capabilities: [] } }));
+    await withCwd(companionPath, () =>
+      runSetupCommandWithDeps(["--git-mode", "auto"], {
+        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+        executeSetup: executeMock as never,
+      }),
+    );
+    expect(executeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ capabilities: [{ name: "openspec", ticket: "jira" }] }),
+      expect.anything(),
+    );
+  });
 
-    test("none removes the saved setting", async () => {
-      const companionPath = await companionWith({ ticket: "jira" });
-      const { executeMock } = await setup(companionPath, ["--ticket", "none"]);
-      expect(executeMock).toHaveBeenCalledWith(
-        expect.objectContaining({ capabilities: [{ name: "openspec" }] }),
-        expect.anything(),
-      );
+  test("--capability flags that leave out a saved openspec keep it with its settings", async () => {
+    const companionPath = await makeTempDir("mate-setup-cli-keep-openspec-");
+    await new ConfigStore(
+      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
+    ).save({
+      type: "companion",
+      allowedAgents: ["claude"],
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec", ticket: "jira" }, { name: "react-doctor" }],
     });
+    const executeMock = mock(async () => ({ config: { allowedAgents: [], capabilities: [] } }));
 
-    test("other flags keep a saved jira setting", async () => {
-      const companionPath = await companionWith({ ticket: "jira" });
-      const { executeMock } = await setup(companionPath, ["--git-mode", "auto"]);
-      expect(executeMock).toHaveBeenCalledWith(
-        expect.objectContaining({ capabilities: [{ name: "openspec", ticket: "jira" }] }),
-        expect.anything(),
-      );
-    });
+    await withCwd(companionPath, () =>
+      runSetupCommandWithDeps(["--capability", "rtk"], {
+        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+        executeSetup: executeMock as never,
+      }),
+    );
 
-    test("without openspec setup refuses and saves nothing", async () => {
-      const companionPath = await companionWith(null);
-      const executeMock = mock(async () => {
-        throw new Error("setup should not run");
-      });
-      const { error } = await setup(companionPath, ["--ticket", "jira"], executeMock as never);
-      expect(String(error)).toContain("EXIT:1");
-      expect(executeMock).not.toHaveBeenCalled();
-    });
-
-    test("an unknown value is refused", async () => {
-      const companionPath = await companionWith({});
-      const executeMock = mock(async () => {
-        throw new Error("setup should not run");
-      });
-      const { error } = await setup(companionPath, ["--ticket", "linear"], executeMock as never);
-      expect(String(error)).toContain("EXIT:1");
-    });
+    expect(executeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        capabilities: [{ name: "rtk" }, { name: "openspec", ticket: "jira" }],
+      }),
+      expect.anything(),
+    );
   });
 
   test("aborts when the compatibility selector is cancelled", async () => {
@@ -429,7 +393,7 @@ describe("runSetupCommandWithDeps", () => {
       throw new Error("setup should not run");
     });
 
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       withCwd(cwd, () =>
         runSetupCommandWithDeps([], {
           confirm: async () => true,
@@ -441,7 +405,7 @@ describe("runSetupCommandWithDeps", () => {
     );
 
     expect(executeMock).not.toHaveBeenCalled();
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
   });
 
   test("passes explicit selections straight through for linked working repositories", async () => {
@@ -694,7 +658,6 @@ describe("setup progress", () => {
     config: { allowedAgents: ["claude"], packageManagers: ["bun"], capabilities: [] },
   };
 
-  /** Plain progress and the summary's console.log share one transcript, in order. */
   function captureTranscript() {
     const chunks: string[] = [];
     const stream = {

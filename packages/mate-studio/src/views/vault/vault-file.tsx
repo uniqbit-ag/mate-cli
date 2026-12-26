@@ -13,7 +13,6 @@ import { previewVaultFile, saveVaultFile } from "../../server/vault";
 import { useVaultUi } from "../../stores/vault-ui";
 import { MarkdownView } from "./markdown-view";
 
-/** What the open file's stream reports: a new version, a removal, or an overwritten save. */
 interface VaultWatchEvent {
   kind: "changed" | "removed" | "overwritten";
   content?: string;
@@ -47,7 +46,6 @@ export function useFileEvents(
   }, [companion, path]);
 }
 
-/** The document column's toolbar: where the file is, then its controls. Stays in view. */
 export function VaultToolbar({ crumbs, children }: { crumbs: ReactNode; children?: ReactNode }) {
   return (
     <div className="vault-bar sticky top-0 z-2 flex min-h-[52px] items-center gap-2 border-b border-rule-soft bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] px-6 py-2 backdrop-blur-md max-sm:px-3">
@@ -57,7 +55,6 @@ export function VaultToolbar({ crumbs, children }: { crumbs: ReactNode; children
   );
 }
 
-/** The centred reading column of a rendered file. */
 const PROSE = "vault-prose prose mx-auto w-full max-w-[68ch] px-10 pt-10 pb-28 max-sm:px-4";
 
 const MODE_LINK = buttonVariants({ variant: "default", size: "sm" });
@@ -78,19 +75,16 @@ function CopyPath({ path }: { path: string }) {
 }
 
 /**
- * An open file, read rendered or edited raw. Without the write path a file is only ever read,
- * whatever the address names. Saving returns to read; leaving edit with unsaved text asks.
+ * An open file, read rendered or edited raw. Saving returns to read; leaving edit with unsaved text asks.
  */
 export function VaultFile({
   companion,
   data,
-  writable,
   search,
   crumbs,
 }: {
   companion: string;
   data: VaultView;
-  writable: boolean;
   search: VaultSearch;
   crumbs: ReactNode;
 }) {
@@ -108,32 +102,23 @@ export function VaultFile({
       </>
     );
   }
-  const editing = writable && search.mode === "edit";
+  const editing = search.mode === "edit";
   return editing ? (
     <Editor key={`${open.path}:edit`} companion={companion} data={data} crumbs={crumbs} />
   ) : (
-    <Reader
-      key={`${open.path}:read`}
-      companion={companion}
-      data={data}
-      writable={writable}
-      crumbs={crumbs}
-    />
+    <Reader key={`${open.path}:read`} companion={companion} data={data} crumbs={crumbs} />
   );
 }
 
 const fileName = (path: string) => path.split("/").at(-1) ?? path;
 
-/** Rendered; a change on disk shows at once, a removal is stated. */
 function Reader({
   companion,
   data,
-  writable,
   crumbs,
 }: {
   companion: string;
   data: VaultView;
-  writable: boolean;
   crumbs: ReactNode;
 }) {
   const open = data.open!;
@@ -147,22 +132,16 @@ function Reader({
     <div data-vault-root data-vault-mode="read" data-vault-path={open.path}>
       <VaultToolbar crumbs={crumbs}>
         <CopyPath path={open.path} />
-        {writable ? (
-          <Link
-            className={MODE_LINK}
-            id="vault-mode-edit"
-            to="/vault"
-            search={(previous) => ({ ...previous, mode: "edit" as const })}
-            data-vault-mode-link
-          >
-            <Icon name="pencil" className="size-3.5" />
-            Edit
-          </Link>
-        ) : (
-          <span className="text-xs text-muted" title="Start Studio with --writable to edit.">
-            Read only
-          </span>
-        )}
+        <Link
+          className={MODE_LINK}
+          id="vault-mode-edit"
+          to="/vault"
+          search={(previous) => ({ ...previous, mode: "edit" as const })}
+          data-vault-mode-link
+        >
+          <Icon name="pencil" className="size-3.5" />
+          Edit
+        </Link>
       </VaultToolbar>
       <article className={PROSE} aria-label={fileName(open.path)}>
         <MarkdownView nodes={open.markdown} />
@@ -174,10 +153,6 @@ function Reader({
   );
 }
 
-/**
- * The editor's text rendered as it would be saved, a moment after typing stops. Unchanged text
- * reuses the opened file's rendering; a preview hidden by a narrow window asks for nothing.
- */
 function Preview({
   companion,
   open,
@@ -192,7 +167,6 @@ function Preview({
     const timer = setTimeout(() => setSettled(text), 250);
     return () => clearTimeout(timer);
   }, [text]);
-  // False while the server renders, so no query holds the stream open.
   const shown = useMediaQuery("(min-width: 64rem)");
   const unchanged = settled === open.content;
   const preview = useQuery({
@@ -218,7 +192,6 @@ function Preview({
   );
 }
 
-/** The raw editor with an explicit save; unsaved text is never replaced by a version from disk. */
 function Editor({
   companion,
   data,
@@ -237,7 +210,6 @@ function Editor({
   const [status, setStatus] = useState("");
   const [incoming, setIncoming] = useState<{ content: string; token: string } | null>(null);
   const dirty = text !== original;
-  // Read when leaving; a successful save clears it before navigating back to read.
   const unsaved = useRef(dirty);
   useEffect(() => {
     unsaved.current = dirty;
@@ -251,11 +223,41 @@ function Editor({
     enableBeforeUnload: () => unsaved.current,
   });
 
+  const save = useMutation({
+    mutationFn: (content: string) =>
+      saveVaultFile({ data: { companion, path: open.path, content, token } }),
+    onSuccess: (result, content) => {
+      if (result.kind === "conflict") {
+        setIncoming({ content: result.content, token: result.token });
+        setStatus(result.reason || "save refused");
+        return;
+      }
+      setToken(result.token);
+      setOriginal(content);
+      void afterVaultFileChange(queryClient, companion);
+      if (text !== content) {
+        setStatus("saved; the text typed since then is still unsaved");
+        return;
+      }
+      unsaved.current = false;
+      setDirty(false);
+      setStatus("saved");
+      void navigate({
+        to: "/vault",
+        search: (previous) => ({ ...previous, mode: undefined }),
+        resetScroll: false,
+      });
+    },
+    onError: (error) => setStatus(error.message || "save failed"),
+  });
+
   useFileEvents(companion, open.path, (event) => {
     if (event.kind === "removed") {
       setStatus("this file no longer exists on disk");
       return;
     }
+    const ownSave = event.token === token || (save.isPending && event.content === save.variables);
+    if (event.kind === "changed" && ownSave) return;
     const version = { content: event.content ?? "", token: event.token ?? "" };
     if (event.kind === "overwritten") {
       setIncoming(version);
@@ -269,31 +271,6 @@ function Editor({
       setToken(version.token);
       setStatus("updated from disk");
     }
-  });
-
-  const save = useMutation({
-    mutationFn: () => saveVaultFile({ data: { companion, path: open.path, content: text, token } }),
-    onSuccess: (result) => {
-      if (result.kind === "conflict") {
-        setIncoming({ content: result.content, token: result.token });
-        setStatus(result.reason || "save refused");
-        return;
-      }
-      setToken(result.token);
-      setOriginal(text);
-      unsaved.current = false;
-      setDirty(false);
-      setStatus("saved");
-      // The rendered file refreshes in the background; read is shown at once.
-      void afterVaultFileChange(queryClient, companion);
-      // Back to read, showing the saved content, where the viewer was.
-      void navigate({
-        to: "/vault",
-        search: (previous) => ({ ...previous, mode: undefined }),
-        resetScroll: false,
-      });
-    },
-    onError: (error) => setStatus(error.message || "save failed"),
   });
 
   return (
@@ -324,7 +301,7 @@ function Editor({
           variant="primary"
           size="sm"
           id="vault-save"
-          onClick={() => save.mutate()}
+          onClick={() => save.mutate(text)}
           disabled={save.isPending}
         >
           Save

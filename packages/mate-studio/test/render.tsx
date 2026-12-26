@@ -21,7 +21,6 @@ export function inRouter(element: ReactElement): ReactElement {
   return <RouterContextProvider router={contextRouter}>{element}</RouterContextProvider>;
 }
 
-/** Static markup of `element` with a router and query client around it, synchronously. */
 export function staticMarkup(element: ReactElement): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>

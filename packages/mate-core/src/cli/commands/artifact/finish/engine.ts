@@ -10,7 +10,6 @@ import type { ArtifactFinisher, Produced } from "./finisher";
 import { RemoteFetchError, type GitOps } from "./git";
 import type { PublicationSecretScan } from "./secret-scan";
 
-/** Pipeline step a {@link FinishResult} refers to (generic across artifact kinds). */
 export type FinishStep =
   | "resolve"
   | "branch-guard"
@@ -36,11 +35,6 @@ export type FinishStatus =
   | "held"
   | "awaiting-publisher";
 
-/**
- * Machine-readable result emitted with `--json`. The publish skill parses this to
- * decide whether to hand a conflict to a human or to retry. Publication creates no tag:
- * `tag` is always null and `local.tagged` always false; `commit` names what was published.
- */
 export interface FinishResult {
   /** The published change's artifact type, else the finisher's. */
   type: string;
@@ -49,15 +43,11 @@ export interface FinishResult {
   tag: null;
   /** The published commit: the Delivery Group's, or the local publication commit. */
   commit?: string;
-  /** The Delivery Group a change publication published or held. */
   group?: string;
   /** The group's submitted changes, in publication order. */
   changes?: string[];
-  /** The archives the group's changes became. */
   anchors?: string[];
-  /** Why a group is held: `unmerged`, `dependency-unpublished` or `unconfirmed-merge`. */
   reason?: "unmerged" | "dependency-unpublished" | "unconfirmed-merge";
-  /** The final merge results the group's changes record and who recorded each. */
   merges?: PublishedClaim[];
   /** `unmerged` after `--refresh`: the branch lookups that need the user's answer. */
   outcomes?: BranchOutcome[];
@@ -120,7 +110,6 @@ export function printFinishResult(
   else if (succeeded) out.stdout(result.message);
 }
 
-/** The publication commit's message: subject, then its `Mate-*` trailers. */
 function commitMessage(subject: string, trailers: Record<string, string>): string {
   const lines = Object.entries(trailers).map(([key, value]) => `${key}: ${value}`);
   return `${subject}\n\n${lines.join("\n")}`;
@@ -158,7 +147,6 @@ export async function runFinishEngine(
     if (deps.printResult !== false) printFinishResult(result, deps);
   };
 
-  /** Exits zero: the publication is kept locally and resumable, so it must not block the caller. */
   const defer = (step: FinishStep, kept: string, detail: string): void => {
     result.step = step;
     result.status = "deferred";
@@ -166,7 +154,6 @@ export async function runFinishEngine(
     emit();
   };
 
-  /** The publication commit, once committed (and rebased). */
   const recordCommit = async (): Promise<void> => {
     const commit = await git.headCommit?.().catch(() => null);
     if (commit) result.commit = commit;
@@ -180,8 +167,6 @@ export async function runFinishEngine(
     process.exitCode = 1;
   };
 
-  // Resolve the already-produced artifact. Nothing is mutated, so a refusal here — an
-  // unarchived target, or a name matching two archives — leaves the companion untouched.
   result.step = "resolve";
   const resolution = await finisher.resolve(options.name);
   if (!resolution.ok) {
@@ -195,8 +180,6 @@ export async function runFinishEngine(
     if (!deps.json) deps.stderr(warning(resolved.warning));
   }
 
-  // Branch guard — before the secret scan, so a refusal mutates nothing at all. It applies to
-  // --no-push too: the local commit it creates is what a later push would publish.
   result.step = "branch-guard";
   const [expectedBranch, currentBranch] = await Promise.all([
     git.defaultBranch(),
@@ -217,9 +200,6 @@ export async function runFinishEngine(
     return result;
   }
 
-  // Secret scan — the last pre-commit step, over exactly what the commit would stage.
-  // A finding or a scanner failure stops here like any pre-commit failure: no commit,
-  // no tag, no push, and the archive stays on disk.
   if (deps.secretScan) {
     result.step = "secret-scan";
     let scan: PublicationSecretScan;
@@ -248,8 +228,6 @@ export async function runFinishEngine(
     }
   }
 
-  // Commit — stage only the finisher's scoped paths. Nothing to stage means a prior
-  // publication already committed this anchor, which is a resume rather than an error.
   result.step = "commit";
   try {
     await git.add(resolved.commitPaths);
@@ -273,14 +251,12 @@ export async function runFinishEngine(
   }
   result.local.committed = true;
 
-  // Sync with remote before pushing (skipped with --no-push — no remote target).
   if (!options.noPush) {
     result.step = "sync-remote";
     if (await git.hasUpstream()) {
       try {
         await git.fetch();
       } catch (err) {
-        // Post-commit failure: retain the commit, do not roll back.
         if (err instanceof RemoteFetchError && err.transient) {
           defer("sync-remote", "commit retained locally, not pushed", err.message);
         } else {
@@ -290,7 +266,6 @@ export async function runFinishEngine(
       }
       const rebase = await git.rebaseOntoUpstream();
       if (!rebase.ok) {
-        // Deliberate stop-for-handoff: commit exists, not pushed. Never auto-resolve.
         result.step = "sync-remote";
         result.status = "conflict";
         result.conflictedPaths = rebase.conflictedPaths;
@@ -312,11 +287,9 @@ export async function runFinishEngine(
     return result;
   }
 
-  // Push the branch; `--follow-tags` still carries a tag an older Mate version created.
   result.step = "push";
   const push = await git.push();
   if (!push.ok) {
-    // Post-commit push failure: retain the commit for retry, do not roll back.
     if (push.transient) {
       defer("push", "commit retained locally", push.error);
       return result;

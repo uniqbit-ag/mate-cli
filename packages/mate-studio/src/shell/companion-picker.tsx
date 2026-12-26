@@ -29,7 +29,6 @@ const svgUri = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;
 const SYMBOL_COLOR_URI = svgUri(BRAND_SVGS.symbolColor);
 const SYMBOL_ON_DARK_URI = svgUri(BRAND_SVGS.symbolOnDark);
 
-/** Kept short so a row leads with what distinguishes it, not the shared prefix. */
 const PAIRING_LIMIT = 3;
 
 function pairingsText(companion: ShellCompanion): string {
@@ -48,7 +47,6 @@ function useSelectCompanion() {
     });
 }
 
-/** Starts loading a companion's shell on pointer or focus, so choosing it rarely waits. */
 function usePrefetchCompanion() {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -58,7 +56,6 @@ function usePrefetchCompanion() {
   };
 }
 
-/** The brand mark, in the version matching the appearance; the stylesheet shows one. */
 function BrandMark() {
   return (
     <span className="relative size-5 flex-none" aria-hidden="true">
@@ -75,14 +72,11 @@ function BrandMark() {
 const MENU_ITEM =
   "flex w-full items-center gap-2.5 rounded-control border-0 bg-transparent px-2.5 py-1.5 text-left text-sm text-text hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
 
-/** Copy its path, or delete it; deleting needs a writable Studio and is confirmed. */
 function CompanionActions({
   companion,
-  writable,
   onDelete,
 }: {
   companion: ShellCompanion;
-  writable: boolean;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -117,8 +111,6 @@ function CompanionActions({
         <button
           type="button"
           className={cn(MENU_ITEM, "text-bad")}
-          disabled={!writable}
-          aria-describedby={writable ? undefined : `${companion.digest}-delete-note`}
           onClick={() => {
             setOpen(false);
             onDelete();
@@ -127,20 +119,11 @@ function CompanionActions({
           <Icon name="trash" />
           {companion.missing || companion.keepsFolder ? "Remove from list…" : "Delete companion…"}
         </button>
-        {writable ? null : (
-          <p
-            className="m-0 px-2.5 pb-1.5 text-2xs text-muted"
-            id={`${companion.digest}-delete-note`}
-          >
-            Start Studio with --writable to delete.
-          </p>
-        )}
       </PopoverContent>
     </Popover>
   );
 }
 
-/** What the confirmation says: a folder is deleted only when it exists and Studio created it. */
 function deleteCopy(companion: ShellCompanion | null, name: string) {
   if (companion?.missing) {
     return {
@@ -169,10 +152,6 @@ function deleteCopy(companion: ShellCompanion | null, name: string) {
   };
 }
 
-/**
- * Confirms deleting a companion. A folder on disk is deleted only after its name is typed;
- * a stale entry whose folder is gone is only removed from the list.
- */
 function DeleteCompanionDialog({
   companion,
   onClose,
@@ -182,74 +161,82 @@ function DeleteCompanionDialog({
   onClose: () => void;
   onDeleted: (companion: ShellCompanion) => void;
 }) {
-  const [typed, setTyped] = useState("");
-  const remove = useMutation({
-    mutationFn: (target: ShellCompanion) => deleteCompanion({ data: { companion: target.digest } }),
-    onSuccess: (_, target) => {
-      // Closing here skips onOpenChange; the next dialog must start untyped.
-      setTyped("");
-      onDeleted(target);
-    },
-  });
-  const name = companion ? companionName(companion.path) : "";
-  const copy = deleteCopy(companion, name);
-  const confirmed = !copy.needsName || typed === name;
   return (
     <Dialog
       open={companion !== null}
       onOpenChange={(next) => {
-        if (next) return;
-        setTyped("");
-        remove.reset();
-        onClose();
+        if (!next) onClose();
       }}
     >
       <DialogContent className="grid w-[min(480px,calc(100vw-32px))] gap-4 p-5">
-        <div className="grid gap-1.5">
-          <DialogTitle className="text-md">{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
-        </div>
-        <code className="truncate rounded-control border border-rule bg-page px-2.5 py-1.5 font-mono text-xs">
-          {companion?.path}
-        </code>
-        {copy.needsName ? (
-          <label className="grid gap-1.5 text-sm">
-            <span>
-              Type <b className="font-mono">{name}</b> to confirm
-            </span>
-            <Input
-              value={typed}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setTyped(event.currentTarget.value)}
-              aria-label={`Type ${name} to confirm`}
-            />
-          </label>
-        ) : null}
-        {remove.isError ? (
-          <p className="m-0 text-sm text-bad" role="alert">
-            {remove.error instanceof Error
-              ? remove.error.message
-              : "The companion was not deleted."}
-          </p>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-          <Button
-            variant="danger"
-            disabled={!confirmed || remove.isPending || companion === null}
-            onClick={() => companion && remove.mutate(companion)}
-          >
-            <Icon name="trash" />
-            {remove.isPending ? "Deleting…" : copy.action}
-          </Button>
-        </div>
+        <DeleteCompanionForm
+          key={companion?.digest ?? ""}
+          companion={companion}
+          onDeleted={onDeleted}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Which companion's deletion is being confirmed, and what follows a deletion. */
+function DeleteCompanionForm({
+  companion,
+  onDeleted,
+}: {
+  companion: ShellCompanion | null;
+  onDeleted: (companion: ShellCompanion) => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const remove = useMutation({
+    mutationFn: (target: ShellCompanion) => deleteCompanion({ data: { companion: target.digest } }),
+    onSuccess: (_, target) => onDeleted(target),
+  });
+  const name = companion ? companionName(companion.path) : "";
+  const copy = deleteCopy(companion, name);
+  const confirmed = !copy.needsName || typed === name;
+  return (
+    <>
+      <div className="grid gap-1.5">
+        <DialogTitle className="text-md">{copy.title}</DialogTitle>
+        <DialogDescription>{copy.description}</DialogDescription>
+      </div>
+      <code className="truncate rounded-control border border-rule bg-page px-2.5 py-1.5 font-mono text-xs">
+        {companion?.path}
+      </code>
+      {copy.needsName ? (
+        <label className="grid gap-1.5 text-sm">
+          <span>
+            Type <b className="font-mono">{name}</b> to confirm
+          </span>
+          <Input
+            value={typed}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setTyped(event.currentTarget.value)}
+            aria-label={`Type ${name} to confirm`}
+          />
+        </label>
+      ) : null}
+      {remove.isError ? (
+        <p className="m-0 text-sm text-bad" role="alert">
+          {remove.error instanceof Error ? remove.error.message : "The companion was not deleted."}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+        <Button
+          variant="danger"
+          disabled={!confirmed || remove.isPending || companion === null}
+          onClick={() => companion && remove.mutate(companion)}
+        >
+          <Icon name="trash" />
+          {remove.isPending ? "Deleting…" : copy.action}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 function useCompanionDeletion(selected: ShellCompanion | null) {
   const [target, setTarget] = useState<ShellCompanion | null>(null);
   const queryClient = useQueryClient();
@@ -260,16 +247,12 @@ function useCompanionDeletion(selected: ShellCompanion | null) {
       onClose={() => setTarget(null)}
       onDeleted={(deleted) => {
         setTarget(null);
-        // The open companion is gone: back to the list; otherwise the list reloads.
         if (deleted.digest === selected?.digest) select("");
         try {
           if (localStorage.getItem(COMPANION_STORAGE_KEY) === deleted.digest) {
             localStorage.removeItem(COMPANION_STORAGE_KEY);
           }
-        } catch {
-          /* a blocked web store holds no restore to forget */
-        }
-        // Its queries would only refetch into errors.
+        } catch {}
         queryClient.removeQueries({ queryKey: [deleted.digest] });
         void queryClient.invalidateQueries();
       }}
@@ -278,7 +261,6 @@ function useCompanionDeletion(selected: ShellCompanion | null) {
   return { ask: setTarget, dialog };
 }
 
-/** The Add companion dialog and what follows an add: the list reloads and the new one is chosen. */
 function useCompanionAdd() {
   const [open, setOpen] = useState(false);
   const select = useSelectCompanion();
@@ -299,7 +281,6 @@ function CompanionRow({
   companion,
   selected,
   onChoose,
-  writable,
   onDelete,
   onIntent,
   roomy = false,
@@ -308,7 +289,6 @@ function CompanionRow({
   selected: boolean;
   onChoose: () => void;
   onIntent?: () => void;
-  writable: boolean;
   onDelete: () => void;
   roomy?: boolean;
 }) {
@@ -324,7 +304,6 @@ function CompanionRow({
         type="button"
         className={cn(
           "picker-card grid w-full min-w-0 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-2.5 border-0 bg-transparent px-2.5 py-2 text-left text-text",
-          // The page lists every companion unselected, so it has no check column.
           roomy && "grid-cols-[minmax(0,1fr)_auto] py-3.5 pr-2 pl-5",
           companion.unready && "opacity-60",
         )}
@@ -348,22 +327,18 @@ function CompanionRow({
         </span>
         {companion.note ? <span className="text-xs text-bad">{companion.note}</span> : null}
       </button>
-      <CompanionActions companion={companion} writable={writable} onDelete={onDelete} />
+      <CompanionActions companion={companion} onDelete={onDelete} />
     </div>
   );
 }
 
-/** The top bar's brand mark: names the selected companion and switches to another. */
 export function CompanionSwitcher({
   companions,
   selected,
-  writable = false,
   addsCompanions = false,
 }: {
   companions: ShellCompanion[];
   selected: ShellCompanion | null;
-  writable?: boolean;
-  /** A service adds companions by Git URL: only then can one be added from here. */
   addsCompanions?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -371,7 +346,6 @@ export function CompanionSwitcher({
   const prefetch = usePrefetchCompanion();
   const deletion = useCompanionDeletion(selected);
   const adding = useCompanionAdd();
-  // The page itself lists the companions; there is nothing to switch from yet.
   if (!selected) {
     return (
       <span className="flex items-center gap-2 px-2 py-1.5">
@@ -414,7 +388,6 @@ export function CompanionSwitcher({
               onIntent={
                 companion.digest === selected?.digest ? undefined : () => prefetch(companion.digest)
               }
-              writable={writable}
               onDelete={() => {
                 setOpen(false);
                 deletion.ask(companion);
@@ -427,7 +400,7 @@ export function CompanionSwitcher({
             </p>
           ) : null}
           <Separator className="my-1" />
-          {addsCompanions && writable ? (
+          {addsCompanions ? (
             <button
               type="button"
               className="flex items-center gap-2.5 rounded-control border-0 bg-transparent px-2.5 py-2 text-left text-sm text-text hover:bg-surface-soft"
@@ -455,19 +428,16 @@ export function CompanionSwitcher({
         </PopoverContent>
       </Popover>
       {deletion.dialog}
-      {addsCompanions && writable ? adding.dialog : null}
+      {addsCompanions ? adding.dialog : null}
     </>
   );
 }
 
 export function CompanionPicker({
   companions,
-  writable = false,
   addsCompanions = false,
 }: {
   companions: ShellCompanion[];
-  writable?: boolean;
-  /** A service adds companions by Git URL: only then can one be added from here. */
   addsCompanions?: boolean;
 }) {
   const select = useSelectCompanion();
@@ -498,13 +468,12 @@ export function CompanionPicker({
                 roomy
                 onChoose={() => select(companion.digest)}
                 onIntent={() => prefetch(companion.digest)}
-                writable={writable}
                 onDelete={() => deletion.ask(companion)}
               />
             ))}
           </div>
         ) : null}
-        {addsCompanions && writable ? (
+        {addsCompanions ? (
           <div>
             <Button type="button" data-add-companion="" onClick={adding.ask}>
               <Icon name="plus" />
@@ -520,7 +489,7 @@ export function CompanionPicker({
           in a Working Repository.
         </p>
         {deletion.dialog}
-        {addsCompanions && writable ? adding.dialog : null}
+        {addsCompanions ? adding.dialog : null}
       </section>
     </div>
   );

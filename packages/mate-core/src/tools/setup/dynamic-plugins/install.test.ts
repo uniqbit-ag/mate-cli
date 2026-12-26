@@ -23,7 +23,6 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-/** Simulates `npm install` by materializing every declared dependency at a fixed version. */
 function fakeNpmInstall(resolveTo: (pkg: string, declared: string) => string): {
   runner: NpmInstallRunner;
   calls: string[];
@@ -51,7 +50,6 @@ function fakeNpmInstall(resolveTo: (pkg: string, declared: string) => string): {
   };
 }
 
-/** Simulates `npm update <pkg...>` by re-materializing only the named packages. */
 function fakeNpmUpdate(resolveTo: (pkg: string) => string): {
   runner: NpmUpdateRunner;
   calls: string[][];
@@ -138,7 +136,6 @@ describe("installDeclaredPlugins", () => {
         "utf8",
       ),
     ) as { dependencies: Record<string, string> };
-    // Sorted by package name for a stable diff.
     expect(Object.keys(manifest.dependencies)).toEqual(["@acme/a", "@acme/b"]);
   });
 
@@ -151,7 +148,6 @@ describe("installDeclaredPlugins", () => {
       fakePluginInstallDeps({ runNpmInstall: first.runner }),
     );
 
-    // A newer version exists now, but the declared range must stay put.
     const second = fakeNpmInstall(() => "1.3.0");
     const results = await installDeclaredPlugins(
       dynamicPluginsWorkspaceRoot(companionPath),
@@ -383,7 +379,6 @@ describe("installDeclaredPlugins", () => {
 describe("installDeclaredPlugins npm failures", () => {
   test("a failed npm install with an empty detail still fails every declaration", async () => {
     const companionPath = await makeTempDir("plugin-install-empty-detail-");
-    // A tree left by an earlier run must not mask the failure.
     await installDeclaredPlugins(
       dynamicPluginsWorkspaceRoot(companionPath),
       [declaration()],

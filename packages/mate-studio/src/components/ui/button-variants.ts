@@ -1,6 +1,5 @@
 import { cva } from "class-variance-authority";
 
-/** The button look, also for links that act as buttons. */
 export const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-control border font-medium whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none",
   {

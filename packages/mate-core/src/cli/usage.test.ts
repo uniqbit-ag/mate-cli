@@ -59,7 +59,7 @@ describe("the overview", () => {
     ]);
   });
 
-  test("without a style it is plain text, as the factory host calls it", () => {
+  test("without a style it is plain text", () => {
     expect(usage()).toBe(usage(PLAIN_STYLE));
   });
 
@@ -99,10 +99,7 @@ describe("the help of one command", () => {
 
   test.each<[string, string[]]>([
     ["install", ["--yes", "--with", "--without", "--frozen-plugins"]],
-    [
-      "companion setup",
-      ["--allowed-agent", "--package-manager", "--capability", "--git-mode", "--ticket"],
-    ],
+    ["companion setup", ["--allowed-agent", "--package-manager", "--capability", "--git-mode"]],
     ["companion list", ["--json"]],
     ["companion open", ["--no-open", "--json"]],
     ["companion update", ["--yes"]],
@@ -174,7 +171,7 @@ describe("the help of one command", () => {
     ["workflow list", ["--companion", "--json"]],
     ["workflow branch", ["--companion", "--json"]],
     ["workflow trust", ["--companion", "--json"]],
-    ["report", ["--days", "--input", "--json"]],
+    ["report", ["--input", "--json"]],
     ["doctor", ["--json", "--frozen-plugins"]],
     ["studio", ["--writable", "--terminal", "--detach-timeout"]],
     [
@@ -204,7 +201,7 @@ describe("the help of one command", () => {
     ["triage", ["--agent", "--no-launch"]],
     ["update", ["--check", "--yes"]],
     ["config", ["--vscode"]],
-    ["plugin install", ["--local"]],
+    ["plugin install", ["--local", "--user"]],
     ["vscode setup", ["--editor", "--vsix", "--if-installed"]],
     ["completion install", ["bash", "zsh", "fish", "powershell"]],
     ["completion uninstall", ["bash", "zsh", "fish", "powershell"]],
@@ -258,6 +255,13 @@ describe("the syntax in an error", () => {
   });
 });
 
+test("points mcp serve to mate-mcp", () => {
+  expect(usage(PLAIN_STYLE)).toContain(
+    "mate mcp                Moved to the mate-mcp command of @uniqbit/mate-mcp",
+  );
+  expect(help("mcp serve")).toContain("@uniqbit/mate-mcp");
+});
+
 test("suggests one close command, and none for a far or ambiguous word", () => {
   expect(suggestCommand("compnion")).toBe("companion");
   expect(suggestCommand("docter")).toBe("doctor");
@@ -299,6 +303,12 @@ describe("every way to ask for help finds the same commands", () => {
     expect(help("cap acme")).toBe("Commands\n  mate cap acme index   Index acme.");
     expect(help("cap acme index")).toBe(help("cap acme"));
     expect(commandHelp(["cap", "acme", "foo"])).toBeUndefined();
+  });
+
+  test("words after a plugin or service command are its arguments", () => {
+    expect(help("cap acme index 8080")).toBe(help("cap acme index"));
+    expect(help("acme serve 8080")).toBe(help("acme serve"));
+    expect(commandHelp(["acme", "foo"])).toBeUndefined();
   });
 
   test("an argument after a command keeps its page, and an unknown subcommand has none", () => {

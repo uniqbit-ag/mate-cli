@@ -74,7 +74,6 @@ export async function runWrapPass(
 ): Promise<WrapPassResult> {
   const resolvedCompanionPath = path.resolve(companionPath);
   const config = options.config ?? (await deps.readCompanionConfig(resolvedCompanionPath));
-  /** The render reads the marketplace files, so they are written first. */
   const published =
     !options.runtimes || options.runtimes.includes("claude")
       ? await deps.publishWorkingClaudePluginMarketplaces(
@@ -101,7 +100,6 @@ export async function runWrapPass(
   const failure = firstFailure(result.outcomes);
   if (failure) return { kind: "failed", message: entryFailureMessage(failure, repository.id) };
 
-  /** Read once under the caller's lock, so it is exactly what the pass recorded. */
   let wrapState: WrapState;
   try {
     wrapState = await readWrapState(repository.path);
@@ -111,7 +109,6 @@ export async function runWrapPass(
       message: `could not read the runtime document manifest for ${repository.id}: ${(error as Error).message}`,
     };
   }
-  /** Inactive runtimes' entries run too, to withdraw; that is not covering them. */
   const active = new Set(config.allowedAgents ?? []);
   const runtimes = new Set(
     result.outcomes.flatMap((outcome) =>
@@ -121,7 +118,6 @@ export async function runWrapPass(
     ),
   );
 
-  /** The destinations the surfaces rendered; the rest of the pass is scaffolding. */
   const destinations = new Set(
     rendered.documents.map((document) => document.path.split("/").join(path.sep)),
   );
@@ -145,7 +141,6 @@ export async function runWrapPass(
       ...rendered.warnings,
       ...result.warnings,
       ...result.outcomes.flatMap((outcome) => outcome.warnings ?? []),
-      /** A degradable failure does not fail the pass, but it is never silent. */
       ...result.outcomes
         .filter((outcome) => outcome.state === "failed" && outcome.degradable)
         .map((outcome) => entryFailureMessage(outcome, repository.id)),

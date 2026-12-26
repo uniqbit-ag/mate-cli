@@ -18,20 +18,16 @@ import { INBOX_BRANCH } from "../../../runtime/pending-records";
 import type { ArtifactType } from "./artifact-type";
 import { WITHOUT_HOOKS } from "./worktree";
 
-/** The companion's remote and default branch, as submit and publication address them. */
 export interface StagingRemote {
   remote: string;
   defaultBranch: string;
-  /** Where submitted changes wait: always the inbox {@link INBOX_BRANCH}. */
   pendingBranch: string;
 }
 
-/** Where submitted changes wait, for messages. */
 export function pendingPlace(remote: StagingRemote): string {
   return `the inbox ${remote.pendingBranch}`;
 }
 
-/** Remote-tracking ref of `branch` on the companion remote. */
 function trackingRef(remote: Pick<StagingRemote, "remote">, branch: string): string {
   return `refs/remotes/${remote.remote}/${branch}`;
 }
@@ -48,10 +44,6 @@ export async function stagingRemote(git: CompanionGit): Promise<StagingRemote | 
   return { remote: target.remote, defaultBranch, pendingBranch: INBOX_BRANCH };
 }
 
-/**
- * The branch `remote/HEAD` names, the remote's default branch as cloned; null when unset. A
- * companion checked out on another branch still submits and publishes there.
- */
 async function remoteHead(git: CompanionGit, remote: string): Promise<string | null> {
   const head = await git.run([
     "symbolic-ref",
@@ -66,7 +58,6 @@ async function remoteHead(git: CompanionGit, remote: string): Promise<string | n
 
 export { INBOX_BRANCH };
 
-/** Remote-tracking ref of the pending branch. */
 export function pendingRef(remote: StagingRemote): string {
   return trackingRef(remote, remote.pendingBranch);
 }
@@ -85,7 +76,6 @@ export function fetchStaging(git: CompanionGit, remote: StagingRemote): Promise<
   ]);
 }
 
-/** {@link fetchStaging}, a failure as a message. */
 export async function fetchPendingBranches(
   git: CompanionGit,
   remote: StagingRemote,
@@ -100,11 +90,7 @@ export async function fetchPendingBranches(
   return remote;
 }
 
-/**
- * The inbox's tip as last fetched, else (an inbox not started yet) a new empty root commit to
- * start it on: the first push creates the branch, and a concurrent first push is rejected and
- * rebuilt on the winner.
- */
+/** The inbox's tip as last fetched, else a new empty root commit to start it on. */
 export async function pendingBase(git: CompanionGit, remote: StagingRemote): Promise<string> {
   const tip = await git.run(["rev-parse", "--verify", "-q", `${pendingRef(remote)}^{commit}`]);
   if (tip.status === 0 && tip.stdout.trim()) return tip.stdout.trim();
@@ -117,10 +103,7 @@ export async function pendingBase(git: CompanionGit, remote: StagingRemote): Pro
   return root.stdout.trim();
 }
 
-/**
- * Pushes `HEAD` to the pending branch, without force. No hooks run for the inbox, on commit or
- * push: they would come from teammates' pushes. Mate's own secret scan guards it.
- */
+/** Pushes `HEAD` to the pending branch, without force and without hooks. */
 export function pushPending(git: CompanionGit, remote: StagingRemote): Promise<NetworkGitResult> {
   return git.push([remote.remote, `HEAD:refs/heads/${remote.pendingBranch}`], WITHOUT_HOOKS);
 }
@@ -142,9 +125,8 @@ export function isRejectedPush(result: NetworkGitResult): boolean {
 
 /**
  * A push the remote refused for this user: a protected branch, a push rule or no write access,
- * as GitHub, GitLab, Bitbucket and Azure DevOps word it. Someone with push rights publishes
- * instead. A rejection for content (secret push protection, a server hook) or a ref lock is not
- * one: nobody can push that.
+ * as GitHub, GitLab, Bitbucket and Azure DevOps word it. A rejection for content (secret push
+ * protection, a server hook) or a ref lock is not one.
  */
 export function isPushNotPermitted(result: NetworkGitResult): boolean {
   if (/cannot contain secrets|secret scanning|push protection/i.test(result.stderr)) return false;
@@ -174,10 +156,7 @@ export async function mapLimited<T, R>(
 
 export type { TrailerRecord };
 
-/**
- * The records of `type` published on `ref`, newest first, from the `Mate-Artifact` trailers of
- * its history: how a type that keeps no archive knows a change is published.
- */
+/** The records of `type` published on `ref`, newest first, from its `Mate-Artifact` trailers. */
 export function trailerRecordsAt(
   git: CompanionGit,
   ref: string,
@@ -245,7 +224,6 @@ export async function lastFetchedAt(git: CompanionGit): Promise<string | null> {
   }
 }
 
-/** Values of the `Mate-Transaction` trailer on the last `depth` commits of `ref`. */
 export async function transactionsAt(
   git: CompanionGit,
   ref: string,
@@ -259,4 +237,16 @@ export async function transactionsAt(
     ref,
   ]);
   return log.status === 0 ? outputLines(log.stdout) : [];
+}
+
+export async function transactionLanded(
+  git: CompanionGit,
+  remote: StagingRemote,
+  ref: string,
+  transaction: string,
+): Promise<boolean> {
+  return (
+    (await fetchStaging(git, remote)).status === 0 &&
+    (await transactionsAt(git, ref)).includes(transaction)
+  );
 }

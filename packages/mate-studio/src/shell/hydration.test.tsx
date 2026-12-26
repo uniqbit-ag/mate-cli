@@ -83,10 +83,6 @@ function shape(root: Element): { text: string; tags: string } {
   };
 }
 
-/**
- * Server-drawn views must be taken over in the browser without React redrawing them: the
- * browser's first render must produce the markup the server sent.
- */
 describe("server-drawn views", () => {
   for (const [name, element] of VIEWS) {
     it(`${name} renders the same in the browser as on the server`, async () => {

@@ -32,7 +32,6 @@ beforeEach(() => {
   console.log = (...args: unknown[]) => {
     printed.push(args.join(" "));
   };
-  /** The launch result is emitted through `writeJsonStdout`, not `console.log`. */
   originalStdoutWrite = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
     printed.push(String(chunk).replace(/\n$/, ""));

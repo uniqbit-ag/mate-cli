@@ -5,10 +5,11 @@ import {
   type RecordDeliveryDeps,
 } from "../../../../lib/delivery/record-delivery";
 import { applyWarnings, type DependencyWarning } from "../../../../lib/delivery/overlap";
-import { isJiraKey, normalizeJiraKey } from "../../../../lib/delivery/record";
+import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../../../../lib/delivery/record";
 import { attributeCurrentSession } from "../../../../lib/session-attribution";
 import { claudeSessionIsolation } from "../../../../runtime/claude-bg-isolation";
 import { readOptions } from "../../../options";
+import { normalizeKind } from "../../../../runtime/branch-template";
 import {
   branchFlagsFrom,
   canonicalRepository,
@@ -35,7 +36,6 @@ import {
 export interface LinkCommandDeps extends DeliveryEnvironmentDeps, RecordDeliveryDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
-  /** Records the change on the agent session this runs in. */
   attribute?: typeof attributeCurrentSession;
   sessionEnv?: Record<string, string | undefined>;
 }
@@ -69,8 +69,8 @@ function renderHuman(result: LinkResult): string[] {
 
 /**
  * @command mate artifact link <change>...
- * @description Writes a change's Delivery Record (`delivery.yaml`), with `artifact archive`
- * the only writer of that file, for active and archived changes. Records the delivery branch or a
+ * @description Writes a change's Delivery Record (`delivery.yaml`)
+ * for active and archived changes. Records the delivery branch or a
  * not-applicable reason per Working Repository, an informational PR URL, merge results
  * from a checkout linked on this machine (`--refresh`, source `git`), or the user's answer
  * (`--confirm-*`, source `user`).
@@ -82,11 +82,16 @@ function renderHuman(result: LinkResult): string[] {
  * - `--not-applicable <reason>` — no branch delivers this change in the repository.
  * - `--pr <url>` — record the PR URL; kept over one a refresh finds, and its head ref recovers
  *   the head of a deleted branch.
- * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123`, any
- *   case): a new branch is named by the `branchTemplate` (default
+ * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123` or
+ *   `ABC_X-123`, any case): a new branch is named by the branch template (default
  *   `workset/<TICKET>-<workset-id>`), while a recorded, inherited,
  *   or existing branch is kept. The key is not stored. Excludes `--branch` and
- *   `--not-applicable`; refused unless the openspec capability sets `ticket: jira`.
+ *   `--not-applicable`; refused unless the companion's ticket format is `jira`.
+ * - `--kind <kind>` — record the Delivery Branch resolved with this kind: a new branch takes it
+ *   in the branch template's `{kind}` (e.g. `{kind}/{ticket}-{workset}` → `bugfix/<id>`), and
+ *   only branches under it are looked for, while a recorded or inherited branch is kept. The
+ *   kind is not stored. Combines with `--ticket`; excludes `--branch` and `--not-applicable`;
+ *   refused unless the template has `{kind}` and the workflow's `branch.kinds` lists it.
  * - `--refresh` — check each recorded branch in its checkout linked on this machine: a merge
  *   commit or a default-branch commit containing its head records it merged; anything else is
  *   an outcome needing an answer (`answerReason`: `likely-merged`, `empty-branch`, `not-on-default`,
@@ -97,8 +102,8 @@ function renderHuman(result: LinkResult): string[] {
  * - `--spec-base` — record the companion's `HEAD` as the commit the change's delta specs are
  *   written against, unless one is recorded; any first write of the record does too.
  * - `--json` — emit an array of {@link LinkResult}, one per change.
- * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived nor
- * fully implemented, since apply records the branch before writing code. Without an edit flag or `--refresh` it only reads the record and writes nothing.
+ * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived,
+ * submitted nor fully implemented. Without an edit flag or `--refresh` it only reads the record and writes nothing.
  * Every result reports `session.isolated`: true in a Claude Code background session
  * (`CLAUDE_JOB_DIR`) whose isolation (the job's, else its launch `--settings`, else
  * `worktree.bgIsolation` in the Claude settings files) is not `none`, when the Working
@@ -121,6 +126,7 @@ export async function runArtifactLinkCommand(
     "--not-applicable",
     "--pr",
     "--ticket",
+    "--kind",
   ]);
   if (flagError) {
     error(flagError);
@@ -132,6 +138,8 @@ export async function runArtifactLinkCommand(
   const { branch, notApplicable } = branchFlags;
   const pr = options.value("--pr");
   const ticket = options.value("--ticket");
+  const givenKind = options.value("--kind");
+  const kind = givenKind === undefined ? undefined : normalizeKind(givenKind);
   const confirmation = confirmFlag(options);
 
   if (changes.length === 0) {
@@ -165,12 +173,17 @@ export async function runArtifactLinkCommand(
     return;
   }
   if (ticket !== undefined && !isJiraKey(ticket)) {
-    error("mate: --ticket expects a Jira key such as ABC-123.");
+    error(`mate: --ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
     process.exitCode = 1;
     return;
   }
   if (ticket !== undefined && (branch !== undefined || notApplicable !== undefined)) {
     error("mate: --ticket names the resolved branch; it excludes --branch and --not-applicable.");
+    process.exitCode = 1;
+    return;
+  }
+  if (kind !== undefined && (branch !== undefined || notApplicable !== undefined)) {
+    error("mate: --kind names the resolved branch; it excludes --branch and --not-applicable.");
     process.exitCode = 1;
     return;
   }
@@ -189,6 +202,7 @@ export async function runArtifactLinkCommand(
   }
   if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
   if (environment.ticket?.diagnostic) warn(environment.ticket.diagnostic);
+  if (environment.protectionDiagnostic) warn(environment.protectionDiagnostic);
   const repository = canonicalRepository(environment, requested.repository);
   const { confirm } = confirmation;
   const delivery = deliveryEditFrom(branchFlags);
@@ -202,6 +216,7 @@ export async function runArtifactLinkCommand(
         ...(pr !== undefined ? { pr } : {}),
         ...(confirm ? { confirm } : {}),
         ...(ticket !== undefined ? { ticket: normalizeJiraKey(ticket) } : {}),
+        ...(kind !== undefined ? { kind } : {}),
       },
       refresh: options.has("--refresh"),
       fetch: options.has("--fetch"),
@@ -217,7 +232,6 @@ export async function runArtifactLinkCommand(
     return;
   }
   const sessionEnv = deps.sessionEnv ?? process.env;
-  // One change names the session's work; a batch link names none.
   if (changes.length === 1) {
     await (deps.attribute ?? attributeCurrentSession)({ change: changes[0]! }, sessionEnv);
   }

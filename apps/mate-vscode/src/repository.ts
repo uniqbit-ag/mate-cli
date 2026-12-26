@@ -3,7 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { isWorksetBranch, parseWorktrees, type Worktree } from "./worktrees";
+import {
+  parseWorktrees,
+  worksetBranchTest,
+  type IsWorksetBranch,
+  type Worktree,
+} from "./worktrees";
 
 const run = promisify(execFile);
 
@@ -28,7 +33,6 @@ async function exists(file: string): Promise<boolean> {
   );
 }
 
-/** A repo-local Mate link. */
 function linkRegistryPath(folder: string): string {
   return path.join(folder, ".mate", "config", "registry.yaml");
 }
@@ -45,11 +49,6 @@ async function rawOriginId(checkout: string): Promise<string | null> {
   }
 }
 
-/**
- * The umbrella's children at `folder`, in name order; empty when it is no umbrella. Mirrors
- * mate-core's rule: `folder` has no Git layout and a repo-local link; children are direct
- * folders with a Git layout and no link of their own.
- */
 async function umbrellaChildren(folder: string): Promise<UmbrellaChild[]> {
   if ((await exists(path.join(folder, ".git"))) || !(await exists(linkRegistryPath(folder)))) {
     return [];
@@ -69,13 +68,11 @@ async function umbrellaChildren(folder: string): Promise<UmbrellaChild[]> {
   return (
     children
       .filter((child): child is UmbrellaChild => child !== null)
-      // Code-unit order, as mate-core picks a mirrored worktree's branch.
       // oxlint-disable-next-line unicorn/no-array-sort -- engines.vscode 1.85 runs Node 18, which lacks toSorted
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   );
 }
 
-/** The nearest linked ancestor-or-self of `folder`, when it is an umbrella; as mate-core. */
 async function umbrellaAt(folder: string): Promise<WindowRepository | null> {
   for (let current = folder; ;) {
     if (await exists(linkRegistryPath(current))) {
@@ -97,14 +94,10 @@ export async function resolveRepository(
     const { stdout } = await run("git", ["rev-parse", "--show-toplevel"], { cwd: folder });
     const root = stdout.trim();
     if (root) return { kind: "checkout", root };
-  } catch {
-    // Outside Git: maybe an umbrella.
-  }
-  // Canonical like `--show-toplevel`: Mate records session folders as real paths.
+  } catch {}
   return umbrellaAt(await fs.realpath(folder).catch(() => folder));
 }
 
-/** Mirrored umbrella worktrees `<umbrella>.worktrees/*`, in name order. */
 async function mirroredWorktrees(umbrella: string): Promise<string[]> {
   const parent = `${umbrella}.worktrees`;
   const entries = await fs.readdir(parent, { withFileTypes: true }).catch(() => []);
@@ -124,7 +117,6 @@ async function mirroredWorktrees(umbrella: string): Promise<string[]> {
   );
 }
 
-/** A linked folder without a Git layout: an umbrella or its mirrored worktree. */
 async function isLinkedNonGitFolder(folder: string): Promise<boolean> {
   return !(await exists(path.join(folder, ".git"))) && (await exists(linkRegistryPath(folder)));
 }
@@ -158,20 +150,18 @@ export interface UmbrellaWorktrees {
   children: { name: string; worktrees: Worktree[] }[];
 }
 
-/** One worktree list per child; mirrored branches come from those lists too. */
 export async function umbrellaWorktrees(
   repository: Extract<WindowRepository, { kind: "umbrella" }>,
-  worksetBranches?: ReadonlySet<string>,
+  isWorksetBranch: IsWorksetBranch = worksetBranchTest(),
 ): Promise<UmbrellaWorktrees> {
   const [folders, lists] = await Promise.all([
     mirroredWorktrees(repository.root),
     Promise.all(
       repository.children.map((child) =>
-        listWorktrees(child.path, worksetBranches).catch((): Worktree[] => []),
+        listWorktrees(child.path, isWorksetBranch).catch((): Worktree[] => []),
       ),
     ),
   ]);
-  // Children in name order: the first attached child's branch wins, as in mate-core.
   const childWorktrees = lists.flatMap((list) => list.slice(1));
   // Git keeps the path it was given, real or not.
   const reals = await Promise.all(folders.map((folder) => fs.realpath(folder).catch(() => folder)));
@@ -184,7 +174,7 @@ export async function umbrellaWorktrees(
     return {
       path: folder,
       ...(branch ? { branch } : {}),
-      workset: isWorksetBranch(branch, worksetBranches),
+      workset: branch !== undefined && isWorksetBranch(branch),
     };
   });
   const children = repository.children.map((child, at) => ({
@@ -198,10 +188,10 @@ export async function umbrellaWorktrees(
 
 export async function listWorktrees(
   repoRoot: string,
-  worksetBranches?: ReadonlySet<string>,
+  isWorksetBranch: IsWorksetBranch = worksetBranchTest(),
 ): Promise<Worktree[]> {
   const { stdout } = await run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
-  return parseWorktrees(stdout, worksetBranches);
+  return parseWorktrees(stdout, isWorksetBranch);
 }
 
 /** `org/repository` from a Git remote URL (SSH or HTTPS), keeping nested groups. */
@@ -220,7 +210,6 @@ export function repositoryIdOf(remoteUrl: string): string | null {
   }
 }
 
-/** The `origin` remote's `org/repository`, or null without one. */
 export function repositoryId(repoRoot: string): Promise<string | null> {
   return rawOriginId(repoRoot);
 }

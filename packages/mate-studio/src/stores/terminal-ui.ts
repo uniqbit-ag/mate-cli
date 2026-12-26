@@ -4,30 +4,31 @@ import {
   TERMINAL_MIN_WIDTH,
   TERMINAL_WIDTH_KEY,
 } from "../terminal/keys";
+import type { TerminalViewing } from "../terminal/terminal-client";
 import { create } from "zustand";
 
-/** What other views ask of the agent terminal; the sidebar registers it while mounted. */
+export const NARROW_FRAME = "(max-width: 1200px)";
+export const TERMINAL_COLLAPSED_ATTRIBUTE = "data-terminal-collapsed";
+export const TERMINAL_WIDTH_PROPERTY = "--terminal-width";
+
 export interface TerminalController {
   startWorkset(id: string): void;
   attach(sessionId: string): void;
-  /** A registered skill action; with several agents the person picks one. */
   runAction(task: { action: string; subject: string; agents: string[] }): void;
 }
 
 interface TerminalUiState {
   collapsed: boolean;
   drawerOpen: boolean;
-  /** The agent this tab views, or "pending" until a stored session reattaches; run buttons hide while set. */
-  viewing: string | null;
+  viewing: TerminalViewing | null;
   controller: TerminalController | null;
   /** The workspace view (`<service>/<view>`) shown now; it holds the sidebar collapsed. */
   workspace: string | null;
-  /** Workspace views whose held sidebar the person expanded this page load. */
   released: string[];
   setCollapsed(collapsed: boolean): void;
   setDrawerOpen(open: boolean): void;
   setWidth(px: number, save: boolean): void;
-  setViewing(agent: string | null): void;
+  setViewing(viewing: TerminalViewing | null): void;
   register(controller: TerminalController | null): void;
   setWorkspace(view: string | null): void;
   /** Expands the sidebar a workspace view holds collapsed; a remembered collapse is undone too. */
@@ -36,7 +37,6 @@ interface TerminalUiState {
   reveal(): void;
 }
 
-/** The workspace view holding the sidebar collapsed, if any. */
 export function heldBy(workspace: string | null, released: readonly string[]): string | null {
   return workspace && !released.includes(workspace) ? workspace : null;
 }
@@ -50,15 +50,9 @@ function clampWidth(px: number): number {
 function save(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
-  } catch {
-    /* only the preference is lost */
-  }
+  } catch {}
 }
 
-/**
- * The terminal sidebar's chrome. The document attributes and the width variable stay what the
- * stylesheet and the pre-paint script already use, so a reload paints the remembered layout.
- */
 export const useTerminalUi = create<TerminalUiState>((set, get) => ({
   collapsed: false,
   drawerOpen: false,
@@ -67,19 +61,23 @@ export const useTerminalUi = create<TerminalUiState>((set, get) => ({
   workspace: null,
   released: [],
   setCollapsed: (collapsed) => {
-    document.documentElement.toggleAttribute("data-terminal-collapsed", collapsed);
+    document.documentElement.toggleAttribute(TERMINAL_COLLAPSED_ATTRIBUTE, collapsed);
     save(TERMINAL_COLLAPSED_KEY, String(collapsed));
     set({ collapsed });
   },
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
   setWidth: (px, persist) => {
     const width = clampWidth(px);
-    document.documentElement.style.setProperty("--terminal-width", `${width}px`);
+    document.documentElement.style.setProperty(TERMINAL_WIDTH_PROPERTY, `${width}px`);
     if (persist) save(TERMINAL_WIDTH_KEY, String(width));
   },
   setViewing: (viewing) => {
-    if (viewing) document.documentElement.setAttribute("data-agent-viewed", viewing);
-    else document.documentElement.removeAttribute("data-agent-viewed");
+    if (viewing) {
+      document.documentElement.setAttribute(
+        "data-agent-viewed",
+        viewing.kind === "agent" ? viewing.agent : "pending",
+      );
+    } else document.documentElement.removeAttribute("data-agent-viewed");
     set({ viewing });
   },
   register: (controller) => set({ controller }),
@@ -92,17 +90,16 @@ export const useTerminalUi = create<TerminalUiState>((set, get) => ({
     const held = heldBy(get().workspace, get().released);
     if (held) get().release(held);
     if (get().collapsed) get().setCollapsed(false);
-    if (window.matchMedia?.("(max-width: 1200px)").matches) set({ drawerOpen: true });
+    if (window.matchMedia?.(NARROW_FRAME).matches) set({ drawerOpen: true });
   },
 }));
 
-/** Applies the remembered layout before paint; authored source only. */
 export const TERMINAL_PREPAINT_SCRIPT = `(function () {
   try {
     var width = parseInt(localStorage.getItem(${JSON.stringify(TERMINAL_WIDTH_KEY)}) || "", 10);
-    if (width > 0) document.documentElement.style.setProperty("--terminal-width", Math.round(Math.max(${TERMINAL_MIN_WIDTH}, Math.min(width, window.innerWidth * ${TERMINAL_MAX_WIDTH_RATIO}))) + "px");
+    if (width > 0) document.documentElement.style.setProperty(${JSON.stringify(TERMINAL_WIDTH_PROPERTY)}, Math.round(Math.max(${TERMINAL_MIN_WIDTH}, Math.min(width, window.innerWidth * ${TERMINAL_MAX_WIDTH_RATIO}))) + "px");
     if (localStorage.getItem(${JSON.stringify(TERMINAL_COLLAPSED_KEY)}) === "true") {
-      document.documentElement.setAttribute("data-terminal-collapsed", "");
+      document.documentElement.setAttribute(${JSON.stringify(TERMINAL_COLLAPSED_ATTRIBUTE)}, "");
     }
   } catch (error) {
     /* a blocked web store only costs the preference, never the page */

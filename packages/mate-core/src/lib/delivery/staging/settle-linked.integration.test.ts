@@ -18,7 +18,6 @@ import { publishSubmitted } from "./publish";
 import { settleLinked } from "./settle-linked";
 import { submitGroups } from "./submit";
 
-/** Each case runs real Git and OpenSpec several times. */
 const TIMEOUT = 120_000;
 const INBOX = "mate/inbox";
 const BRANCH = "workset/acme-login";
@@ -29,7 +28,6 @@ afterEach(() => {
   for (const fixture of fixtures.splice(0)) fixture.cleanup();
 });
 
-/** A companion with `acme-login` submitted on `workset/acme-login`, and the product repository. */
 async function submitted() {
   const fixture = await makeStagingFixture({ widget: canonicalSpec("widget", "Widget renders") });
   fixtures.push(fixture);
@@ -122,7 +120,6 @@ describe("settleLinked", () => {
         ).trim(),
       ).not.toBe("");
 
-      // Recorded once: the next settlement finds nothing new.
       const again = await settleLinked(environment, { tmpRoot: fixture.root });
       expect(again).toEqual({ recorded: [], warning: null });
     },

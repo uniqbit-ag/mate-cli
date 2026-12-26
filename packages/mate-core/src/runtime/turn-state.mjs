@@ -1,13 +1,8 @@
-// The turn hook's state folder and fast prefilters, shared by the Claude plugin's
-// workflow-turn shim, src/hooks/workflow-turn.ts, the OpenCode turn hook and
-// `mate workflow done`. Plain JavaScript with node: imports only, so the shim reads it
-// without loading ts-loader.
 import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-/** The turn state folder in Mate's home folder `mateHome`. */
 export function turnStateDir(mateHome) {
   return path.join(mateHome, "turn-hooks");
 }
@@ -168,7 +163,6 @@ export function mayStartStep(prompt) {
   return /^\s*[/@$]/.test(prompt);
 }
 
-/** Whether `command` may report a step: it holds `workflow done`. */
 export function mayReportStep(command) {
   return /\bworkflow\s+done\b/.test(command);
 }

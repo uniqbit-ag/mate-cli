@@ -113,6 +113,14 @@ describe("readOptions", () => {
     );
   });
 
+  test("takes every word after -- as an argument, such as a change named -draft", () => {
+    expect(readOptions("artifact take", ["--json", "--", "-draft"]).args).toEqual(["-draft"]);
+    expect(readOptions("artifact take", ["--", "-draft"]).has("--json")).toBe(false);
+    expect(refusal(() => readOptions("artifact take", ["--", "-a", "-b"])).message).toBe(
+      "Unexpected argument: -b",
+    );
+  });
+
   test("gives the deprecated archive the options of submit", () => {
     expect(readOptions("artifact archive", ["acme", "--branch", "acme"]).value("--branch")).toBe(
       "acme",

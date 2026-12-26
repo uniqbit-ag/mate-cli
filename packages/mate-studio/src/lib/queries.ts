@@ -11,10 +11,6 @@ export function loadHeld<T, TKey extends QueryKey>(
   return queryClient.query({ ...options, staleTime: "static" });
 }
 
-/**
- * The address's companion when it is registered, else `null`. The layout shows the picker then,
- * so a view loader loads nothing rather than failing the page.
- */
 export async function registeredCompanion(
   queryClient: QueryClient,
   search: StudioSearch,
@@ -39,9 +35,7 @@ export async function loadView<T, TKey extends QueryKey>(
   // Replaced at build time, so the server bundle never takes the browser branch.
   onServer = Boolean(import.meta.env.SSR),
 ): Promise<T | null> {
-  // The first response needs data, not fresh data.
   if (onServer) return loadHeld(queryClient, options);
-  // Only missing data is fetched; a failure surfaces through the view's own query, not the route.
   void loadHeld(queryClient, options).catch(() => {});
   return null;
 }

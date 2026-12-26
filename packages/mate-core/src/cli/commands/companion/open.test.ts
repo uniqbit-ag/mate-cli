@@ -276,7 +276,7 @@ describe("runWorkspaceOpenCommand", () => {
     const workspaceFile = (repoPath: string) =>
       path.join(repoPath, `.${FRAMEWORK_NAME}`, "working.mate.code-workspace");
 
-    test("skips a stale pointer with a warning and still opens the rest", async () => {
+    test("skips a missing companion with a warning and still opens the rest", async () => {
       const { repoPath, companionPaths } = await makeLinkedRepo(["companion-a", "companion-b"]);
       const [live, stale] = companionPaths as [string, string];
       await fs.rm(stale, { recursive: true });
@@ -289,16 +289,17 @@ describe("runWorkspaceOpenCommand", () => {
       expect(openEditorWorkspace).toHaveBeenCalledWith([live], repoPath, "cursor");
     });
 
-    test("fails after warning when every pointer is stale, writing and spawning nothing", async () => {
+    test("names every folder when all linked companions are missing, writing and spawning nothing", async () => {
       const { repoPath, companionPaths } = await makeLinkedRepo(["companion-a", "companion-b"]);
       await Promise.all(companionPaths.map((dir) => fs.rm(dir, { recursive: true })));
       useRealResolver(repoPath);
-      const errors = captureErrors();
+      captureErrors();
 
-      await expect(runWorkspaceOpenCommand()).rejects.toThrow(WorkingRepoRequiredError);
+      const error = await runWorkspaceOpenCommand().catch((thrown: unknown) => thrown);
 
+      expect(error).not.toBeInstanceOf(WorkingRepoRequiredError);
       for (const companionPath of companionPaths) {
-        expect(errors.join("\n")).toContain(companionPath);
+        expect(String(error)).toContain(companionPath);
       }
       expect(openEditorWorkspace).not.toHaveBeenCalled();
       expect(await fs.stat(workspaceFile(repoPath)).catch(() => null)).toBeNull();

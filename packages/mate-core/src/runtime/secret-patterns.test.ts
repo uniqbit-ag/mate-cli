@@ -181,7 +181,6 @@ describe("secretRule", () => {
   });
 });
 
-/** Evaluates rules as a consumer outside mate-core does. */
 function evaluate(rules: readonly SecretRule[], filePath: string): boolean {
   const slashed = process.platform === "win32" ? filePath.replaceAll("\\", "/") : filePath;
   const normalized = slashed.replace(/\/+$/, "");

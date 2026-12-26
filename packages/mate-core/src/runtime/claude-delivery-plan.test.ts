@@ -37,7 +37,6 @@ const WRAPS: Record<string, WrapState> = {
 
 const KINDS: readonly SessionKind[] = ["managed-repo", "managed-companion", "unmanaged"];
 
-/** ADR-022's ownership table; the plan must reproduce it row for row. */
 function expected(kind: SessionKind, wrap: WrapState): ClaudeDeliveryPlan {
   if (kind === "managed-repo") {
     return {
@@ -93,9 +92,7 @@ describe("planClaudeDelivery", () => {
 
   test.each(CASES)("%s, %s, never splits one channel's work", (kind, _label, wrap) => {
     const plan = planClaudeDelivery(kind, wrap);
-    /** A prepare hook that reconciles also syncs, so the banner never fetches beside it. */
     if (plan.reconcile === "prepare-hook") expect(plan.gitSync).toBe("prepare-hook");
-    /** Hooks, MCP and dir access are delivered by the wrap together or not at all. */
     const byWrap = [plan.hooks.owner, plan.mcp, plan.dirAccess].filter((owner) => owner === "wrap");
     expect([0, 3]).toContain(byWrap.length);
   });
@@ -252,7 +249,6 @@ describe("launchPluginFolders", () => {
 });
 
 describe("the main thread's Companion Instructions channel", () => {
-  /** A conversation resumed through the other launcher would otherwise hold a copy from each channel. */
   test("a launch and a Claude-wrapped plain session share one channel", () => {
     expect(planClaudeInstructions("managed-repo", true).main).toBe(
       planClaudeInstructions("unmanaged", true).main,

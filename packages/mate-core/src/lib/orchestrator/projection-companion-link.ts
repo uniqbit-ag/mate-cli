@@ -2,14 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { companionLinkPath } from "../../runtime/repo-local";
-
-/**
- * The one filesystem fact behind "separated but visible": a link at the
- * Projection Root that makes the Companion Repository reachable by ordinary
- * path traversal, for every tool, editor and GUI at once. It replaces no
- * per-runtime directory allow-list — those stay as the fallback for a platform
- * that permits no link at all.
- */
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * A Windows symbolic link needs Developer Mode or elevation; a directory
@@ -19,7 +12,6 @@ async function createLink(target: string, link: string): Promise<void> {
   await fs.symlink(target, link, process.platform === "win32" ? "junction" : "dir");
 }
 
-/** Absolute, so the link survives the Working Repository being moved into place. */
 async function currentTarget(link: string): Promise<string | null> {
   const target = await fs.readlink(link).catch(() => null);
   return target === null ? null : path.resolve(path.dirname(link), target);
@@ -40,11 +32,7 @@ export async function linkCompanion(
   try {
     await createLink(target, link);
   } catch (error) {
-    /** A concurrent Adoption of the same Checkout wrote the same link first. */
-    if (
-      (error as NodeJS.ErrnoException).code === "EEXIST" &&
-      (await currentTarget(link)) === target
-    ) {
+    if (errnoCode(error) === "EEXIST" && (await currentTarget(link)) === target) {
       return "current";
     }
     throw error;

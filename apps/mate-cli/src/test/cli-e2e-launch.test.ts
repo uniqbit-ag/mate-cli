@@ -62,7 +62,6 @@ describe("mate CLI e2e: launch", () => {
         },
         scenario: E2EScenario,
       ) {
-        /** A launch is a wrap; the launch defers companion access to it. */
         expect(invocation.argv).not.toContain("--add-dir");
         expect(invocation.argv).not.toContain("--mcp-config");
         expect(invocation.argv[0]).toBe("--append-system-prompt");
@@ -166,7 +165,6 @@ describe("mate CLI e2e: launch", () => {
       hooks?: Record<string, HookGroup[]>;
       permissions?: { allow?: string[] };
     }
-    /** Companion settings stay the source; the launch passes a derived copy via `--settings`. */
     const settingsPath = path.join(scenario.companion, ".claude", "settings.local.json");
 
     expect((await launch()).exitCode).toBe(0);
@@ -176,12 +174,8 @@ describe("mate CLI e2e: launch", () => {
       (groups ?? []).some((group) =>
         (group.hooks ?? []).some((hook) => (hook.command ?? "").includes(needle)),
       );
-    // Mate's own hooks ship in the bundled Claude plugin (loaded via
-    // --plugin-dir), so settings carry only capability hooks.
     expect(hasCommand(first.hooks?.PreToolUse, "validate-artifact-path")).toBe(false);
     expect(hasCommand(first.hooks?.SessionStart, "mate-session-banner")).toBe(false);
-    // React Doctor runs only through the mate-react-doctor skill, so it
-    // contributes no hooks, only the skill and pinned-binary pre-seeds.
     expect(hasCommand(first.hooks?.Stop, "react-doctor.sh")).toBe(false);
     expect(hasCommand(first.hooks?.PostToolUse, "react-doctor.sh")).toBe(false);
     expect(first.permissions?.allow).toContain("Bash(openspec:*)");
@@ -191,7 +185,6 @@ describe("mate CLI e2e: launch", () => {
       first.permissions?.allow?.some((entry) => /^Bash\(.*react-doctor[^:]*:\*\)$/.test(entry)),
     ).toBe(true);
 
-    /** The launch wraps: Capability hooks and the prepare hook live in the repository. */
     const workingRepoSettings = JSON.parse(
       await fs.readFile(path.join(scenario.working, ".claude", "settings.local.json"), "utf8"),
     ) as ClaudeSettings & { permissions?: { additionalDirectories?: string[] } };
@@ -199,7 +192,6 @@ describe("mate CLI e2e: launch", () => {
     expect(hasCommand(workingRepoSettings.hooks?.Stop, "react-doctor.sh")).toBe(false);
     expect(hasCommand(workingRepoSettings.hooks?.SessionStart, "session-prepare")).toBe(true);
 
-    /** ...so the launch's derived settings omit the wrap-carried group. */
     const invocation = await readJson<{ argv: string[] }>(capturePath);
     const derived = JSON.parse(
       await fs.readFile(invocation.argv[invocation.argv.indexOf("--settings") + 1]!, "utf8"),
@@ -212,8 +204,6 @@ describe("mate CLI e2e: launch", () => {
     );
     expect(exclude).toContain("/.claude/");
 
-    // A second launch must converge on the same content — no duplicated hooks or
-    // allow entries.
     expect((await launch()).exitCode).toBe(0);
     const second = await fs.readFile(settingsPath, "utf8");
     expect(second).toBe(JSON.stringify(first, null, 2) + "\n");
@@ -280,7 +270,6 @@ describe("mate CLI e2e: launch", () => {
           expect(JSON.parse(invocation.env.OPENCODE_CONFIG_CONTENT).provider).toBeUndefined();
         }
       },
-      /** setup + link + launch; 30s also lets the runMate watchdog fire first and dump output. */
       { timeout: 30000 },
     );
   }

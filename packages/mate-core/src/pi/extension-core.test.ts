@@ -13,7 +13,6 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-/** Every `MATE_*` variable a shell inside a managed session inherits. */
 function inheritedSessionVariables(): Record<string, string> {
   return Object.fromEntries(Object.values(MATE_ENV).map((name) => [name, "inherited"]));
 }

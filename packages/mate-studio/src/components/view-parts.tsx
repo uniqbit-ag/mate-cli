@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { useSyncExternalStore } from "react";
 
 import { cn } from "../lib/cn";
+import { useBrowserValue } from "../lib/use-browser";
 import { Spinner } from "./ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 
-/** A view's title and one plain line on what it shows; no eyebrow. */
 export function PageHeader({
   title,
   description,
@@ -26,7 +25,6 @@ export function PageHeader({
   );
 }
 
-/** The page's padding for content under the header. */
 export const PAGE_PAD = "px-6 max-sm:px-4";
 
 export type Tone = "warn" | "bad" | "accent" | "why" | "muted";
@@ -39,7 +37,6 @@ const TONE_TEXT: Record<Tone, string> = {
   muted: "text-muted",
 };
 
-/** A count beside its label: a small tabular chip, amber only when the items need the person. */
 export function Count({
   value,
   tone,
@@ -68,10 +65,6 @@ export function Count({
   );
 }
 
-/**
- * A group of items: the title bar carries the name, count and an optional hint on the surface
- * tint; the rows sit on the page. Never nested, never around a graph, document or form.
- */
 export function ListCard({
   id,
   title,
@@ -92,7 +85,6 @@ export function ListCard({
   className?: string;
   /** The accessible name when the title is not plain text. */
   label?: string;
-  /** The title's heading level; 3 when the card sits under a section heading. */
   level?: 2 | 3;
 }) {
   const Heading = level === 3 ? "h3" : "h2";
@@ -119,7 +111,6 @@ export function ListCard({
   );
 }
 
-/** A row in a list card: one line, soft rule above, the surface tint on hover and when current. */
 export const ROW =
   "list-row flex w-full min-w-0 items-center gap-4 border-0 border-t border-rule-soft bg-transparent px-4 py-2 text-left text-base text-text no-underline transition-colors first:border-t-0 hover:bg-surface aria-[current=true]:bg-surface aria-[current=true]:shadow-[inset_2px_0_0_var(--accent)]";
 
@@ -167,15 +158,10 @@ export function Pills<T extends string>({
 }
 
 const MARKERS: Record<string, string> = {
-  /** Diamond: waiting on a person. */
   review: "rotate-45 rounded-[2px] size-[7px] bg-why",
-  /** Diamond: under way. */
   build: "rotate-45 rounded-[2px] size-[7px] bg-accent",
-  /** Circle: done. */
   done: "rounded-full size-2 bg-accent",
-  /** Square: something is wrong. */
   issue: "rounded-[1px] size-2 bg-bad",
-  /** Ring: nothing happening. */
   idle: "rounded-full size-2 ring-[1.5px] ring-muted ring-inset",
   warn: "rounded-full size-2 bg-warn",
 };
@@ -191,7 +177,6 @@ const MARKER_TEXT: Record<string, string> = {
 
 export type Marker = keyof typeof MARKERS;
 
-/** A status word with its marker shape, so the state never rests on colour alone. */
 export function StatusWord({ marker, children }: { marker: Marker; children: ReactNode }) {
   return (
     <span
@@ -206,7 +191,6 @@ export function StatusWord({ marker, children }: { marker: Marker; children: Rea
   );
 }
 
-/** "N of M tasks" with its bar. */
 export function Progress({
   done,
   total,
@@ -239,15 +223,9 @@ export function Progress({
   );
 }
 
-const subscribe = () => () => {};
-
 /** "22m ago" from the viewer's clock; filled in after hydration so server and browser agree. */
 export function Age({ at, className }: { at: string | number | undefined; className?: string }) {
-  const text = useSyncExternalStore(
-    subscribe,
-    () => (at === undefined ? "" : ageText(at, Date.now())),
-    () => "",
-  );
+  const text = useBrowserValue(() => (at === undefined ? "" : ageText(at, Date.now())), "");
   if (at === undefined) return null;
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return null;
@@ -269,7 +247,6 @@ function ageText(at: string | number, now: number): string {
   return `${Math.floor(seconds / 86_400)}d ago`;
 }
 
-/** A plain sentence for a list with nothing in it; no empty card. */
 export function EmptyNote({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <p
@@ -283,7 +260,6 @@ export function EmptyNote({ children, className }: { children: ReactNode; classN
   );
 }
 
-/** A command as the person would type it; `copy` is the text copied when it differs. */
 export function CommandLine({
   text,
   copy = text,

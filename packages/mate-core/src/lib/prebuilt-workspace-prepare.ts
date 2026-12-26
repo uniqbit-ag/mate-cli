@@ -15,15 +15,10 @@ export type PreparePrebuiltWorkspaceResult =
   | { ok: false; workspacePath: string; failures: string[] };
 
 export const prebuiltWorkspaceDeps = {
-  /** Filesystem-only: a plain recursive copy, never a package manager or an install script. */
   copy: (source: string, destination: string) =>
     fs.cp(source, destination, { recursive: true, force: true, errorOnExist: false }),
 };
 
-/**
- * Content identity of an installed tree: a version match is not enough, since
- * two bundles can pin the same versions and still differ.
- */
 export async function fingerprintWorkspace(root: string): Promise<string> {
   const hash = crypto.createHash("sha256");
   const walk = async (dir: string, prefix: string): Promise<void> => {
@@ -76,10 +71,8 @@ async function exists(target: string): Promise<boolean> {
 
 /**
  * Copies a validated prebuilt workspace into the companion's machine-local
- * workspace. Presents nothing, waits for nothing, reads no selection and
- * writes none. A changed bundle is staged and validated before it replaces the
- * framework-owned generated workspace; any failure leaves the existing
- * workspace exactly as it was.
+ * workspace. A changed bundle is staged and validated before it replaces the
+ * existing workspace; any failure leaves the existing workspace as it was.
  */
 export async function preparePrebuiltWorkspace(
   companionPath: string,

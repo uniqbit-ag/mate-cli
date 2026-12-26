@@ -1,12 +1,3 @@
-/**
- * Stable Mate launch environment contract shared by the CLI (writer) and the
- * OpenCode runtime plugins (readers). The CLI materializes these variables for
- * every managed session; plugins must consume them through this module instead
- * of hard-coding variable names.
- *
- * Only a non-empty `MATE_ARTIFACT_PATH` marks "a Mate launch configured this
- * process"; every launch writes it. The other names carry data.
- */
 export const MATE_ENV = {
   frameworkName: "MATE_NAME",
   version: "MATE_VERSION",

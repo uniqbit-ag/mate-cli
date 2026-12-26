@@ -9,7 +9,6 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : u
 
 export const Route = createFileRoute("/vault")({
   staticData: { view: "vault" },
-  // Forgiving like the server's parsing: an unknown mode is read.
   validateSearch: (raw: { path?: unknown; dir?: unknown; mode?: unknown }): VaultSearch => ({
     ...(text(raw.path) ? { path: text(raw.path) } : {}),
     ...(text(raw.dir) ? { dir: text(raw.dir) } : {}),
@@ -39,7 +38,6 @@ function VaultRoute() {
     <VaultLayout
       companion={search.companion}
       rootName={rootName}
-      writable={shell.writable}
       search={{ path: search.path, dir: search.dir, mode: search.mode }}
     />
   );

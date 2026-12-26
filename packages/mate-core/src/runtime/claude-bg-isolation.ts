@@ -66,10 +66,6 @@ function settingsFlagValue(flags: readonly unknown[], index: number): unknown {
   return undefined;
 }
 
-/**
- * The isolation a background job was started with: its own (e.g. `none` for a
- * backgrounded REPL), else the last `--settings` it was launched with that sets one.
- */
 function jobIsolation(jobDir: string, diagnostics: string[]): Isolation | undefined {
   const state = readJson(path.join(jobDir, "state.json")) as {
     bgIsolation?: unknown;

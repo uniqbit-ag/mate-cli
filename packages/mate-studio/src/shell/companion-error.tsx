@@ -25,10 +25,6 @@ interface CompanionErrorProps {
   reason: string;
 }
 
-/**
- * A companion that could not be read costs its content, never the page: the
- * selector stays rendered around this so another companion can be reached.
- */
 export function CompanionError({ companionPath, reason }: CompanionErrorProps) {
   return (
     <ErrorCard title="Could not read this companion">

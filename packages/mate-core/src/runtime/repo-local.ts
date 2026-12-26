@@ -20,9 +20,7 @@ export function repoLocalFrameworkPath(repoPath: string): string {
 
 /**
  * Where the Companion Repository is reachable from inside the Working
- * Repository by ordinary path traversal. Spelled here rather than beside the
- * writer so a synchronous reader — a hook, a shell — names it without loading
- * the projection owner.
+ * Repository by ordinary path traversal.
  */
 export function companionLinkPath(repoPath: string): string {
   return path.join(repoLocalDirPath(repoPath), "companion");
@@ -36,7 +34,6 @@ export function mirroredUmbrellaOf(folder: string): string | null {
   return path.join(path.dirname(parent), name.slice(0, -".worktrees".length));
 }
 
-/** A linked non-Git `<umbrella>.worktrees/<id>` folder: an umbrella's mirrored worktree. */
 function isMirroredWorktree(folder: string): boolean {
   return (
     mirroredUmbrellaOf(folder) !== null &&
@@ -51,8 +48,7 @@ function isMirroredWorktree(folder: string): boolean {
  * worktree never reads the main worktree's `.mate/`. A main worktree or a
  * submodule walks on, so a submodule still resolves to the outer repository.
  * A linked worktree directly in a mirrored worktree also yields that folder,
- * which serves it as an Umbrella Repository serves its children. Shared by the
- * async and sync registry walks so the two cannot land on different ancestors.
+ * which serves it as an Umbrella Repository serves its children.
  */
 export function* ancestorDirectories(cwd: string): Generator<string> {
   let dir = path.resolve(cwd);
@@ -74,18 +70,12 @@ export interface RepoLocalRegistryFile {
   registryPath: string;
 }
 
-/**
- * Synchronous sibling of `findRepoLocalRegistryFile`. Differs only in I/O;
- * hooks and shells that cannot await resolve their Projection Root through it.
- */
 export function findRepoLocalRegistryFileSync(cwd: string): RepoLocalRegistryFile | null {
   for (const dir of ancestorDirectories(cwd)) {
     const candidate = repoLocalRegistryPath(dir);
     try {
       if (fs.statSync(candidate).isFile()) return { repoRoot: dir, registryPath: candidate };
-    } catch {
-      // keep walking up
-    }
+    } catch {}
   }
   return null;
 }

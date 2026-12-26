@@ -1,5 +1,3 @@
-/** A fake machine for the hook tests; each test uses its own paths, so none sees another's state. */
-
 import { mock } from "claude-code/testing";
 import type { FsEntry, On, PromptAutocompleteResult, PromptMentionResult } from "claude-code";
 
@@ -36,10 +34,8 @@ export type MateAnswer = { stdout: string; exitCode?: number } | "missing" | "ti
 
 export type MateRun = { argv: string[]; cwd?: string; timeoutMs?: number };
 
-/** The launcher in the default home, `/home/me`. */
 export const LAUNCHER = "/home/me/.mate/runtime/bin/mate";
 
-/** What a Mate without the folder in its projections answers. */
 export const NOT_WRAPPED: MateAnswer = {
   stdout: JSON.stringify({ protocol: 1, error: { code: "not-wrapped", message: "no projection" } }),
   exitCode: 1,
@@ -60,7 +56,6 @@ export type Setup = {
   sessionRoot?: string;
   /** Rows from other plugins returned by `next`, or none when absent. */
   upstreamSuggestions?: PromptAutocompleteResult["suggestions"];
-  /** Simulates a failed session lookup. */
   sessionError?: string;
   /** The main working tree's root, as `$.session.repo()` answers; no repository when absent. */
   repoRoot?: string;
@@ -68,9 +63,7 @@ export type Setup = {
   git?: Record<string, Git>;
   /** What the engine's own read of a mention resolves to; a file when absent. */
   mentionResult?: PromptMentionResult;
-  /** Directory listings supplied directly for large traversal fixtures. */
   listingOverrides?: Record<string, FsEntry[]>;
-  /** Folders that are there but cannot be listed. */
   unlistable?: string[];
   /** Runs after each `fs.stat` answers, with the disk to change: a link repointed mid-lookup. */
   afterStat?: (path: string, disk: Record<string, Node>) => void;
@@ -109,7 +102,6 @@ export function world(on: On, setup: Setup) {
   mock.env(on, { HOME: "/home/me", ...setup.env });
   const clock = mock.clock(on);
 
-  /** Where a path lands, every link followed; undefined past ten hops. */
   const landing = (path: string, hops = 0): string | undefined => {
     let at = "";
     for (const part of path.split("/").filter(Boolean)) {

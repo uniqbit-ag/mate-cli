@@ -1,7 +1,3 @@
-/**
- * Reads the publication trailers of a type that keeps no archive. Lives under `runtime/`
- * because the session-start sync needs it and may not import `lib/`.
- */
 import { outputLines, type CompanionGit } from "./companion-git";
 
 /**

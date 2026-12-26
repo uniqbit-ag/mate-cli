@@ -36,7 +36,6 @@ export function DeliveryPathView({
   payload: Pick<StudioCompanionPayload, "skills" | "topology"> &
     Partial<Pick<StudioCompanionPayload, "workflow" | "workflowProblems">>;
   counts?: StageCounts;
-  /** The companion's changes at each node, listed beside the graph. */
   changesByStage?: StageChanges[];
 }) {
   const plan = workflowPlan({
@@ -58,14 +57,12 @@ export function DeliveryPathView({
         onSchemaChange={setSchema}
         counts={counts}
         changesByStage={changesByStage}
-        // An invalid declaration comes with the built-in path, whose steps do not run.
         stepsKnown={!payload.workflowProblems?.length}
       />
     </section>
   );
 }
 
-/** The graph on the page; one stage's detail opens in the slide-over panel. */
 function PathBody({
   path,
   paths,
@@ -185,13 +182,11 @@ function PathBody({
 
 const overviewId = (path: WorkflowPath): string => `workflow-${path.schema}-overview`;
 
-/** A review group is named for what its changes wait for; any other node for its stage. */
 const countName = (node: string, label: string, count: number): string =>
   node.startsWith("reviews")
     ? `${count} ${count === 1 ? "change waits" : "changes wait"} for review`
     : `${count} ${count === 1 ? "change" : "changes"} at ${label}`;
 
-/** How many of the companion's changes are at a node; named for assistive technology. */
 function CountBadge({ count, name }: { count: number | undefined; name: string }) {
   if (!count) return null;
   return (
@@ -205,11 +200,6 @@ function CountBadge({ count, name }: { count: number | undefined; name: string }
   );
 }
 
-/**
- * Stage buttons are the only announced part: their document order is the stage order. Bands,
- * edges, and marks are decorative and hidden from assistive technology. Without `onSelect`
- * nodes are plain labels.
- */
 function WorkflowGraphView({
   path,
   label = "Delivery Path map",
@@ -335,13 +325,11 @@ function WorkflowGraphView({
   );
 }
 
-/** The label of the review stage a group's reviews belong to. */
 function groupLabel(steps: readonly WorkflowStep[]): string {
   const [first] = steps;
   return first?.kind === "human" ? first.groupLabel : "Human review";
 }
 
-/** Explains the graph's visual marks; the panel states the same facts per stage. */
 function GraphLegend() {
   return (
     <ul className="workflow-graph-legend" aria-hidden="true">
@@ -408,10 +396,6 @@ function GraphLayer({ graph }: { graph: WorkflowGraph }) {
   );
 }
 
-/**
- * `box` marks a standalone node; stages inside the review group share its box. `plain` renders
- * a label, for a map that opens nothing.
- */
 function NodeLink({
   step,
   box,
@@ -434,11 +418,9 @@ function NodeLink({
   };
   const body = (
     <>
-      {/* The legend explains the dot; the panel names the badge in words. */}
       {step.badges.includes("openspec") ? (
         <span className="workflow-graph-openspec" aria-hidden="true" />
       ) : null}
-      {/* Inside the review group the group names the action, so only the artifact shows. */}
       {step.kind === "human" ? step.artifact : step.label}
     </>
   );
@@ -456,7 +438,6 @@ function NodeLink({
   );
 }
 
-/** One stage in the panel: what it does, how it runs, and the changes at it. */
 function StageDetail({
   step,
   stepsKnown,
@@ -464,7 +445,6 @@ function StageDetail({
   children,
 }: {
   step: WorkflowStep;
-  /** False when the declaration is invalid, so the stage's steps are not listed. */
   stepsKnown: boolean;
   changes: string[];
   children?: ReactNode;
@@ -517,7 +497,6 @@ function StageDetail({
         <PanelSection title="Steps" aside={step.source}>
           <ol className="workflow-stage-steps m-0 grid list-decimal gap-1 pl-5 text-sm">
             {step.steps.map((entry, index) => (
-              // A chain may name one skill twice.
               // oxlint-disable-next-line react/no-array-index-key
               <li key={`${index}-${entry.skill}`}>
                 <code className="font-mono">{entry.skill}</code>

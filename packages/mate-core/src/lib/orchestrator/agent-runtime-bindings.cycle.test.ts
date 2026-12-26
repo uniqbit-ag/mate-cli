@@ -3,16 +3,10 @@ import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
-/**
- * The bindings module wires each runtime's modules; none of them may import it back, at any depth.
- * Type-only and dynamic imports are exempt: they load nothing at import time.
- */
-
 const BINDINGS = path.join(import.meta.dir, "agent-runtime-bindings.ts");
 
 const STATIC_IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:[^;'"]*?\s+from\s+)?["']([^"']+)["']/gm;
 
-/** Relative value-import specifiers of a module. */
 function valueImports(source: string): string[] {
   return [...source.matchAll(STATIC_IMPORT)]
     .map((match) => match[1]!)
@@ -26,7 +20,6 @@ function resolveModule(from: string, spec: string): string | undefined {
   );
 }
 
-/** The shortest import chain from `start` back to itself, or `undefined` when there is none. */
 function findCycle(
   start: string,
   importsOf: (file: string) => readonly string[],

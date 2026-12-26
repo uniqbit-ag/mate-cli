@@ -2,24 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { hookGroupKey, type ClaudeHookGroup } from "../../../runtime/claude-hook-group";
-
-// Structurally matches `McpServerDescriptor` from ../plugin; declared here so
-// the format module stays dependency-free of the plugin contract (which
-// imports hook types from this module).
-export interface McpEntryDescriptor {
-  name: string;
-  command?: string;
-  args?: string[];
-  url?: string;
-  transport?: "http" | "sse";
-  env?: Record<string, string>;
-  envRefs?: string[];
-  headerRefs?: Record<string, { prefix: string; variable: string }>;
-}
+import type { McpServerDescriptor } from "../plugin";
 
 /** Literal `env` plus each reference rendered by `ref`; undefined when there is neither. */
 export function mcpEntryEnvironment(
-  descriptor: McpEntryDescriptor,
+  descriptor: McpServerDescriptor,
   ref: (variable: string) => string,
 ): Record<string, string> | undefined {
   if (!descriptor.env && !descriptor.envRefs?.length) return undefined;
@@ -31,7 +18,7 @@ export function mcpEntryEnvironment(
 
 /** Header references rendered by `ref`; undefined when there are none. */
 export function mcpEntryHeaders(
-  descriptor: McpEntryDescriptor,
+  descriptor: McpServerDescriptor,
   ref: (variable: string) => string,
 ): Record<string, string> | undefined {
   const entries = Object.entries(descriptor.headerRefs ?? {});
@@ -42,11 +29,6 @@ export function mcpEntryHeaders(
 }
 
 const claudeRef = (variable: string) => `\${${variable}}`;
-
-// Claude runtime config format primitives: parse/merge/serialize for
-// `settings.local.json` (hook maps, permissions) and `.mcp.json`. Which hook
-// groups are Mate-managed lives here too, because the companion-side reconcile
-// and the working-repo projection entry must strip the same set.
 
 export { hookGroupKey, type ClaudeHookGroup } from "../../../runtime/claude-hook-group";
 
@@ -99,18 +81,12 @@ export function filterClaudeHookGroups(
   return filtered;
 }
 
-// Command substrings that mark a hook group as Mate-managed. The mate plugin
-// hooks (validate-artifact-path, mate-session-banner) now ship in the bundled
-// Claude plugin, and the retired mate-artifact-finish.sh archive hook and
-// react-doctor.sh post-edit scan are gone entirely; their markers are retained
-// migration-only so stale managed groups written by earlier releases keep being
-// stripped, and are never re-added.
+const RETIRED_MANAGED_HOOK_MARKERS = ["react-doctor.sh", "mate-artifact-finish.sh", "tokensave"];
+
 const MANAGED_HOOK_MARKERS = [
   "validate-artifact-path",
   "mate-session-banner",
-  "react-doctor.sh",
-  "mate-artifact-finish.sh",
-  "tokensave",
+  ...RETIRED_MANAGED_HOOK_MARKERS,
 ];
 
 export function isManagedHookGroup(group: ClaudeHookGroup, extraMarkers: string[] = []): boolean {
@@ -147,13 +123,10 @@ export async function readClaudeSettings(settingsPath: string): Promise<ClaudeSe
     if (parsed && typeof parsed === "object") {
       return parsed as ClaudeSettings;
     }
-  } catch {
-    // Absent or unparseable — start from an empty object.
-  }
+  } catch {}
   return {};
 }
 
-/** The exact bytes a settings document is written as; comparable against a read. */
 export function serializeClaudeSettings(settings: ClaudeSettings): string {
   return JSON.stringify(settings, null, 2) + "\n";
 }
@@ -175,9 +148,7 @@ export async function readClaudeMcpConfig(
     if (parsed && typeof parsed === "object") {
       return { present: true, config: parsed as ClaudeMcpConfig };
     }
-  } catch {
-    // Absent or unparseable — start from an empty object.
-  }
+  } catch {}
   return { present: false, config: {} };
 }
 
@@ -188,8 +159,7 @@ export async function writeClaudeMcpConfig(
   await fs.writeFile(mcpConfigPath, JSON.stringify(config, null, 2) + "\n", "utf8");
 }
 
-/** Map a provider-agnostic MCP descriptor to Claude's `.mcp.json` entry shape. */
-export function toClaudeMcpEntry(descriptor: McpEntryDescriptor): Record<string, unknown> {
+export function toClaudeMcpEntry(descriptor: McpServerDescriptor): Record<string, unknown> {
   if (descriptor.url) {
     const headers = mcpEntryHeaders(descriptor, claudeRef);
     return {

@@ -11,7 +11,6 @@ import {
   type ShellRunner,
 } from "./mate";
 
-/** Answers each command line by its first matching prefix; records every call. */
 function shell(routes: Array<[string, { code?: number; stdout?: string; stderr?: string }]>) {
   const calls: string[] = [];
   const envs = new Map<string, Record<string, string> | undefined>();
@@ -26,7 +25,6 @@ function shell(routes: Array<[string, { code?: number; stdout?: string; stderr?:
 
 const agents = (entries: unknown[]) => JSON.stringify(entries);
 
-/** The launch carries the in-place settings, so the session edits where it starts. */
 const LAUNCH = `mate 'claude' '--' '--bg' '--settings' '${IN_PLACE_SETTINGS}'`;
 
 describe("Claude background sessions", () => {
@@ -59,7 +57,6 @@ describe("Claude background sessions", () => {
       sessionId: "c25175db-b143-438a",
     });
     expect(calls).toContain(LAUNCH);
-    // Only the launch is marked: a daemon `claude agents` cold-starts must not inherit it.
     expect(envs.get(LAUNCH)).toEqual({ MATE_SESSION_ORIGIN: "editor" });
     expect(envs.get("claude agents --json --all")).toBeUndefined();
   });

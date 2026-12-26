@@ -1,12 +1,10 @@
 import { FRAMEWORK_NAME } from "../../framework";
+import type { EngineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
 import { YamlFileStore } from "./yaml-file-store";
 import { frameworkConfigPath } from "../../runtime/framework";
+import { isRecord } from "../../runtime/is-record";
 
-/**
- * Raw view of `framework.yaml`: `ConfigStore.load()` merges defaults, so saving
- * its result would add keys the companion never declared.
- */
 class RawFrameworkConfigStore extends YamlFileStore<Record<string, unknown>> {
   protected onMissing(): Promise<Record<string, unknown>> {
     return Promise.resolve({});
@@ -15,6 +13,14 @@ class RawFrameworkConfigStore extends YamlFileStore<Record<string, unknown>> {
 
 function rawStore(companionPath: string): RawFrameworkConfigStore {
   return new RawFrameworkConfigStore(frameworkConfigPath(companionPath));
+}
+
+/** The declared `engines.mate`, read without validating the rest of `framework.yaml`. */
+export async function readEngineRange(companionPath: string): Promise<string | undefined> {
+  const raw: unknown = await rawStore(companionPath).load();
+  const engines = isRecord(raw) ? raw.engines : undefined;
+  const range = isRecord(engines) ? engines[FRAMEWORK_NAME] : undefined;
+  return typeof range === "string" ? range : undefined;
 }
 
 /** Sets `engines.mate` to `range`. Returns true when the file was rewritten. */
@@ -32,7 +38,10 @@ export async function writeEngineFloor(companionPath: string, range: string): Pr
  * version; a floor already at or above it, or a range that does not parse,
  * is left alone. Returns true when the file was rewritten.
  */
-export async function raiseEngineFloor(companionPath: string, version: string): Promise<boolean> {
+export async function raiseEngineFloor(
+  companionPath: string,
+  version: EngineFloor,
+): Promise<boolean> {
   const raw = (await rawStore(companionPath).load()) ?? {};
   const raised = raisedEngineRange(raw.engines, version);
   return raised === null ? false : writeEngineFloor(companionPath, raised);

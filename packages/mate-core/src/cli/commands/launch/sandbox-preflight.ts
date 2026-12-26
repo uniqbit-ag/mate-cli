@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { openSpecConfigDir, openSpecDataDir } from "../../../lib/orchestrator/openspec-store";
 import { mateHome, runtimeMateBin } from "../../../runtime/runtime-directory";
+import { errnoCode } from "../../../runtime/errno";
 
 export type AccessFn = (target: string, mode: number) => Promise<void>;
 
@@ -20,8 +21,7 @@ function profileEntry(target: string, homedir: string): string {
 /**
  * A sandboxed pi (nono) without a grant on `~/.mate` cannot run the `mate` shim, so
  * every workflow step fails with "Operation not permitted". Warns with the profile
- * entries that fix it; a missing path is not a sandbox block, and the profile stays
- * the user's to edit.
+ * entries that fix it; a missing path is not a sandbox block.
  */
 export async function sandboxAccessWarning(
   options: { home?: string; access?: AccessFn; env?: NodeJS.ProcessEnv } = {},
@@ -43,7 +43,7 @@ export async function sandboxAccessWarning(
         await access(target, mode);
         return undefined;
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errnoCode(error);
         return code === "EPERM" || code === "EACCES" ? target : undefined;
       }
     }),

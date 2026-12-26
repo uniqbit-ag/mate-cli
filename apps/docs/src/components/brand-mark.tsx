@@ -1,6 +1,5 @@
 import { withBase } from "@/lib/base";
 
-/** The kit's horizontal lockup; the `dark` class on <html> picks the on-dark version. */
 export function BrandMark() {
   return (
     <span className="inline-flex items-center">

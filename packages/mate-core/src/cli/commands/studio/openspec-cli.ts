@@ -1,5 +1,6 @@
 import { runOpenSpec, type OpenSpecRun, type RunOpenSpec } from "../../../lib/openspec-cli";
 import type { OpenSpecValidationReport } from "../../../lib/openspec-validation";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface OpenSpecFailure {
   command: string;
@@ -12,10 +13,8 @@ export interface OpenSpecCliDeps {
   run?: RunOpenSpec;
 }
 
-/** The Capability whose CLI produces the workflow a companion's changes move through. */
 export const WORKFLOW_CAPABILITY_ID = "openspec";
 
-/** Upper bound on one collection call; a hung CLI must not hold a request open. */
 const OPENSPEC_TIMEOUT_MS = 60_000;
 
 function firstJsonValue(stdout: string): unknown {
@@ -53,7 +52,7 @@ export async function readOpenSpecJson<T>(
   } catch (error) {
     return {
       ok: false,
-      failure: { command, reason: error instanceof Error ? error.message : String(error) },
+      failure: { command, reason: errorMessage(error) },
     };
   }
 

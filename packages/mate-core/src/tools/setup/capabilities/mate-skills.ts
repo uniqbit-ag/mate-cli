@@ -10,7 +10,6 @@ import type {
 } from "../plugin";
 import { getSharedSkillsDir, isSharedSkillRootActive } from "../providers/agents-skill-root";
 
-/** Mate skills without a pre-seeded `Skill(...)` permission. */
 const UNPERMITTED: ReadonlySet<string> = new Set(["mate-create-report"]);
 
 const claudeSkillsDir = (companionPath: string) => path.join(companionPath, ".claude", "skills");
@@ -23,10 +22,6 @@ async function teardownRoot(
   await teardownMateSkills(skillsDir, companionPath, recorder, MATE_CORE_SKILLS);
 }
 
-/**
- * Mate's general skills, which need no workflow: deployed for every companion, never selected
- * and never saved to `framework.yaml`. OpenSpec's own skills come with the openspec capability.
- */
 export function createMateSkillsPlugin(): CapabilityPlugin {
   return {
     id: "mate-skills",
@@ -45,7 +40,6 @@ export function createMateSkillsPlugin(): CapabilityPlugin {
         },
       };
     },
-    // Copies are regenerated on every sync, so they are never committed.
     gitignoreEntries: () => skillIgnoreEntries(MATE_CORE_SKILLS),
     persistGitignoreEntries: true,
     async apply(ctx) {

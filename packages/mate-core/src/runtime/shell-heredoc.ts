@@ -7,13 +7,15 @@ export const HEREDOC_MARKER = /^<<-?\s*(['"]?)([\w.-]+)\1/;
  * place to the state at the end.
  */
 export function commandTextMask(text: string, spans: string[] = []): boolean[] {
-  return scanCommandText(text, spans, true);
+  return scanCommandText(text, spans, "ambiguousIsCommand");
 }
 
 const NO_COMMAND_SPANS = new Set(["'", "$'", '"', "((", "$((", "$["]);
 
-// The heredoc scan passes false: a marker found by mistake hides the lines after it from every guard.
-function scanCommandText(text: string, spans: string[], ambiguousIsCommand: boolean): boolean[] {
+type AmbiguousTextMode = "ambiguousIsCommand" | "ambiguousIsText";
+
+function scanCommandText(text: string, spans: string[], mode: AmbiguousTextMode): boolean[] {
+  const ambiguousIsCommand = mode === "ambiguousIsCommand";
   const mask = Array.from({ length: text.length }, () => false);
   const closes = new Map<number, number>();
   let wordStart = startsWords(spans.at(-1));
@@ -142,7 +144,7 @@ function quoteEnd(text: string, start: number, escapes: boolean): number {
 
 function heredocTerminators(line: string, spans: string[]): string[] {
   const terminators: string[] = [];
-  const isCommand = scanCommandText(line, spans, false);
+  const isCommand = scanCommandText(line, spans, "ambiguousIsText");
   for (let i = 0; i < line.length; i++) {
     if (!isCommand[i] || line[i] !== "<" || line[i + 1] !== "<") continue;
     if (line[i + 2] === "<") {
@@ -166,7 +168,6 @@ export interface HeredocBody {
   text: string;
 }
 
-/** The command's own lines and each heredoc body, split in one pass. */
 function splitHeredocs(command: string): { kept: string[]; bodies: HeredocBody[] } {
   const kept: string[] = [];
   const bodies: HeredocBody[] = [];

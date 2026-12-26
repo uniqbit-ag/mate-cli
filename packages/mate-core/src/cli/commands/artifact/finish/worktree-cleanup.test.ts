@@ -82,4 +82,23 @@ describe("cleanUpCompletedWorksets", () => {
     expect(ran).toBe(false);
     expect(calls).toEqual([{ id: "acme-login", changes: [ANCHOR] }]);
   });
+
+  test("starts one deletion per repository area across several Worksets", async () => {
+    const started: string[] = [];
+    const areas = ["/acme/web/.git/mate-trash", "/acme/api/.git/mate-trash"];
+    await cleanUpCompletedWorksets(
+      "/acme/companion",
+      [{ anchor: ANCHOR }, { anchor: "2026-11-05-acme-signup" }],
+      {
+        readWorksets: async () => ({ worksets: [], problems: [] }),
+        pruneWorktrees: async (_companion, _targets, pruneDeps) => {
+          for (const area of areas) pruneDeps?.deleteInBackground?.(area);
+          return EMPTY;
+        },
+        deleteInBackground: (area) => void started.push(area),
+      },
+    );
+
+    expect(started).toEqual(areas);
+  });
 });

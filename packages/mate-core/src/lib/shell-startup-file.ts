@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../framework";
+import { readFileIfExists } from "../runtime/read-file-if-exists";
 import { removeEmptiedFile, writeAtomicThroughLink } from "../runtime/write-atomic";
 
 const START = `# ${FRAMEWORK_NAME} managed: completion start`;
@@ -24,13 +25,8 @@ interface StartupFile {
 
 /** The text of `file`, or null without one. Another encoding than UTF-8 would not survive an edit. */
 export async function readUtf8File(file: string): Promise<string | null> {
-  let bytes: Buffer;
-  try {
-    bytes = await fs.readFile(file);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
+  const bytes = await readFileIfExists(file);
+  if (bytes === null) return null;
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
@@ -57,10 +53,8 @@ function parse(file: string, text: string): StartupFile {
 
 /** Whether `file` names the block, in UTF-8 or UTF-16 and also when its end is missing. */
 export async function namesManagedBlock(file: string): Promise<boolean> {
-  const bytes = await fs.readFile(file).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return Buffer.alloc(0);
-    throw error;
-  });
+  const bytes = await readFileIfExists(file);
+  if (bytes === null) return false;
   return bytes.includes(START) || bytes.includes(Buffer.from(START, "utf16le"));
 }
 

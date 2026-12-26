@@ -21,12 +21,12 @@ import {
 import { collectStudioInventory, type StudioInventory } from "./inventory";
 import { assembleCompanionPayload, type StudioCompanionResponse } from "./payload";
 import { createReportStore, isReportId, REPORT_LIMITS, type ReportStore } from "./reports";
-import { ConfigError } from "../../../lib/orchestrator/types";
 import { WorksetError } from "../../../lib/workset/record";
 import type { PluginService, StudioSocketHandler } from "../../../tools/setup/service";
 import { collectStudioServices } from "./companion-services";
 import { addCompanionByPath, addCompanionByUrl } from "./companion-add";
 import { LiveSessions } from "./live-sessions";
+import { STUDIO_RESTART_BUILD_CHANGED, STUDIO_RESTART_HEADER } from "./connection";
 import {
   guardedSocket,
   type MatchedServiceRoute,
@@ -82,7 +82,7 @@ import { ChatTurns } from "../../../lib/studio-chat/turns";
 import type { SpecGraphCache } from "./graph";
 import { createStudioSnapshotCache, type StudioSnapshotCache } from "./snapshot";
 import type { StudioPage } from "./views/model";
-import { createVaultManager, resolveVaultPath, VaultPathError, type VaultManager } from "./vault";
+import { createVaultManager, resolveVaultPath, type VaultManager } from "./vault";
 import {
   DEFAULT_DETACH_MINUTES,
   TerminalRegistry,
@@ -90,7 +90,6 @@ import {
   type TerminalRegistryOptions,
 } from "./terminal";
 import type { StudioServices } from "./services";
-import type { UsageCache } from "../../../lib/usage/cache";
 import { createWorkServices } from "./work";
 import { studioAppAsset, type StudioApp } from "./studio-app";
 import { terminalAsset } from "./terminal-assets";
@@ -107,7 +106,6 @@ const STUDIO_APP_CALL_PREFIX = "/_serverFn/";
 
 /** The socket Bun hands a WebSocket handler; `data` is what the upgrade attached. */
 export interface StudioSocket {
-  /** A terminal connection, or a service's socket. */
   data: { connection?: TerminalConnection; service?: StudioSocketHandler };
   send(data: string | Uint8Array): number;
   getBufferedAmount(): number;
@@ -162,7 +160,6 @@ export interface StudioServerDeps {
   snapshots?: StudioSnapshotCache;
   vault?: VaultManager;
   reports?: ReportStore;
-  usage?: UsageCache;
   /** Where the Friction Log and Switch live; the user's home when absent. */
   homeDir?: string;
   terminal?: Partial<TerminalRegistryOptions>;
@@ -179,7 +176,6 @@ export interface StudioServerDeps {
 export interface StudioServerOptions {
   port?: number;
   hostname?: string;
-  writable?: boolean;
   invocation?: StudioInvocation;
   terminal?: boolean;
   allowedHosts?: string[];
@@ -197,17 +193,20 @@ export interface StudioServerOptions {
   noGit?: boolean;
   /** Which Studio modes are enabled; `standard` when absent. Never read from a request. */
   profile?: StudioProfile;
-  /** Studio's built application, loaded by the studio command. */
   app?: StudioApp | null;
 }
 
-/** Answered to a document request when no Studio build is installed; carries no companion data. */
 const MISSING_BUILD_PAGE = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Mate Studio</title></head>
 <body><p>Studio's application build is missing. Run <code>bun run build</code> in <code>packages/mate-studio</code>, then reload.</p></body>
 </html>
 `;
+
+const markedRestart = (response: Response): Response => {
+  response.headers.set(STUDIO_RESTART_HEADER, STUDIO_RESTART_BUILD_CHANGED);
+  return response;
+};
 
 const RESTART_REASON =
   "Studio's files changed on disk since it started, for example because Mate was updated. Stop this Studio and start it again.";
@@ -226,7 +225,6 @@ function html(body: string, status = 200): Response {
   });
 }
 
-/** Answered to a tokenless document request under `serve`; carries no companion data. */
 const TOKEN_REQUIRED_PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Mate Studio</title>
 <meta name="referrer" content="no-referrer"></head>
@@ -238,9 +236,10 @@ open this address with <code>?token=</code> followed by that value.</p></main></
 type RouteKind =
   | { kind: "read"; methods: readonly string[]; private?: boolean }
   | { kind: "chat"; methods: readonly string[] }
-  | { kind: "write"; methods: readonly string[]; writable?: string }
+  | { kind: "write"; methods: readonly string[] }
   | { kind: "terminal"; methods: readonly string[]; privileged: boolean }
-  | { kind: "session"; methods: readonly string[] };
+  | { kind: "session"; methods: readonly string[] }
+  | { kind: "unmounted-service"; methods: readonly string[] };
 
 const ORIGIN_REASON = {
   write: "a change must come from Studio's own page",
@@ -265,20 +264,13 @@ function withoutCors(response: Response): Response {
   });
 }
 
-/** A service route by the access its method declares; a WebSocket is guarded like a write. */
 function serviceRouteKind(matched: MatchedServiceRoute, method: string): RouteKind {
   const access = matched.access;
   if (!access) return { kind: "read", methods: matched.methods };
   if (access.kind === "read") return { kind: "read", methods: [method], private: access.private };
-  if (access.kind === "socket") return { kind: "write", methods: [method] };
-  return {
-    kind: "write",
-    methods: [method],
-    ...(access.writable ? { writable: access.writable } : {}),
-  };
+  return { kind: "write", methods: [method] };
 }
 
-/** Every route core answers, by kind; the rest are reads the application answers. */
 function routeOf(
   url: URL,
   method: string,
@@ -294,8 +286,9 @@ function routeOf(
     return { kind: "chat", methods: ["GET", "HEAD", "PUT", "DELETE"] };
   }
   if (service) return serviceRouteKind(service, method);
-  // A service that is not mounted answers nothing, whatever the method.
-  if (pathname.startsWith(SERVICE_ROUTE_PREFIX)) return { kind: "read", methods: [method] };
+  if (pathname.startsWith(SERVICE_ROUTE_PREFIX)) {
+    return { kind: "unmounted-service", methods: [method] };
+  }
   if (pathname === TERMINAL_SOCKET_ROUTE) {
     return { kind: "terminal", methods: READS, privileged: true };
   }
@@ -305,8 +298,6 @@ function routeOf(
   if (pathname.startsWith(`${TERMINAL_SOCKET_ROUTE}/`)) {
     return { kind: "terminal", methods: READS, privileged: false };
   }
-  // A server function is a read when called with GET and a write when called with POST; the
-  // write path for its changes is checked by the services it calls.
   if (hasApp && pathname.startsWith(STUDIO_APP_CALL_PREFIX) && method === "POST") {
     return { kind: "write", methods: ["POST"] };
   }
@@ -329,10 +320,6 @@ function refused(reason: string, status: number): Response {
   });
 }
 
-/**
- * Sent with every hosted report: opaque origin, no Studio cookie or storage, and
- * no connections beyond the one pinned, integrity-checked diagram runtime.
- */
 const REPORT_CSP = [
   "sandbox allow-scripts allow-modals",
   "default-src 'none'",
@@ -343,7 +330,6 @@ const REPORT_CSP = [
   "connect-src 'none'",
 ].join("; ");
 
-/** A published report as open pages are told of it; carries no path and no content. */
 interface PublishedReport {
   id: string;
   title: string;
@@ -401,14 +387,13 @@ interface StudioFetch {
   (request: Request, server?: StudioUpgrader): Promise<Response | undefined>;
   terminal: TerminalRegistry | null;
   services: StudioServices;
-  /** Settles once every plugin service is mounted. */
   ready: Promise<MountedServices>;
   close(): Promise<void>;
 }
 
 export interface StudioFetchOptions extends Pick<
   StudioServerOptions,
-  "writable" | "launchCompanion" | "noGit" | "detachMinutes" | "profile"
+  "launchCompanion" | "noGit" | "detachMinutes" | "profile"
 > {
   access?: StudioAccess;
   /** Loopback origin the terminal's processes publish to; read at spawn. */
@@ -426,15 +411,6 @@ export interface StudioFetchOptions extends Pick<
   app?: StudioApp | null;
 }
 
-/**
- * The studio request handler. Read endpoints are refused before collection, and
- * the vault save route is the only write path. The response is
- * already correct for the URL that asked for it — the companion, the change,
- * and the view are read from the request rather than reconciled in the browser.
- * Collection is held in one snapshot cache for the life of the handler, so a
- * navigation that only names another view of already-collected state serves it
- * without spawning OpenSpec again.
- */
 export function createStudioFetch(
   deps: StudioServerDeps = {},
   options: StudioFetchOptions = {},
@@ -444,16 +420,12 @@ export function createStudioFetch(
   const snapshots =
     deps.snapshots ?? createStudioSnapshotCache({ assembleCompanionPayload: companion });
   const vault = deps.vault ?? createVaultManager();
-  /** Created on the first Graph request, so other views never load the graph index. */
   let graphs: Promise<SpecGraphCache> | null = null;
-  const writable = options.writable === true;
   const policy = modePolicy(options.profile ?? "standard", { chat: options.localOnly === true });
   const reports = deps.reports ?? createReportStore();
   const env = deps.env ?? process.env;
-  // Created before the terminal and the services, so neither needs the other.
   const sessions = new LiveSessions();
   const launchCompanion = options.launchCompanion ?? null;
-  /** The mounted services; none until they are, and every request waits for them. */
   let services: MountedServices = NO_SERVICES;
   const access =
     options.access ??
@@ -474,15 +446,11 @@ export function createStudioFetch(
           collectInventory: inventory,
           launchCompanion,
           launchableAgents: (companionPath) => agentsFor(companionPath),
-          ...(writable
-            ? {
-                reserveWork: (companionPath, action, subject) =>
-                  work.reserveStart(companionPath, {
-                    kind: action.subject === "change" ? "change" : "workset",
-                    name: subject,
-                  }),
-              }
-            : {}),
+          reserveWork: (companionPath, action, subject) =>
+            work.reserveStart(companionPath, {
+              kind: action.subject === "change" ? "change" : "workset",
+              name: subject,
+            }),
         }),
         mateCommand: process.argv.slice(0, 2),
         sessions,
@@ -501,7 +469,6 @@ export function createStudioFetch(
         ...deps.terminal,
       })
     : null;
-  /** Stores a report for the live terminal session holding the bearer credential. */
   const publishReport = async (request: Request): Promise<Response> => {
     const token = readBearer(request);
     const companionPath = token ? (terminal?.reportCompanion(token) ?? null) : null;
@@ -625,7 +592,6 @@ export function createStudioFetch(
       turn.abandon();
       return json({ reason: `the chat agent did not start: ${errorMessage(error)}` }, 500);
     }
-    // A turn may be quiet while the agent reads; the stream's keep-alives hold the connection.
     server?.timeout?.(request, 0);
     return createUIMessageStreamResponse({
       stream: turn.track(stream),
@@ -666,9 +632,8 @@ export function createStudioFetch(
     return json(chatSession());
   };
 
-  /** One document's model, with the terminal state its address needs. */
   const collectPage = async (url: URL): Promise<StudioPage> => {
-    const page = await collectStudioPage(url, policy, inventory, snapshots, writable);
+    const page = await collectStudioPage(url, policy, inventory, snapshots);
     page.renderedAt = Date.now();
     if (terminal) {
       const target = await effectiveLaunchCompanion(
@@ -685,14 +650,12 @@ export function createStudioFetch(
     return page;
   };
 
-  /** A registered companion by digest, or a refusal the caller reports. */
   const companionPathOf = async (digest: string): Promise<string> => {
     const selected = await selectedCompanion(digest || null, inventory);
     if (!selected) throw new WorksetError(NO_COMPANION);
     return selected.path;
   };
 
-  /** Viewers of a companion's board, by digest; told when an Outcome or run changes. */
   const boardListeners = new Map<string, Set<() => void>>();
   const boardChanged = (digest: string) => {
     for (const notify of boardListeners.get(digest) ?? []) notify();
@@ -700,7 +663,7 @@ export function createStudioFetch(
 
   const serviceHost: StudioServiceHostBase = {
     localOnly: options.localOnly === true,
-    writable,
+    writable: true,
     noGit: options.noGit === true,
     launchCompanion,
     mateCommand: process.argv.slice(0, 2),
@@ -751,7 +714,6 @@ export function createStudioFetch(
       return mounted;
     });
 
-  /** A service route called from inside Studio: the route's `writable` refusal applies. */
   const callService = async (request: Request): Promise<Response> => {
     const current = await ready;
     const url = new URL(request.url);
@@ -761,15 +723,10 @@ export function createStudioFetch(
     if (!guard || guard.kind === "socket") {
       return new Response(`${request.method} is not served here`, { status: 405 });
     }
-    if (guard.kind === "write" && guard.writable && !writable) {
-      return refused(guard.writable, 403);
-    }
     return matched.route.handle(request, { path: matched.path, url, keepOpen: () => {} });
   };
 
-  let usage: Promise<UsageCache> | undefined = deps.usage && Promise.resolve(deps.usage);
   const work = createWorkServices({
-    writable,
     inputFor: async (companionPath, refresh = false) => {
       const url = new URL("http://studio.local/");
       url.searchParams.set(COMPANION_PARAM, companionDigest(companionPath));
@@ -789,7 +746,6 @@ export function createStudioFetch(
   });
 
   const studioServices: StudioServices = {
-    writable,
     services: () => services.summaries(),
     keepsFolder: (companionPath) => {
       const folder = services.companions?.folder;
@@ -824,7 +780,6 @@ export function createStudioFetch(
       return markdownTree(content, filePath);
     },
     vaultSave: async (digest, filePath, content, token) => {
-      if (!writable) throw new VaultPathError("start Studio with --writable to enable saving");
       return vault.save(await companionPathOf(digest), filePath, content, token);
     },
     mcpManager: async (digest) => {
@@ -837,7 +792,6 @@ export function createStudioFetch(
       return previewMcpManager(next, env);
     },
     mcpManagerSave: async (digest, next, token) => {
-      if (!writable) throw new ConfigError("start Studio with --writable to enable saving");
       const { saveMcpManagerView } = await import("./mcp-manager");
       return saveMcpManagerView(await companionPathOf(digest), next, token, env);
     },
@@ -849,17 +803,6 @@ export function createStudioFetch(
     reports: async (digest) => {
       await companionPathOf(digest);
       return reports.list(digest);
-    },
-    usage: async (digest, request) => {
-      const companionPath = await companionPathOf(digest);
-      // A failed load is forgotten so Refresh can retry it.
-      usage ??= import("../../../lib/usage/cache")
-        .then(({ createUsageCache }) => createUsageCache())
-        .catch((error: unknown) => {
-          usage = undefined;
-          throw error;
-        });
-      return (await usage).read(companionPath, request);
     },
     friction: async (digest, { days }) => {
       const companionPath = await companionPathOf(digest);
@@ -890,15 +833,11 @@ export function createStudioFetch(
       return readSkillPreview(await companionPathOf(digest), agent, name, file);
     },
     deleteCompanion: async (digest) => {
-      if (!writable) {
-        throw new CompanionRemovalError("start Studio with --writable to delete companions");
-      }
       const companionPath = await companionPathOf(digest);
       const mounted = await ready;
       const pinned = [launchCompanion, ...mounted.pinnedCompanions()].filter(
         (entry): entry is string => typeof entry === "string" && entry !== "",
       );
-      // Real paths, so a symlinked start path still protects its folder.
       const target = await realOrResolved(companionPath);
       const pinnedReal = await Promise.all(pinned.map((entry) => realOrResolved(entry)));
       if (pinnedReal.includes(target)) {
@@ -906,7 +845,6 @@ export function createStudioFetch(
           "Studio was started for this companion; it is not deleted.",
         );
       }
-      // With a companion source, only a folder in its directory is deleted.
       const folder = mounted.companions?.folder;
       const { deletedFolder } = await deleteRegisteredCompanion(
         companionPath,
@@ -915,7 +853,6 @@ export function createStudioFetch(
       return { deletedFolder };
     },
     addCompanion: async (input) => {
-      if (!writable) return { ok: false, reason: "start Studio with --writable to add companions" };
       const source = (await ready).companions;
       if (source === null) {
         return { ok: false, reason: "adding companions needs a service that provides them" };
@@ -931,6 +868,10 @@ export function createStudioFetch(
   };
   const app = options.app ?? null;
   let buildChanged = false;
+  const hasBuildChanged = async (): Promise<boolean> => {
+    if (!buildChanged && app) buildChanged = !((await app.isCurrent?.()) ?? true);
+    return buildChanged;
+  };
 
   const ownPageRefusal = (
     reason: string,
@@ -948,7 +889,6 @@ export function createStudioFetch(
     return access.hasToken(request) ? null : refused(TOKEN_REASON, 401);
   };
 
-  /** The route's refusal under its kind, decided once before it acts (design D4); `null` lets it act. */
   const refusalFor = (
     route: Exclude<RouteKind, { kind: "session" }>,
     request: Request,
@@ -962,12 +902,13 @@ export function createStudioFetch(
     if (route.kind === "read") {
       return route.private ? ownPageRefusal(ORIGIN_REASON.read, request, acceptedOrigin) : null;
     }
+    if (route.kind === "unmounted-service") return null;
     if (route.kind === "chat") {
       if (!policy.chat) return refused(CHAT_OFF_REASON, 404);
       return ownPageRefusal(ORIGIN_REASON.chat, request, acceptedOrigin);
     }
     if (route.kind === "terminal" && !terminal) {
-      return refused("start Studio with --writable --terminal to enable the terminal", 404);
+      return refused("start Studio with --terminal to enable the terminal", 404);
     }
     const privileged = route.kind === "write" || route.privileged;
     if (privileged && !access.originMatches(request, acceptedOrigin)) {
@@ -978,9 +919,6 @@ export function createStudioFetch(
       !access.hasToken(request)
     ) {
       return refused(TOKEN_REASON, 401);
-    }
-    if (route.kind === "write" && route.writable && !writable) {
-      return refused(route.writable, 403);
     }
     return null;
   };
@@ -1022,7 +960,8 @@ export function createStudioFetch(
     }
 
     if (url.pathname === STUDIO_PING_ROUTE) {
-      return respond(new Response(null, { status: 204, headers: { "cache-control": "no-store" } }));
+      const ping = new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      return respond((await hasBuildChanged()) ? markedRestart(ping) : ping);
     }
 
     if (url.pathname === REPORTS_ROUTE) {
@@ -1082,7 +1021,6 @@ export function createStudioFetch(
       if (asset) return respond(asset);
     }
 
-    // The terminal's asset prefix is core's own, with or without the terminal.
     if (url.pathname.startsWith(TERMINAL_ASSET_PREFIX)) {
       const asset = terminal ? await terminalAsset(url.pathname) : null;
       return respond(asset ?? notFound());
@@ -1149,14 +1087,12 @@ export function createStudioFetch(
       }
     }
 
-    // Everything else is the application's: its documents, views and server functions.
     if (app) {
-      buildChanged ||= !((await app.isCurrent?.()) ?? true);
-      if (buildChanged) {
+      if (await hasBuildChanged()) {
         if (request.headers.get("accept")?.includes("text/html")) {
-          return respond(html(RESTART_PAGE, 503));
+          return respond(markedRestart(html(RESTART_PAGE, 503)));
         }
-        const restart = refused(RESTART_REASON, 503);
+        const restart = markedRestart(refused(RESTART_REASON, 503));
         // TanStack Start's client returns any JSON body as a server function's result; this makes it throw.
         restart.headers.set("x-tss-raw", "thrown");
         return respond(restart);
@@ -1167,7 +1103,6 @@ export function createStudioFetch(
     return respond(notFound());
   };
 
-  // One place for every response, so refusals and the app's documents cannot miss it.
   const handler = async (
     request: Request,
     server?: StudioUpgrader,
@@ -1215,7 +1150,6 @@ function realOrResolved(entry: string): Promise<string> {
   return realpath(entry).catch(() => path.resolve(entry));
 }
 
-/** Server-sent events: `subscribe` gets a send function and returns its unsubscribe. */
 function eventStream(
   greeting: string,
   subscribe: (send: (event: unknown) => void) => () => void,
@@ -1246,7 +1180,6 @@ function eventStream(
   });
 }
 
-/** One stream per page, so a view updates in place instead of reloading (design D7). */
 function studioEvents(
   vault: VaultManager,
   companionPath: string,
@@ -1285,16 +1218,11 @@ function vaultEvents(vault: VaultManager, companionPath: string, requestedPath: 
   );
 }
 
-/**
- * One rendered document's worth of state. An absent or unresolvable companion
- * is not a failure: the page renders the selector and the server keeps serving.
- */
 async function collectStudioPage(
   url: URL,
   policy: StudioModePolicy,
   collectInventory: () => Promise<StudioInventory>,
   snapshots: StudioSnapshotCache,
-  writable: boolean,
 ): Promise<StudioPage> {
   const selection = parse(url, policy);
   const inventory = await collectInventory();
@@ -1306,7 +1234,6 @@ async function collectStudioPage(
     payload: null,
     error: null,
     collectedAt: null,
-    writable,
     vault: null,
     terminal: null,
   };
@@ -1329,11 +1256,6 @@ async function collectStudioPage(
   }
 }
 
-/**
- * Bun's server, reached through `globalThis` rather than an ambient global: the
- * repository typechecks against Node types only, and Studio's dependence on the
- * Bun runtime is a deliberate constraint worth naming here.
- */
 interface BunRuntime {
   serve(options: StudioServeOptions): StudioBoundServer;
 }
@@ -1344,12 +1266,10 @@ function bunServe(options: StudioServeOptions): StudioBoundServer {
   return runtime.serve(options);
 }
 
-/** An IPv6 literal in brackets, as a URL needs it; any other host as it is. */
 function urlHost(hostname: string): string {
   return hostname.includes(":") && !hostname.startsWith("[") ? `[${hostname}]` : hostname;
 }
 
-/** Where a process on this host reaches the server: loopback for wildcard binds. */
 function reportOrigin(hostname: string, port: number): string {
   const wildcard = hostname === "0.0.0.0" || hostname === "::" || hostname === "[::]";
   return `http://${wildcard ? "127.0.0.1" : urlHost(hostname)}:${port}`;
@@ -1363,10 +1283,7 @@ export function localOnly(hostname: string, options: StudioServerOptions): boole
   );
 }
 
-/**
- * A bind failure propagates: the caller reports it and exits rather than
- * opening a browser at a URL nothing answers.
- */
+/** Throws when the bind fails. */
 export function startStudioServer(
   deps: StudioServerDeps = {},
   options: StudioServerOptions = {},
@@ -1386,7 +1303,6 @@ export function startStudioServer(
     tokenless: options.tokenless,
   });
   const fetchHandler = createStudioFetch(deps, {
-    writable: options.writable,
     access,
     publicOrigin: options.publicOrigin,
     reportOrigin: () => reportOrigin(hostname, boundPort),
@@ -1469,12 +1385,7 @@ function subscribeToProcessSignal(signal: string, handler: () => void): () => vo
   return () => process.off(signal as NodeJS.Signals, handler);
 }
 
-/**
- * Holds the invocation open while the server serves, and stops it on the first
- * interrupt. Nothing outlives the invocation: no detached process, no
- * process-identifier file, no registration, and the signal handlers are removed
- * before the promise settles.
- */
+/** Settles once the first SIGINT or SIGTERM has stopped the server; its signal handlers are removed first. */
 export function serveUntilInterrupted(
   server: StudioServerHandle,
   deps: ServeUntilInterruptedDeps = {},

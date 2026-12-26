@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { managedBlockMarkers, managedBlockStartPattern } from "../../runtime/managed-block";
 import { removeEmptiedFile, writeAtomicThroughLink } from "../../runtime/write-atomic";
+import { DROPPED_RETIRED_CAPABILITY_NAMES } from "./retired-capabilities";
 import type {
   InstructionsService,
   McpServerDescriptor,
@@ -14,14 +15,6 @@ import type {
   SetupContext,
   TemplatesService,
 } from "./plugin";
-
-// ---------------------------------------------------------------------------
-// Bookkeeping manifest
-//
-// Records, per plugin, the MCP servers and instruction blocks it registered
-// through the context services. Reconciliation removes exactly the entries a
-// plugin no longer registers (including all of them on teardown).
-// ---------------------------------------------------------------------------
 
 interface PluginServiceRecord {
   mcpServers?: string[];
@@ -42,9 +35,7 @@ async function loadManifest(manifestPath: string): Promise<ContextServicesManife
     if (parsed && typeof parsed === "object" && "plugins" in parsed) {
       return parsed as ContextServicesManifest;
     }
-  } catch {
-    // Absent or unparseable — start fresh.
-  }
+  } catch {}
   return { plugins: {} };
 }
 
@@ -59,10 +50,6 @@ async function saveManifest(
   await fs.mkdir(path.dirname(manifestPath), { recursive: true });
   await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 }
-
-// ---------------------------------------------------------------------------
-// Managed instruction blocks
-// ---------------------------------------------------------------------------
 
 export function instructionBlockKey(pluginId: string, content: string): string {
   const hash = crypto.createHash("sha256").update(content).digest("hex").slice(0, 12);
@@ -80,22 +67,17 @@ export async function upsertManagedBlock(
   let existing = "";
   try {
     existing = await fs.readFile(filePath, "utf8");
-  } catch {
-    // Absent — the block becomes the file's first content.
-  }
+  } catch {}
   const block = `${start}\n${content.trim()}\n${end}\n`;
   if (existing.includes(start)) return;
   const separator = existing.length === 0 || existing.endsWith("\n\n") ? "" : "\n";
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  /** A session-start hook may read the file while another session's prepare rewrites it. */
   await writeAtomicThroughLink(filePath, existing + (existing ? separator : "") + block);
 }
 
 /**
  * Remove every managed block a plugin owns in `filePath`, except blocks whose
- * key is in `keepKeys`. Used by contribution reconciliation: current sections
- * are upserted (content-hashed keys), then stale keys are swept here.
- * Resolves the keys it removed.
+ * key is in `keepKeys`. Resolves the keys it removed.
  */
 export async function removeManagedBlocksForPlugin(
   filePath: string,
@@ -147,15 +129,6 @@ async function removeManagedBlock(
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// Asset resolution (distribution overrides win over core defaults)
-// ---------------------------------------------------------------------------
-
-/**
- * Distribution asset roots mirror core's asset layout: `templates/**`,
- * `playbooks/**`, and `wrappers/bin/*` below the root. Core's own templates
- * live at `src/templates`.
- */
 async function resolveTemplateAsset(
   templatePath: string,
   overrideRoots: string[] = [],
@@ -168,16 +141,10 @@ async function resolveTemplateAsset(
     try {
       await fs.access(candidate);
       return candidate;
-    } catch {
-      // Try the next root in the chain.
-    }
+    } catch {}
   }
   throw new Error(`template not found in any asset root: ${templatePath}`);
 }
-
-// ---------------------------------------------------------------------------
-// Engine-side service mediation
-// ---------------------------------------------------------------------------
 
 export interface HostingProvider {
   id: string;
@@ -341,13 +308,18 @@ export class ContextServiceMediator {
     const manifestPath = getContextServicesManifestPath(ctx.companionPath, frameworkName);
     const manifest = await loadManifest(manifestPath);
 
-    /** A name that moved to another plugin this pass is that plugin's now, never removed. */
     const registeredThisPass = this.registeredMcpServers();
 
     const withdrawn: WithdrawnOwner[] = [];
     for (const pluginId of withdrawnOwners ?? []) {
       const record = manifest.plugins[pluginId];
-      if (!record || this.byPlugin.has(pluginId)) continue;
+      if (
+        !record ||
+        this.byPlugin.has(pluginId) ||
+        DROPPED_RETIRED_CAPABILITY_NAMES.has(pluginId)
+      ) {
+        continue;
+      }
       withdrawn.push({
         pluginId,
         mcpServers: (record.mcpServers ?? []).filter((name) => !registeredThisPass.has(name)),
@@ -392,6 +364,7 @@ export class ContextServiceMediator {
       }
     }
 
+    for (const pluginId of DROPPED_RETIRED_CAPABILITY_NAMES) delete manifest.plugins[pluginId];
     await saveManifest(manifestPath, manifest);
     const recordedMcpServers = new Set(
       Object.values(manifest.plugins).flatMap((record) => record.mcpServers ?? []),

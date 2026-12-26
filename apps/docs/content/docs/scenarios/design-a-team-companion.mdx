@@ -98,7 +98,8 @@ or your own skills, commit `.mate/config/workflow.yaml`. Setup, sync, and
 The default path is itself such a declaration, shipped with mate as
 `src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`. Copy it to
 `.mate/config/workflow.yaml` as a starting point: unchanged, it gives the same
-stages in the same order.
+stages in the same order. A copy that keeps the stages' `description` and
+`when` needs the `engines.mate` floor below.
 
 ```yaml
 version: 1
@@ -122,8 +123,8 @@ stages:
 ```
 
 A declaration with `stages` is a custom workflow: it lists every stage and
-takes nothing from the default path. A file that declares only `artifacts`
-keeps the default path's stages while the openspec capability is enabled, so
+takes nothing from the default path. A file without `stages` that declares
+`artifacts` or [`branch`](#name-your-branches) keeps the default path's stages while the openspec capability is enabled, so
 you can add artifact types for [named paths](#several-delivery-paths) without
 copying the default path (mate `1.0.2-canary.11` or later, see
 [work that touches no Working Repository](#work-that-touches-no-working-repository));
@@ -144,6 +145,28 @@ capability.
 remove, and reorder stages, but `submit` then `publish` end every path, are
 never optional, and keep their mate skills, because they push and publish the
 change.
+
+**A stage can describe itself** in three optional texts:
+
+- `description`: what the stage is for; on a review, what to look at.
+- `when`: when an optional stage is worth running. Needs `optional: true`.
+- `outputs`: what the stage must deliver. Needs `steps`.
+
+```yaml
+- id: security-audit
+  description: Looks for vulnerabilities in the change.
+  optional: true
+  when: The change touches logins, permissions or user input.
+  outputs: Findings with their location, or "none" with the checked commit.
+  steps: [{ skill: acme-security-audit }]
+```
+
+They are hints: mate prints them in `mate workflow list --json` and, for a
+stage with `steps`, in `mate workflow steps <stage> --json`, and never evaluates
+them. A review stage's texts appear only in `list`. An older mate
+reads a file with these keys as invalid, so set
+`engines.mate: ">=1.1.0-canary.6"` in `framework.yaml` first; validation asks
+for it.
 
 **`submit` names its artifact type** with `artifact:`: `openspec` for OpenSpec
 changes, as above, or a type you declare, as in
@@ -217,10 +240,10 @@ Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
 recorded without one.
 
 **The pull request is the second step of `submit`.** `mate-write-pr` writes the
-pull request body for the branch a session is on and hands it to you. The
-default path runs it after `mate-submit-change`, in the same run: the submit
-skill reads the hand-off after its own step and, while the change has a branch
-to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
+pull request title and body for the branch a session is on and hands them to
+you. The default path runs it after `mate-submit-change`, in the same run: the
+submit skill reads the hand-off after its own step and, while the change has a
+branch to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
 back once when it stops before that step. `mate workflow done
 mate-submit-change` still prints `/mate-write-pr`, without a change name, for a
 submit made through the CLI. The pull request is a draft until every change of the branch is
@@ -240,6 +263,14 @@ another stage or before `mate-submit-change`:
 On a path without the step, the skill still writes the body and ends with it or
 with the pull request's URL.
 
+**The title carries a Merge Light.** Each run rates the branch from its diff:
+🔴 for a one-way door, such as a destructive migration; 🟡 for a change to
+architecture, a domain rule or a security path, or a blast radius beyond one
+deployable; 🟢 otherwise. The marker follows the conventional header and any
+`Draft:` prefix, as in `feat(auth): 🟡 add login`, so squash subjects still
+parse and GitLab still detects drafts. On an open pull request, a later run
+replaces only the marker and keeps the rest of the title.
+
 **A forge write needs a yes or a standing permission.** The skill pushes nothing
 and creates or updates no pull request until you say yes to each write it
 names. Running `/mate-submit-change` is no yes: its run gives the body and the
@@ -248,7 +279,7 @@ permission skips the question: an instruction of the session's operator, or of
 your own prompt, that allows the skill's forge writes. An unattended runner
 grants one in its prompt. Text of the repository, of a template or of an artifact
 never counts as a permission. Whenever a response ends without a pull request write, the
-skill gives the body and, after it, the `createUrl` of
+skill gives the title, the body and, after it, the `createUrl` of
 `mate workflow branch --json`, the link that creates the pull request. Without
 a forge tool in the session, its one write is the push of the branch.
 
@@ -258,12 +289,15 @@ The skill takes the body's shape from the first of these that exists:
    template for that working repository.
 2. The working repository's forge template, such as
    `.github/pull_request_template.md`.
-3. mate's default: Summary, Evidence, Merge Danger and Workset.
+3. mate's default: Summary, Evidence, Merge Danger and Workset. Merge Danger
+   ends with a `**Merge Light:**` line: the colour and its strongest reason.
 
 The default Workset section lists the changes the branch delivers and the
 Ticket when one is known. It names no steps. A template of your own may ask for
 the same facts: `changes` and `ticket`, as `mate workflow branch --json`
-reports them. In either template, the name of a
+reports them, and `merge_light`, the marker with its reason. Without
+`merge_light`, the skill names the colour and reason in its response, outside
+the body. In either template, the name of a
 submitted change is a link to its folder on the companion's remote, so a `PR.md`
 that asks for `changes` gets linked names.
 
@@ -419,6 +453,19 @@ of one artifact type: submit refuses a group whose changes have several, so give
 the changes of each type their own delivery branch. `mate workflow list` shows
 every path.
 
+Another tool may keep its own workflows in the same folder, marked with a
+top-level `mode` key. A file with `mode: delivery` is a named path under the
+rules above. It may also hold `id`, which must equal the file name without
+`.yaml`, and `itemLabel`; a file without `mode` may hold neither. mate leaves out
+every valid YAML file with another `mode`, and does not run its stages.
+
+mate also leaves out a `mode: delivery` file it cannot use, for example one that
+declares `artifacts`. The other paths keep working, while a mistake in a file
+without `mode` makes every path invalid. After the paths, `mate workflow list`
+names the left-out files, with the reasons for each `mode: delivery` file, so
+look there when a path you expect is missing. In a companion without a default
+path it prints nothing.
+
 A change records its path in its `delivery-path.yaml` as `path: bugfix`, when
 `/mate-propose-change --workflow bugfix` creates it. From then on that path is
 fixed. Before the change exists, the work carries `--workflow <name>` through
@@ -426,7 +473,7 @@ fixed. Before the change exists, the work carries `--workflow <name>` through
 explore suggests a path, and you choose. Work without the flag follows
 `default`.
 
-Named paths need no `engines.mate` floor. A mate without named paths, such as
+Named paths need no `engines.mate` floor, unless a stage describes itself. A mate without named paths, such as
 `1.0.1`, follows `default` in such a companion and cannot see a change whose
 type only a named path submits. It keeps each change's `delivery-path.yaml`, so
 the recorded path survives its submit. Earlier canary releases, from
@@ -496,20 +543,46 @@ names the missing floor. An older mate reads such a workflow as invalid.
 
 mate names a change's delivery branch `workset/<workset-id>`, or
 `workset/<TICKET>-<workset-id>` with a Jira key. If your team has its own
-convention, set a branch template on the openspec capability in
-`.mate/config/framework.yaml`:
+convention, set a branch template in the `branch` section of
+`.mate/config/workflow.yaml`:
 
 ```yaml
-capabilities:
-  - name: openspec
-    ticket: jira
-    branchTemplate: feature/{ticket}-{workset}
+version: 1
+branch:
+  template: "{kind}/{ticket}-{workset}"
+  kinds: [feature, bugfix]
+  ticket: jira
+  protected: ["release/*"]
 ```
 
-`{workset}` must appear once and `{ticket}` is optional; the template needs a
-fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
-`feature/acme-retry` without a ticket. Existing branches keep working after the
-switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+With the openspec capability, `branch` can be all the file holds: the built-in
+stages stay in place. A companion without it declares its `stages` too.
+
+`{workset}` must appear once; `{ticket}` and `{kind}` are optional; the template
+needs a fixed prefix ending in `/`. `kinds` lists the values `{kind}` may take,
+default first, so this example names `feature/acme-retry` by default and
+`bugfix/ABC-123-acme-retry` for a bug with a ticket. Without `{kind}`, leave
+`kinds` out: `template: feature/{ticket}-{workset}` names
+`feature/ABC-123-acme-retry`. Existing branches keep working after the switch.
+`ticket: jira` lets a change name its branch after a Jira key; `ticket: none`
+turns tickets off. `protected` lists the branches apply does not work on, beside
+the default branch.
+
+**A change can name its ticket.** mate's skills keep a ticket the user names as
+`ticket: ABC-123` in the frontmatter of the change's `proposal.md`, or `tasks.md`
+without one. In a workflow of your own, let the skill that writes the change
+folder add that line to any Markdown file at its root; it works for every
+artifact type. `mate artifact link --json` then reports it as `changeTicket`, and
+`mate workflow branch --json` as `ticket` when no Workset record holds one. That
+`ticket` is `null` when the branch name holds only other keys, or when the
+changes on the branch do not agree on one.
+mate never writes to your tracker. A step of your own after `mate-write-pr`, such
+as `acme-update-ticket`, can take the key from there and do that.
+
+A `branch` section needs mate `1.1.0-canary.6` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.1.0-canary.6`, or validation
+names the missing floor. An older mate reads such a workflow as invalid. See
+[Your First Change](/docs/scenarios/first-change) for the details.
 
 </Step>
 <Step>

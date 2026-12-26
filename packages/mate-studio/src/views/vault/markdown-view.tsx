@@ -62,7 +62,6 @@ function element(node: MdElement, key: number, guideSearch?: StudioSearch): Reac
         </Link>
       );
     }
-    // Only an absolute web address reaches here; it opens without access to the vault page.
     if (a?.href && /^https?:\/\//i.test(a.href)) {
       return (
         <a key={key} href={a.href} target="_blank" rel="noopener noreferrer">
@@ -77,7 +76,6 @@ function element(node: MdElement, key: number, guideSearch?: StudioSearch): Reac
       <input key={key} type="checkbox" checked={!!a?.checked} disabled readOnly aria-label="Task" />
     );
   }
-  // A tag outside the fixed set is shown as its text, never created.
   if (!TAGS.has(node.t)) return <span key={key}>{children}</span>;
   if (guideSearch && a?.id && children)
     children.push(

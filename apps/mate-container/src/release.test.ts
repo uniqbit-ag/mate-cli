@@ -18,7 +18,6 @@ describe("the release tag's inputs pin its own published version", () => {
     const rewritten = withMateVersion(source, "9.9.9");
 
     expect(rewritten).toContain("\nmate:\n  version: 9.9.9\n");
-    // `minimum_compatible` is a different thing and must not move with it.
     expect(rewritten).toContain(`minimum_compatible: ${readImageInputs().mate.minimum_compatible}`);
     expect(rewritten).toContain("# Release-owned image inputs");
     expect(rewritten.split("\n").length).toBe(source.split("\n").length);
@@ -29,7 +28,6 @@ describe("the release tag's inputs pin its own published version", () => {
       fs.readFileSync(path.join(CONTAINER_ROOT, "image-inputs.yaml"), "utf8"),
       "9.9.9",
     );
-    // OpenCode's version is independent of Mate's and stays where it was.
     expect(rewritten).toContain(`version: ${readImageInputs().opencode.version}`);
   });
 
@@ -59,7 +57,6 @@ describe("the release tag's inputs pin its own published version", () => {
     const parsed = JSON.parse(rewritten) as { dependencies: Record<string, string> };
     expect(parsed.dependencies["@uniqbit/mate"]).toBe("9.9.9");
     expect(parsed.dependencies["@uniqbit/mate-core"]).toBe("9.9.9");
-    // A third-party tool has its own version and is not dragged along.
     expect(parsed.dependencies["@fission-ai/openspec"]).toBe("1.13.1");
   });
 
@@ -116,7 +113,6 @@ describe("the release runs the image-input sync", () => {
       };
       const hooks = parsed.hooks?.["after:bump"] ?? [];
       expect(hooks.some((hook) => hook.includes("sync-image-inputs.ts"))).toBe(true);
-      // The package versions have to be settled before the image inputs follow.
       expect(hooks.findIndex((hook) => hook.includes("sync-release-versions"))).toBeLessThan(
         hooks.findIndex((hook) => hook.includes("sync-image-inputs")),
       );
@@ -143,8 +139,6 @@ describe("publication asks for an image only after npm has succeeded", () => {
   });
 
   test("a partial npm failure never reaches the dispatch", () => {
-    // `set -e` fails the publish job on the first failed `npm publish`, and the
-    // image job only runs after the publish job succeeded.
     expect(publish).toContain("set -euo pipefail");
     expect(imageJob).not.toContain("if: always()");
   });
@@ -206,7 +200,6 @@ describe("the image workflow", () => {
     expect(workflow).toContain("linux/amd64");
     expect(workflow).toContain("linux/arm64");
     expect(workflow).toContain("verify-image.ts");
-    // Verification precedes anything an operator could pull.
     expect(workflow.indexOf("verify-image.ts")).toBeLessThan(workflow.indexOf("imagetools create"));
   });
 

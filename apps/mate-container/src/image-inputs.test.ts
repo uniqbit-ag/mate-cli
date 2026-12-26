@@ -34,7 +34,6 @@ describe("release-owned image inputs", () => {
   });
 
   test("carry every distribution-owned runtime package in the prebuilt workspace", () => {
-    /** The Mate OpenCode plugin ships inside mate-core, so context-mode is the only one. */
     expect(Object.keys(inputs.prebuilt_workspace.packages).sort()).toEqual(["context-mode"]);
   });
 
@@ -161,16 +160,21 @@ describe("dependency locks", () => {
     }
   });
 
-  test("the global tool lock pins the Mate, OpenSpec and Context7 versions the inputs declare", () => {
+  test("the global tool lock pins the Mate and OpenSpec versions the inputs declare", () => {
     expect(globalToolsLockDrift(inputs, CONTAINER_ROOT)).toEqual([]);
+  });
+
+  test("the global tool lock does not carry the retired Context7 server", () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(CONTAINER_ROOT, inputs.locks.global_tools!.manifest), "utf8"),
+    ) as { dependencies: Record<string, string> };
+    expect(Object.keys(manifest.dependencies)).not.toContain("@upstash/context7-mcp");
   });
 
   test("the local workspace lock declares exactly the distribution-owned packages", () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(CONTAINER_ROOT, inputs.locks.local_workspace!.manifest), "utf8"),
     ) as { dependencies: Record<string, string> };
-    // Preparation refuses a bundle that declares anything else, or any version
-    // other than the distribution's own pin.
     expect(manifest.dependencies).toEqual(inputs.prebuilt_workspace.packages);
   });
 });
@@ -244,7 +248,6 @@ ${imageExtra}locks:
       `schema: 1
 tools:
   openspec: { detect: openspec, package: "@fission-ai/openspec", version: 1.16.0, source: npm_global }
-  context7: { detect: context7-mcp, package: "@upstash/context7-mcp", version: 4.2.0, source: npm_global }
   skills: { detect: skills, package: skills, version: 1.7.6, source: npm_dependency }
   rtk:
     detect: rtk
@@ -260,7 +263,6 @@ ${manifestExtra}`,
         dependencies: {
           "@uniqbit/mate": "0.20.0",
           "@fission-ai/openspec": "1.15.0",
-          "@upstash/context7-mcp": "4.2.0",
         },
       }),
     );

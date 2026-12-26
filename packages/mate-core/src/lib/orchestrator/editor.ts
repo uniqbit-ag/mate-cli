@@ -5,6 +5,7 @@ import { win32 } from "node:path";
 import { launcherInvocation } from "../../runtime/session-prepare-runner";
 import { workspaceDocumentPath } from "./projection-entries";
 import { project } from "./working-repo-projection";
+import { errorMessage } from "../../runtime/error-message";
 
 type SpawnLike = typeof spawn;
 
@@ -92,7 +93,6 @@ function resolveEditorCli(cli: string): { cli: string; binary: string } | null {
   return null;
 }
 
-/** The Projection Root owns the path; this is the editor's name for it. */
 export const editorWorkspacePath = workspaceDocumentPath;
 
 /**
@@ -146,9 +146,7 @@ export async function openEditorWorkspace(
   }
 
   const warnNotStarted = (spawnError: unknown) =>
-    warn(
-      `failed to open the workspace in ${cli}: ${spawnError instanceof Error ? spawnError.message : String(spawnError)}`,
-    );
+    warn(`failed to open the workspace in ${cli}: ${errorMessage(spawnError)}`);
   const invocation = launcherInvocation(resolved.binary, [workspacePath]);
   let child: ReturnType<SpawnLike>;
   try {

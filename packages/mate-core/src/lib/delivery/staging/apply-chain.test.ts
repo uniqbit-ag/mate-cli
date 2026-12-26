@@ -19,7 +19,6 @@ describe("failureRemedy", () => {
       }),
     );
     const command = remedy.split("run `mate ")[1]!.split("`, then")[0]!;
-    // The shell sees each name as one literal word.
     const args = command.replace("<file>", "f");
     const words = spawnSync("sh", ["-c", `printf '%s\\n' ${args}`], { encoding: "utf8" }).stdout;
     expect(words.split("\n")).toContain("Foo $(touch pwned) `id` it's");

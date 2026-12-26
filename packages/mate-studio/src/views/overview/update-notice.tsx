@@ -27,7 +27,6 @@ export function UpdateNotice({
   const key = paths.join("\n");
   if (paths.length === 0 || key === dismissed) return null;
   const names = paths.map((path) => changeFileName(change, path).replace(/\.md$/, ""));
-  // Both actions can remove the notice under focus; focus moves to what comes next.
   const showChanges = () => {
     flushSync(() => onRead(paths[0]!, "changes"));
     document.querySelector<HTMLElement>("[data-reader-view=changes]")?.focus();

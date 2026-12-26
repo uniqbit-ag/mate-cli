@@ -24,7 +24,6 @@ setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
 afterEach(removeScenarios);
 
 describe("worktree Checkouts (share-repository-link-across-worktrees)", () => {
-  /** A linked clone with one commit, so `git worktree add` has a branch to check out. */
   async function linkedClone(prefix: string): Promise<E2EScenario> {
     const scenario = await createScenario(prefix);
     initWorkingRepoGit(scenario);
@@ -59,7 +58,6 @@ describe("worktree Checkouts (share-repository-link-across-worktrees)", () => {
 
   type Layout = "sibling" | "nested" | "elsewhere" | "bare";
 
-  /** A bare clone whose first worktree, the scenario's working folder, is linked. */
   async function linkedBareClone(prefix: string): Promise<{ scenario: E2EScenario; bare: string }> {
     const scenario = await createScenario(prefix);
     const seed = path.join(scenario.root, "seed");
@@ -83,7 +81,6 @@ describe("worktree Checkouts (share-repository-link-across-worktrees)", () => {
     return { scenario, bare };
   }
 
-  /** The linked Checkout, and another Checkout of its clone in `layout`. */
   async function checkoutsIn(layout: Layout): Promise<{ scenario: E2EScenario; other: string }> {
     const prefix = `mate-cli-e2e-worktree-${layout}-`;
     if (layout === "bare") {
@@ -222,11 +219,6 @@ describe("worktree Checkouts (share-repository-link-across-worktrees)", () => {
     expect(projection).toMatchObject({ repositoryPath: worktree, repositoryId: "app" });
     expect(await fs.readlink(path.join(worktree, ".mate", "companion"))).toBe(scenario.companion);
     expect(await registryText(scenario)).toBe(registry);
-    /**
-     * One run wrapped it, or both did; a run that found the lock held left the
-     * wrap to the other. The main worktree's settings carry the session-prepare
-     * hook that serves it, so its own leave that hook out.
-     */
     const hooksOf = async (checkout: string) =>
       JSON.stringify(
         (

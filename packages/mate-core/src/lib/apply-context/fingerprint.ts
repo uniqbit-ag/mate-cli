@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { isSecretFile, type SecretPolicy } from "../../runtime/secret-patterns";
 import type { ApplyPayload, ArtifactFingerprint } from "./protocol";
+import { isWithin } from "../../runtime/physical-path";
 
 export interface FingerprintOptions {
   /** Directories a referenced file must resolve into; nothing outside them is read. */
@@ -23,7 +24,6 @@ export type FingerprintResult =
     }
   | { ok: false; reason: string };
 
-/** A task checkbox line: indent, list marker, the state character, then the task text. */
 const CHECKBOX = /^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.*?)\s*$/;
 
 interface TrackedTask {
@@ -37,12 +37,6 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function isUnder(child: string, root: string): boolean {
-  const relative = path.relative(root, child);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
-/** Every file path the payload references: `contextFiles` values and task source paths. */
 function referencedPaths(payload: ApplyPayload): string[] | string {
   const paths = new Set<string>();
   const contextFiles = payload.contextFiles;
@@ -66,7 +60,6 @@ function referencedPaths(payload: ApplyPayload): string[] | string {
   return [...paths].toSorted();
 }
 
-/** Tasks per source file; a string names the ambiguity that disables compaction. */
 function trackedTasks(payload: ApplyPayload): Map<string, TrackedTask[]> | string {
   const byFile = new Map<string, TrackedTask[]>();
   if (!Array.isArray(payload.tasks)) return byFile;
@@ -95,11 +88,6 @@ function trackedTasks(payload: ApplyPayload): Map<string, TrackedTask[]> | strin
   return byFile;
 }
 
-/**
- * Normalizes the checkbox state character of each task line that freshly parsed
- * upstream tasks vouch for. Any line that does not match its task, by text or by
- * state, makes the file ambiguous: every other byte stays significant.
- */
 function normalizeTracked(content: string, tasks: TrackedTask[]): string | { reason: string } {
   const lines = content.split("\n");
   for (const task of tasks) {
@@ -152,7 +140,7 @@ export async function fingerprintArtifacts(
     } catch {
       return { ok: false, reason: `${filePath} is unreadable` };
     }
-    if (!roots.some((root) => isUnder(resolved, root))) {
+    if (!roots.some((root) => isWithin(resolved, root))) {
       return { ok: false, reason: `${filePath} is outside the companion and Working Repository` };
     }
     if (isSecretFile(resolved, options.secretPolicy)) {

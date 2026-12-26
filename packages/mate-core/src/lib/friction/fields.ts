@@ -16,7 +16,6 @@ export function eventSubject(event: Pick<FrictionEvent, "fingerprint">): string 
   return `${eventSubjectType(event)}:${parseFingerprint(event.fingerprint).name}`;
 }
 
-/** A refusal is an answer to the caller, not a failure: it carries a stable code. */
 export class FrictionRefusal extends Error {
   constructor(
     readonly code: string,
@@ -31,10 +30,7 @@ export type SecretScan = (filePath: string, content: string) => Promise<SecretFi
 /** The scanner needs a file name; friction text is scanned as a companion write would be. */
 const SCAN_NAME = "friction-report.md";
 
-/**
- * Refuses text the secret scanner flags, naming its rules and never the text. The scanner
- * loads only here, so a caller without text never pays for it.
- */
+/** Refuses text the secret scanner flags, naming its rules and never the text. */
 export async function refuseSecrets(
   what: string,
   fields: (string | null)[],

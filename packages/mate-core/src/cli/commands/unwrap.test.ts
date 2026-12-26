@@ -15,6 +15,7 @@ import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
 import { channels } from "../print";
+import { writeCompanionSettings } from "../../../test/companion-settings";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -22,7 +23,6 @@ const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
   delete process.env.MATE_ARTIFACT_PATH;
-  /** Local-scope MCP writes to the user's home; never the real one from a test. */
   const home = fs2.mkdtempSync(path.join(os.tmpdir(), "mate-unwrap-home-"));
   tempRoots.push(home);
   runtimeDocumentDeps.homeDir = () => home;
@@ -48,6 +48,7 @@ async function makeLinkedRepo(prefix: string): Promise<{
   const companionPath = path.join(root, "companion");
   await fs.mkdir(repoPath, { recursive: true });
   await fs.mkdir(companionPath, { recursive: true });
+  await writeCompanionSettings(companionPath);
   const repository: LinkedRepository = { id: "app", path: repoPath };
   await writeRepoLocalRegistryEntry(repoPath, companionPath, repository, "git");
   return { repoPath, companionPath, repository };
@@ -118,10 +119,6 @@ describe("runUnwrapCommand for a pi wrap", () => {
 });
 
 describe("runUnwrapCommand", () => {
-  /**
-   * After a wrap the repository is wrapped, and after an unwrap it is not, with
-   * the Repository Link intact so the next managed launch resolves and re-wraps.
-   */
   test("withdraws what a wrap placed and leaves the link standing", async () => {
     const { repoPath, companionPath } = await makeLinkedRepo("mate-unwrap-roundtrip-");
     const skill = path.join(companionPath, ".claude", "skills", "acme");
@@ -160,7 +157,6 @@ describe("runUnwrapCommand", () => {
     await expect(fs.readFile(path.join(skill, "SKILL.md"), "utf8")).resolves.toBe("acme skill\n");
     await expect(fs.readFile(custom, "utf8")).resolves.toBe("user skill\n");
 
-    /** Everything a Managed Session resolves through survived the unwrap. */
     const projectionDir = path.join(repoPath, `.${FRAMEWORK_NAME}`);
     expect(await exists(path.join(projectionDir, "config", "registry.yaml"))).toBe(true);
     expect(await exists(path.join(projectionDir, "config", "framework.yaml"))).toBe(true);
@@ -168,10 +164,6 @@ describe("runUnwrapCommand", () => {
     expect(await exists(projectionDir)).toBe(true);
   });
 
-  /**
-   * `additionalDirectories` belongs to the Repository Link, which an unwrap
-   * keeps, so the byte-for-byte restore is asserted where the regions are placed.
-   */
   test("keeps a user's enableArtifact and deny entries through a wrap and an unwrap", async () => {
     const { repoPath } = await makeLinkedRepo("mate-unwrap-disabled-features-");
     const settingsPath = path.join(repoPath, ".claude", "settings.local.json");

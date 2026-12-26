@@ -42,7 +42,6 @@ interface CommandGroup {
   items: Command[];
 }
 
-/** Cmd/Ctrl+K anywhere, Slash outside a text field unless the page took it (a view's own filter). */
 function usePaletteKeys(enabled: boolean): void {
   const setOpen = usePalette((state) => state.setOpen);
   useEffect(() => {
@@ -62,7 +61,6 @@ function usePaletteKeys(enabled: boolean): void {
         setOpen(true);
       }
     };
-    // Capture, so an open panel or dialog does not swallow the shortcut.
     document.addEventListener("keydown", keydown, true);
     return () => document.removeEventListener("keydown", keydown, true);
   }, [enabled, setOpen]);
@@ -107,7 +105,6 @@ function useCommands(shell: ShellData, search: StudioSearch, open: boolean): Com
       }),
   }));
   const changes = engineering ? (data?.changes ?? []) : [];
-  // The path the server resolved; without one, changes are on none.
   const workflow = data?.workflow ?? null;
   const paths = data?.paths ?? [];
   const stepOf = (change: StudioChange) =>
@@ -181,7 +178,6 @@ function useCommands(shell: ShellData, search: StudioSearch, open: boolean): Com
 
 const toText = (command: Command) => `${command.label} ${command.keywords ?? ""}`;
 
-/** Filters the mode's views, the companion's changes and Studio's actions as the viewer types. */
 export function CommandPalette({ shell, search }: { shell: ShellData; search: StudioSearch }) {
   const open = usePalette((state) => state.open);
   const setOpen = usePalette((state) => state.setOpen);

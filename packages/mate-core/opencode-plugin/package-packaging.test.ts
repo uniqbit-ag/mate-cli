@@ -7,13 +7,11 @@ import path from "node:path";
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
-/** `bun pm pack` and a full install of the tarball outrun bun's 5s default. */
 setDefaultTimeout(60_000);
 
 const tempRoots: string[] = [];
 
 afterEach(async () => {
-  /** A full `bun install` of the packed core can outrun bun's 5s default hook timeout on a loaded CI box. */
   await Promise.all(
     tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
   );
@@ -51,7 +49,6 @@ if (
   throw new Error("server default export is not a V2 server plugin definition");
 }
 
-/** Any domain access would throw: the plugin must stay inert without the Mate launch environment. */
 const cleanup = await server.default.setup({ location: { directory: process.cwd() } });
 if (cleanup !== undefined) {
   throw new Error("plugin must stay inert without the Mate launch environment");
@@ -73,7 +70,6 @@ if (
 console.log("TUI_SMOKE_OK");
 `;
 
-/** The OpenTUI versions mate-core develops against, installed beside it as the host would. */
 async function hostOpenTuiDependencies(): Promise<Record<string, string>> {
   const manifest = JSON.parse(await fs.readFile(path.join(CORE_ROOT, "package.json"), "utf8")) as {
     devDependencies: Record<string, string>;
@@ -127,7 +123,6 @@ describe("bundled OpenCode plugin in packed @uniqbit/mate-core", () => {
         {
           name: "mate-opencode-plugin-smoke",
           private: true,
-          // OpenTUI stands in for the OpenCode host, which provides it to plugins.
           dependencies: {
             "@uniqbit/mate-core": `file:${coreTarball}`,
             ...(await hostOpenTuiDependencies()),
@@ -146,7 +141,6 @@ describe("bundled OpenCode plugin in packed @uniqbit/mate-core", () => {
     await fs.writeFile(path.join(project, "server-smoke.ts"), SERVER_LOADER_SCRIPT, "utf8");
     await fs.writeFile(path.join(project, "tui-smoke.ts"), TUI_LOADER_SCRIPT, "utf8");
 
-    /** Strip Mate session variables so the inert-without-context check holds inside a managed session. */
     const cleanEnv = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !key.startsWith("MATE_")),
     );

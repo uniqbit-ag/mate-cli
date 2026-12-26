@@ -8,7 +8,6 @@ import type { FrictionFreeReport, FrictionGroup, FrictionView } from "./model";
 
 export interface FrictionFilters {
   state: StateFilter;
-  /** Absent means every type. */
   type?: SubjectType;
   /** Narrows Free Reports only; absent means every kind. */
   kind?: ReportKind;
@@ -25,7 +24,6 @@ export interface FrictionShown {
   type?: SubjectType;
 }
 
-/** The Friction Items the filters show, in the view's order. */
 export function selectFriction(
   view: Pick<FrictionView, "groups" | "freeReports">,
   filters: FrictionFilters,

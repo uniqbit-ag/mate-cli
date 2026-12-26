@@ -1,10 +1,3 @@
-# The local test image: this working tree's Mate, over a base built from the
-# unchanged release recipe. Built only by scripts/local-up.ts (see README.md),
-# tagged locally, and never published — the release image installs a
-# published Mate and nothing else.
-#
-# syntax=docker/dockerfile:1
-
 ARG BASE_IMAGE=mate-appliance:local-base
 FROM ${BASE_IMAGE}
 
@@ -15,8 +8,6 @@ ARG CLI_TARBALL
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-# The packed CLI names its core dependency by this path, so npm resolves it
-# from the tarball beside it rather than the registry.
 COPY ${CORE_TARBALL} ${CLI_TARBALL} /opt/mate/local/
 
 WORKDIR /opt/mate/tools

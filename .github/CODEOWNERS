@@ -1,4 +1,3 @@
-# Release-critical files: changes need review from a maintainer.
 /.github/workflows/release.yml @timosg @exilhanseat
 /.github/allowed_signers @timosg @exilhanseat
 /.github/CODEOWNERS @timosg @exilhanseat

@@ -15,14 +15,15 @@ import { MemberChoicesStore, type MemberChoices } from "./member-choices";
 import { createBunPlugin } from "../tools/setup/package-managers/bun";
 import type { InstallRequirement } from "../tools/setup/install-contract";
 import type { Plugin } from "../tools/setup/plugin";
+import { errorMessage } from "../runtime/error-message";
+import { errnoCode } from "../runtime/errno";
 
-/** The error of a requirement that installed without error but is still not detected. */
 export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable after installation";
 
 export const INSTALL_CONTRACT_REVISION = 1;
 
 export interface InstallContext {
-  kind: "core" | "working" | "companion" | "hub" | "ambiguous";
+  kind: "core" | "working" | "companion" | "hub" | "ambiguous" | "unavailable";
   companionPath?: string;
   config: FrameworkConfig;
   fingerprint: string;
@@ -76,8 +77,8 @@ export function getInstallStatePath(
   scope: InstallStateScope,
   stateRoot = defaultInstallStateRoot(),
 ): string {
-  if (scope.kind === "ambiguous") {
-    throw new Error("cannot resolve install state for an ambiguous companion context");
+  if (scope.kind === "ambiguous" || scope.kind === "unavailable") {
+    throw new Error(`cannot resolve install state for an ${scope.kind} companion context`);
   }
   const key =
     (scope.kind === "companion" || scope.kind === "hub") && scope.companionPath
@@ -142,6 +143,14 @@ export async function resolveInstallContext(
       ].join("\n"),
     };
   }
+  if (root.unavailable) {
+    return {
+      ...coreContext(),
+      kind: "unavailable",
+      companionPath: root.origin === "local" ? undefined : root.rootPath,
+      message: root.unavailable,
+    };
+  }
   if (root.kind === "working") return workingContext();
   if (root.kind === "core" || !root.rootPath || !root.config) return coreContext();
 
@@ -166,7 +175,6 @@ export function buildInstallPlan(
 ): InstallPlan {
   const requirements: InstallRequirement[] = [];
   const bunPlugin = createBunPlugin();
-  // Package managers install first: capability installers run through them.
   const rest = plugins.filter((plugin) => plugin.id !== bunPlugin.id);
   const allPlugins = [
     bunPlugin,
@@ -218,8 +226,7 @@ export function recommendationChoice(
 /**
  * Detect every requirement, then defer the recommended ones the member has
  * not accepted. An undecided recommendation whose tool is already present
- * stays in the plan: there is nothing to install, and it keeps being verified
- * and updated as before the member was ever asked.
+ * stays in the plan.
  */
 export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan> {
   const all = [...plan.requirements, ...(plan.deferred ?? [])];
@@ -230,7 +237,7 @@ export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan
         if (item.satisfied && item.verify) item.satisfied = await item.verify();
       } catch (error) {
         item.satisfied = false;
-        item.error = error instanceof Error ? error.message : String(error);
+        item.error = errorMessage(error);
       }
     }),
   );
@@ -256,7 +263,7 @@ export async function readInstallState(
   try {
     return await store.load();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 }
@@ -308,7 +315,7 @@ export async function runInstallPlan(
           warnings.push({
             id: item.id,
             label: item.label,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           });
         }),
       ),
@@ -335,7 +342,7 @@ export async function runInstallPlan(
         id: item.id,
         status: "failed",
         verified: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       };
     }
     results.push(result);
@@ -362,6 +369,8 @@ export async function saveCompleteInstallState(
 export interface InstallPreflightResult {
   ok: boolean;
   reason?: string;
+  /** The reason names its own remedies; `mate install` is none of them. */
+  installCannotFix?: true;
   plan?: InstallPlan;
 }
 
@@ -379,6 +388,9 @@ export async function inspectInstallPreflight(
   deps: InstallContextDeps & { stateStore?: InstallStateStore } = {},
 ): Promise<InstallPreflightResult> {
   const context = await resolveInstallContext(cwd, deps);
+  if (context.kind === "unavailable") {
+    return { ok: false, reason: context.message, installCannotFix: true };
+  }
   const distribution = getActiveDistribution().config;
   const engineCheck = checkEngineRequirement(context.config, FRAMEWORK_NAME, distribution.version);
   if (!engineCheck.ok) return { ok: false, reason: engineCheck.reason };

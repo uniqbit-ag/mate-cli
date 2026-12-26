@@ -52,6 +52,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -94,7 +95,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -102,15 +103,16 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -420,6 +422,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -460,13 +463,13 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 1`] = `
 
 <!-- MATE:COMPANION:END -->
 
-<!-- mate:managed:context-mode:42386ee2e458 start -->
+<!-- mate:managed:context-mode:dc1ed22254b7 start -->
 ## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
-<!-- mate:managed:context-mode:42386ee2e458 end -->
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use a specific documentation tool and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:dc1ed22254b7 end -->
 "
 ,
   "claudeHooks": {},
@@ -499,7 +502,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -507,15 +510,16 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -819,13 +823,13 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 1
 
 <!-- MATE:COMPANION:END -->
 
-<!-- mate:managed:context-mode:42386ee2e458 start -->
+<!-- mate:managed:context-mode:dc1ed22254b7 start -->
 ## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
-<!-- mate:managed:context-mode:42386ee2e458 end -->
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use a specific documentation tool and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:dc1ed22254b7 end -->
 "
 ,
   "claudeHooks": {},
@@ -866,6 +870,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -908,7 +913,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -916,15 +921,16 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -951,7 +957,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -959,15 +965,16 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -1312,6 +1319,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -1627,6 +1635,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -1669,7 +1678,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -1677,8 +1686,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
@@ -1687,7 +1696,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -1995,6 +2005,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -2063,7 +2074,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -2071,8 +2082,8 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
@@ -2081,7 +2092,8 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -2423,6 +2435,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -2465,7 +2478,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -2473,8 +2486,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
@@ -2483,7 +2496,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -2507,7 +2521,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -2515,8 +2529,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
@@ -2525,7 +2539,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -2868,6 +2883,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -3187,6 +3203,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -3228,35 +3245,37 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -3572,6 +3591,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -3639,35 +3659,37 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "5bfcc2eefbd8",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
     "mate-propose-change/references/openspec-update-change.md": "098ef729c37f",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -4017,6 +4039,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -4058,35 +4081,37 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -4109,35 +4134,37 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "5bfcc2eefbd8",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
     "mate-propose-change/references/openspec-update-change.md": "098ef729c37f",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -4491,6 +4518,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -4766,13 +4794,13 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
 
 <!-- MATE:COMPANION:END -->
 
-<!-- mate:managed:context-mode:42386ee2e458 start -->
+<!-- mate:managed:context-mode:dc1ed22254b7 start -->
 ## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
-<!-- mate:managed:context-mode:42386ee2e458 end -->
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use a specific documentation tool and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:dc1ed22254b7 end -->
 "
 ,
   "claudeHooks": {},
@@ -4822,6 +4850,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -4863,28 +4892,29 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
@@ -4893,7 +4923,8 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -4919,28 +4950,29 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "5bfcc2eefbd8",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
     "mate-propose-change/references/openspec-update-change.md": "098ef729c37f",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
@@ -4949,7 +4981,8 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -5309,6 +5342,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -5622,6 +5656,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -5664,7 +5699,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -5672,15 +5707,16 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -5704,7 +5740,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -5712,15 +5748,16 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -5775,6 +5812,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -5817,7 +5855,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -5825,15 +5863,16 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -5857,7 +5896,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -5865,15 +5904,16 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -5928,6 +5968,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -5970,7 +6011,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
   },
   "claudeSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -5978,15 +6019,16 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -6010,7 +6052,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
   "opencodeTui": null,
   "sharedSkills": {
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
@@ -6018,15 +6060,16 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
 }
 `;
@@ -6088,6 +6131,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -6129,35 +6173,37 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "5b12096928c8",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
     "mate-clarify-intent/SKILL.md": "eaf6db218627",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-create-report/SKILL.md": "aeb457a40341",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-explore-change/SKILL.md": "fcec9311ca61",
+    "mate-explore-change/SKILL.md": "e13ac0e4e92a",
+    "mate-explore-change/references/mate-close.md": "c848c23d8d68",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
     "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-propose-change/SKILL.md": "95ba77805238",
-    "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
+    "mate-propose-change/SKILL.md": "3e3a1ab5d989",
+    "mate-propose-change/references/mate-revise.md": "777228a7902d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "31cabc0a2d1d",
-    "mate-publish-artifact/references/openspec.md": "f72ff4b589d5",
+    "mate-publish-artifact/SKILL.md": "e9e7e076eb5e",
+    "mate-publish-artifact/references/openspec.md": "aedfc4974268",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "fc1ff2e112b6",
     "mate-simplify-code/comment-pass.md": "cbb9089aaf77",
     "mate-simplify-code/comment-review.md": "1641e446289c",
     "mate-submit-change/SKILL.md": "87b19822fcf5",
     "mate-why/SKILL.md": "977a8cde6982",
-    "mate-write-pr/SKILL.md": "bd75ca5d74ee",
+    "mate-write-pr/SKILL.md": "7ad7e663c3ea",
+    "mate-write-pr/references/merge-light.md": "a157ef47807c",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -6285,6 +6331,7 @@ exports[`working repo golden fixtures hub roots set up providers only without co
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",

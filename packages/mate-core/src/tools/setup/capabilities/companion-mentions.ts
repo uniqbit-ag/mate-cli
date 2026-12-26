@@ -13,7 +13,6 @@ export function createCompanionMentionsPlugin(): CapabilityPlugin {
     description: "Find and attach companion files from Claude Code's @ menu as @mate:<path>.",
     defaultSelected: false,
     isEnabled: (config) => (config.capabilities ?? []).some((c) => c.name === ID),
-    // The wrap writes this path into settings.local.json, so it names the runtime link, never the install.
     getRuntimeContributions(): RuntimeContributionsByRuntime {
       return {
         claude: {

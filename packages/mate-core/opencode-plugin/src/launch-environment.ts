@@ -15,10 +15,6 @@ export function runsInSharedService(argv: readonly string[]): boolean {
  * The environment the plugin may treat as a Mate launch environment: `env`
  * itself for a managed launch, `{}` otherwise so every reader falls back to
  * the Projection Root.
- *
- * Inherited `MATE_*` variables prove nothing — every shell under a Mate session
- * carries them. The guidance payload does: only `mate opencode` sets it, and
- * the plugin masks it in every shell it configures.
  */
 export function pluginLaunchEnvironment(
   env: LaunchEnvironment,

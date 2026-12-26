@@ -45,6 +45,11 @@ describe("derived Worksets", () => {
     expect(group?.members).toEqual(["acme-a", "acme-b"]);
   });
 
+  test("a Delivery Branch with an underscore ticket names its group after the ticket", () => {
+    const [group] = deriveGroups([change("acme-a", [], ["workset/ACME_X-123-acme-login"])]);
+    expect(group?.id).toBe("acme-login");
+  });
+
   test("a local record joins the changes it lists and names the group", () => {
     const [group] = deriveGroups(
       [change("acme-a"), change("acme-b")],
@@ -55,6 +60,43 @@ describe("derived Worksets", () => {
       members: ["acme-a", "acme-b"],
       record: "acme-idea",
       diagnostics: [],
+    });
+  });
+
+  test("a local record names the group over the id in a member's branch", () => {
+    const groups = deriveGroups(
+      [change("acme-a", [], ["workset/billing"]), change("acme-b")],
+      new Map([
+        ["acme", ["acme-a"]],
+        ["billing", ["acme-b"]],
+      ]),
+    );
+    expect(groups.map((group) => [group.id, group.record])).toEqual([
+      ["acme", "acme"],
+      ["billing", "billing"],
+    ]);
+  });
+
+  describe("with a team's branch template", () => {
+    const idOf = (branch: string) =>
+      /^(?:feature|bugfix)\/(?:ABC-\d+-)?(.+)$/.exec(branch)?.[1] ?? null;
+    const ids = (...changes: ReturnType<typeof change>[]) =>
+      deriveGroups(changes, undefined, idOf).map((group) => group.id);
+
+    test("a hand-named branch does not rename its change's Workset", () => {
+      expect(ids(change("acme-login", [], ["feature/ABC-123-retry"]))).toEqual(["acme-login"]);
+      expect(
+        ids(change("acme-a", [], ["feature/login"]), change("acme-b", [], ["bugfix/login"])),
+      ).toEqual(["acme-a", "acme-b"]);
+    });
+
+    test("a branch several changes share, or one named after a member, names the Workset", () => {
+      expect(
+        ids(change("acme-a", [], ["feature/acme"]), change("acme-b", [], ["feature/acme"])),
+      ).toEqual(["acme"]);
+      expect(
+        ids(change("acme-a", ["acme-b"]), change("acme-b", [], ["feature/ABC-1-acme-b"])),
+      ).toEqual(["acme-b"]);
     });
   });
 

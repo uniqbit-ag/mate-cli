@@ -1,11 +1,6 @@
 import { createHash } from "node:crypto";
+import { isRecord } from "../../runtime/is-record";
 
-/**
- * Version 1 of the compact apply transport: a stateless envelope around fresh
- * `openspec instructions apply --json` output. A full envelope carries the whole
- * upstream payload; a compact one carries only what a checkbox update changes,
- * valid against the full baseline whose digest it repeats.
- */
 const APPLY_CONTEXT_PROTOCOL = "mate-apply-context";
 const APPLY_CONTEXT_VERSION = 1;
 
@@ -70,10 +65,6 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** Tasks a compact update can describe: objects with a unique string `id` and boolean `done`. */
 export function compactableTasks(
   payload: ApplyPayload,
@@ -92,7 +83,6 @@ export function compactableTasks(
   return { ok: true, tasks: payload.tasks as Record<string, unknown>[] };
 }
 
-/** The payload minus what a compact update carries: top-level state/progress and task done. */
 function staticView(payload: ApplyPayload): ApplyPayload {
   const { state: _state, progress: _progress, ...rest } = payload;
   if (Array.isArray(rest.tasks)) {

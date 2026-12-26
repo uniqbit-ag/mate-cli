@@ -29,7 +29,6 @@ async function scenario(): Promise<{ root: string; companion: string; working: s
   await fs.mkdir(working, { recursive: true });
   const updateDir = path.join(root, "home", ".mate");
   await fs.mkdir(updateDir, { recursive: true });
-  /** Only the other channel caches a newer release, so no update gate fires. */
   const onCanary = version.includes("-canary.");
   const state = (latest: string) =>
     `lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: ${latest}\n`;
@@ -105,19 +104,33 @@ async function runMate(root: string, cwd: string, args: string[]): Promise<RunRe
   });
 }
 
-/** `report` reads usage only for a companion in the machine inventory. */
 async function registerCompanion(root: string, entry: { companion: string; working: string }) {
   const result = await runMate(root, entry.working, ["companion", "register", entry.companion]);
   expect(result.status).toBe(0);
 }
 
+async function checkReport(root: string, cwd: string) {
+  const input = path.join(root, "report.json");
+  await fs.writeFile(
+    input,
+    JSON.stringify({
+      version: 1,
+      title: "Acme",
+      generatedAt: "2026-01-01T00:00:00Z",
+      metadata: [],
+      summary: [],
+      sections: [],
+    }),
+  );
+  return runMate(root, cwd, ["report", "--input", input, "--json"]);
+}
+
 describe("install lifecycle CLI", () => {
-  test("blocks first normal use and installs core state", async () => {
+  test("repairs core state on first normal use and installs it", async () => {
     const entry = await scenario();
-    const before = await runMate(entry.root, entry.root, ["report", "--json"]);
-    expect(before.status).toBe(1);
+    const before = await checkReport(entry.root, entry.root);
+    expect(before.status).toBe(0);
     expect(before.stderr).toContain("repaired installation state");
-    expect(before.stderr).toContain("No Companion Repository resolves");
 
     const installed = await runMate(entry.root, entry.root, ["install", "--yes"]);
     expect(installed.status).toBe(0);
@@ -194,14 +207,13 @@ describe("install lifecycle CLI", () => {
       `repository:\n  id: working\n  path: ${entry.working}\n  profile: default\ncompanions:\n  - path: ${entry.companion}\n    repositoryId: working\n    source: existing\n`,
     );
     await registerCompanion(entry.root, entry);
-    const result = await runMate(entry.root, entry.working, ["report", "--json"]);
+    const result = await checkReport(entry.root, entry.working);
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("repaired installation state");
   });
 
   test("blocks a linked companion when a requirement the member accepted is unsatisfied", async () => {
     const entry = await scenario();
-    // OpenSpec ships with Mate; RTK is an external tool the companion recommends.
     await writeCompanionConfig(entry.companion, ["rtk"]);
     await fs.mkdir(path.join(entry.working, ".mate", "config"), { recursive: true });
     await fs.writeFile(
@@ -214,7 +226,7 @@ describe("install lifecycle CLI", () => {
       `companions:\n  ${JSON.stringify(path.resolve(entry.companion))}:\n    rtk: accepted\n`,
     );
 
-    const result = await runMate(entry.root, entry.working, ["report", "--json"]);
+    const result = await checkReport(entry.root, entry.working);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("RTK CLI");
@@ -235,7 +247,7 @@ describe("install lifecycle CLI", () => {
     expect(installed.stdout).toContain("RTK: not chosen yet");
 
     await registerCompanion(entry.root, entry);
-    const result = await runMate(entry.root, entry.working, ["report", "--json"]);
+    const result = await checkReport(entry.root, entry.working);
     expect(result.stderr).not.toContain("RTK CLI");
     expect(result.status).toBe(0);
   });
@@ -260,7 +272,7 @@ describe("install lifecycle CLI", () => {
     await fs.writeFile(statePath, state.replace("contractRevision: 1", "contractRevision: 0"));
 
     await registerCompanion(entry.root, entry);
-    const result = await runMate(entry.root, entry.working, ["report", "--json"]);
+    const result = await checkReport(entry.root, entry.working);
 
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("repaired installation state");

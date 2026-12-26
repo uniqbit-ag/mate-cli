@@ -16,11 +16,9 @@ import { reviewNode } from "./steps";
 interface WorkflowProps {
   payload: Pick<StudioCompanionPayload, "skills" | "topology" | "warnings"> &
     Partial<Pick<StudioCompanionPayload, "workflow" | "workflowProblems" | "noWorkflow" | "paths">>;
-  /** The companion's active changes, placed on the graph at the stage the Overview names. */
   changes?: StudioChange[];
 }
 
-/** The changes at each stage a change can be at, in path order, as the Overview places them. */
 function stagesOf(
   changes: StudioChange[],
   workflow: DeliveryWorkflow,
@@ -90,7 +88,6 @@ export function Workflow({ payload, changes = NO_CHANGES }: WorkflowProps) {
   }
   const name = selected?.name ?? DEFAULT_PATH;
   const onPath = changes.filter((change) => (change.workflow ?? DEFAULT_PATH) === name);
-  // An invalid declaration comes with the built-in path; the warning above names its problems.
   const { counts, byStage } = stagesOf(onPath, workflow);
   return (
     <>

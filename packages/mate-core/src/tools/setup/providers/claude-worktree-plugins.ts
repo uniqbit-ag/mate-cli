@@ -6,12 +6,9 @@ import { promisify } from "node:util";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { CLAUDE_SETTINGS_DOCUMENT } from "../../../runtime/runtime-document-manifest";
 import type { WrappedClaudePlugin } from "../../../runtime/wrap-state";
+import { isRecord } from "../../../runtime/is-record";
 
 const execFileAsync = promisify(execFile);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Git lists the original Checkout first when it can identify it. */
 async function originalCheckout(repoPath: string): Promise<string | undefined> {
@@ -60,7 +57,6 @@ function marketplaceSource(settings: Record<string, unknown>, name: string): unk
   return isRecord(entry) ? entry.source : undefined;
 }
 
-/** The absolute folder of a `directory` marketplace source; any other source has none. */
 function directoryPath(source: unknown): string | undefined {
   return isRecord(source) &&
     source.source === "directory" &&

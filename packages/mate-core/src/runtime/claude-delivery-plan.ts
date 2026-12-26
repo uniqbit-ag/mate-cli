@@ -5,25 +5,15 @@ import { otherServingClaudeWrapRoot } from "./serving-claude-wrap";
 import type { SessionKind } from "./session-kind";
 import { NOT_WRAPPED, readWrapStateSync, type WrapState } from "./wrap-state";
 
-/**
- * Claude Delivery Plan: the owner of each Claude contribution, as one pure
- * function. Callers act on it and decide no ownership. In `runtime/` so hooks
- * may import it.
- */
-
 export interface ClaudeDeliveryPlan {
   /** Capability hook groups; `launchSettingsExclude` is what `--settings` must not repeat. */
   readonly hooks: {
     readonly owner: "wrap" | "settings" | "none";
     readonly launchSettingsExclude: readonly ClaudeHookGroup[];
   };
-  /** Mate MCP servers. */
   readonly mcp: "wrap" | "mcp-config" | "none";
-  /** Companion directory access. */
   readonly dirAccess: "wrap" | "add-dir" | "none";
-  /** Wrap reconciliation. */
   readonly reconcile: "attended-prepare" | "prepare-hook" | "none";
-  /** Companion Git synchronization. */
   readonly gitSync: "launch-preflight" | "prepare-hook" | "banner";
   /**
    * Plugin folders loaded as Claude plugins. A managed launch passes Mate's
@@ -67,11 +57,6 @@ export function planClaudeDelivery(
   };
 }
 
-/**
- * The instruction owners alone, for a hook that knows its wrap without reading
- * one: a wrap-carried hook runs only because a Claude wrap installed it, maybe
- * the main checkout's, so it must not gate on this Checkout's manifest.
- */
 export function planClaudeInstructions(
   kind: SessionKind,
   wrappedForClaude: boolean,
@@ -172,7 +157,7 @@ function planChannels(
  * `checkoutRoot`, from a lenient read; no root, not wrapped. Planned from the
  * wrap serving it while that one is wrapped for Claude, else from its own:
  * Claude Code loads both settings files there, and each hook group runs from
- * the one that carries it (design Decisions 1 and 12).
+ * the one that carries it.
  */
 export function unmanagedClaudeDelivery(checkoutRoot: string | undefined): ClaudeDeliveryPlan {
   if (!checkoutRoot) return planClaudeDelivery("unmanaged", NOT_WRAPPED);

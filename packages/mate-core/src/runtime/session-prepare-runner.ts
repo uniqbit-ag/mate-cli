@@ -2,12 +2,6 @@ import { spawn } from "node:child_process";
 
 import { withoutSessionIds } from "./session-id";
 
-/**
- * Client side of `mate session prepare`, shared by the OpenCode plugin and the
- * Claude session-prepare hook: spawned through the runtime-directory launcher,
- * so a crash or stale module never reaches the session that asked.
- */
-
 export interface PrepareRun {
   ok: boolean;
   /** Failed or warned steps, already worded for the operator. */
@@ -25,7 +19,6 @@ export interface PrepareRequest {
 
 export type PrepareRunner = (request: PrepareRequest) => Promise<PrepareRun>;
 
-/** A guard against a hung local phase; it contains no network work. */
 export const PREPARE_TIMEOUT_MS = 30_000;
 
 interface PrepareJson {
@@ -39,9 +32,7 @@ export function parsePrepareOutput(stdout: string, exitCode: number | null): Pre
   let parsed: PrepareJson | null = null;
   try {
     parsed = JSON.parse(stdout) as PrepareJson;
-  } catch {
-    /* not JSON: the command failed before it could report */
-  }
+  } catch {}
   if (!parsed) {
     const tail = stdout.trim().split("\n").slice(-3).join(" ");
     return { ok: false, notes: [`exited ${exitCode ?? "abnormally"}${tail ? `: ${tail}` : ""}`] };
@@ -73,6 +64,30 @@ export function launcherInvocation(
   if (platform !== "win32") return { command: mateBin, args: [...args], verbatim: false };
   const line = [mateBin, ...args].map(quoteForCmd).join(" ");
   return { command: "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
+}
+
+const BATCH_FILE = /\.(?:bat|cmd)$/i;
+// cmd.exe expands `%` even inside quotes and ends the command at a line break.
+const CMD_UNSAFE = /[%!"\r\n]/;
+
+/**
+ * How to run a resolved executable without a shell: directly, except a Windows `.bat` or `.cmd`,
+ * which goes through `cmd.exe` like {@link launcherInvocation}. Throws when an argument holds text
+ * cmd.exe would expand or split rather than pass on.
+ */
+export function executableInvocation(
+  binary: string,
+  args: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[]; verbatim: boolean } {
+  if (platform !== "win32" || !BATCH_FILE.test(binary)) {
+    return { command: binary, args: [...args], verbatim: false };
+  }
+  const unsafe = [binary, ...args].find((arg) => CMD_UNSAFE.test(arg));
+  if (unsafe !== undefined) {
+    throw new Error(`cannot pass ${JSON.stringify(unsafe)} to ${binary} through cmd.exe`);
+  }
+  return launcherInvocation(binary, args, platform);
 }
 
 /** `stdio` is the caller's, so `spawn` still types the pipes it asked for. */
@@ -122,7 +137,6 @@ export function spawnPrepareRunner(mateBin: string, repoPath: string): PrepareRu
         timeoutMs === undefined
           ? undefined
           : setTimeout(() => {
-              /** Released, not killed, so a caller about to exit does not wait on it. */
               child.unref();
               for (const stream of [child.stdout, child.stderr]) {
                 (stream as unknown as { unref?: () => void }).unref?.();

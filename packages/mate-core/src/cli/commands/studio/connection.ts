@@ -1,7 +1,3 @@
-/**
- * The page's connection to Studio's server. Browser-safe: plugin view bundles import it,
- * so it imports nothing from Node.
- */
 import { STUDIO_PING_ROUTE } from "./routes";
 
 export type StudioConnectionState =
@@ -9,9 +5,12 @@ export type StudioConnectionState =
   | "offline"
   | "signed-out"
   | "expired"
-  | "host-refused";
+  | "host-refused"
+  | "restart";
 
-/** A connection problem; any other state of a request is an answer of Studio's. */
+export const STUDIO_RESTART_HEADER = "x-mate-studio-restart";
+export const STUDIO_RESTART_BUILD_CHANGED = "build-changed";
+
 export type StudioConnectionProblem = Exclude<StudioConnectionState, "online">;
 
 /**
@@ -23,6 +22,7 @@ export function connectionStateOf(outcome: unknown): StudioConnectionProblem | n
   if (!(outcome instanceof Response)) return null;
   // A redirect `redirect: "manual"` stopped: an auth proxy in front of Studio.
   if (outcome.type === "opaqueredirect") return "signed-out";
+  if (outcome.headers.get(STUDIO_RESTART_HEADER) === STUDIO_RESTART_BUILD_CHANGED) return "restart";
   if (outcome.status === 401) return "expired";
   if (outcome.status === 421) return "host-refused";
   return null;

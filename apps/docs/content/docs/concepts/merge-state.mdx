@@ -54,10 +54,11 @@ branch's reflog: an unpushed branch that never moved from where it was created
 is `empty-branch`, with no suggestion, and `mate artifact submit` refuses it
 with `empty-delivery-branch`. Without a reflog (another machine, or an expired
 one), mate cannot tell and suggests a fast-forward for you to confirm. It
-asks too when a merge commit brought a head that was never pushed as its
+asks too when a merge commit brought a head you submitted before pushing its
 branch: that head may be the tip the branch was started from, merged with
-another branch. A squash whose content differs from the head, such as a fix made only on the
-default branch, also waits for your answer.
+another branch. Once `origin/<branch>` holds that head, the merge commit
+settles it. A squash whose content differs from the head, such as a fix made
+only on the default branch, also waits for your answer.
 
 Git before 2.38 lacks `git merge-tree --write-tree`. There a squash or rebase is
 matched by patch identity instead, which is strong evidence but not proof, so

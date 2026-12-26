@@ -1,14 +1,10 @@
-/** One line of a diff, numbered in the version(s) it appears in. */
 export type DiffLine =
   | { kind: "same"; text: string; old: number; new: number }
   | { kind: "removed"; text: string; old: number }
   | { kind: "added"; text: string; new: number };
 
-/** A diff row: a line, or a run of unchanged lines folded away. */
 export type DiffRow = DiffLine | { kind: "skip"; count: number };
 
-// shortcut: an O(n·m) table; above this size the middle is shown as wholly replaced. Upgrade to
-// Myers' algorithm if artifacts ever reach thousands of changed lines.
 const MAX_CELLS = 4_000_000;
 
 /** A line diff of `before` against `after`, removals before additions as in a review tool. */
@@ -29,7 +25,6 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   for (let k = 0; k < start; k++) out.push({ kind: "same", text: a[k]!, old: k + 1, new: k + 1 });
 
   const big = x.length * y.length > MAX_CELLS;
-  // lcs[i][j]: the longest common subsequence of x[i..] and y[j..].
   const lcs = big ? [] : Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
   if (!big) {
     for (let i = x.length - 1; i >= 0; i--) {
@@ -60,10 +55,7 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   return out;
 }
 
-/**
- * Keeps `context` unchanged lines around each change and folds the rest into skip rows. A run
- * shorter than `MIN_FOLD` is shown: its skip row would take as much room as the lines.
- */
+/** Keeps `context` unchanged lines around each change and folds the rest into skip rows. */
 export function foldUnchanged(lines: DiffLine[], context = 3): DiffRow[] {
   const near = lines.map(() => false);
   lines.forEach((line, index) => {

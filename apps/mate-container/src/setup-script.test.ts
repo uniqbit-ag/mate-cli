@@ -19,7 +19,6 @@ beforeEach(() => {
   fs.mkdirSync(home);
   fs.mkdirSync(companion);
   stub = path.join(root, "mate-stub");
-  /** Records what the restore would see: arguments, config file, mode, environment. */
   fs.writeFileSync(
     stub,
     `#!/usr/bin/env bash

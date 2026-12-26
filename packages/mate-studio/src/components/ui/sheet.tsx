@@ -8,7 +8,6 @@ function Sheet(props: SheetPrimitive.Root.Props) {
 
 const SheetClose = SheetPrimitive.Close;
 
-/** A panel floating over the page from the right edge; it alone casts the floating shadow. */
 function SheetContent({
   className,
   wide = false,
@@ -43,14 +42,4 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   );
 }
 
-function SheetDescription({ className, ...props }: SheetPrimitive.Description.Props) {
-  return (
-    <SheetPrimitive.Description
-      data-slot="sheet-description"
-      className={cn("m-0 text-sm text-muted", className)}
-      {...props}
-    />
-  );
-}
-
-export { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle };
+export { Sheet, SheetClose, SheetContent, SheetTitle };

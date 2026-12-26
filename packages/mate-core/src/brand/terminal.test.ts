@@ -16,7 +16,6 @@ describe("renderLogo", () => {
     const escapes = [...new Set(output.match(ESCAPE))];
     expect(escapes.sort()).toEqual([GREEN_SGR, "\x1b[39m"].sort());
     for (const row of rows) {
-      // The left pane comes first and stays in the default foreground.
       expect(row.startsWith(GREEN_SGR)).toBe(false);
       const coloured = row.slice(
         row.indexOf(GREEN_SGR) + GREEN_SGR.length,

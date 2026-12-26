@@ -118,8 +118,6 @@ describe("archive discovery", () => {
     expect(archive.uncommittedSpecChanges).toEqual([{ path: specPath, kind: "new" }]);
   });
 
-  /** Canonical specs are shared, so a spec today's work dirtied must not resurrect a
-   *  long-published change that once touched it. */
   test("stays committed when only a shared canonical spec is uncommitted", async () => {
     const companion = await makeCompanion([{ name: "2026-09-07-acme", kind: "dir" }]);
     await writeDeltaSpec(companion, "2026-09-07-acme", "widget-api");
@@ -256,7 +254,6 @@ describe("unattributed specs", () => {
     ]);
   });
 
-  /** The recoverable case: publishing the committed archive by name picks the spec up. */
   test("attributes a spec orphaned by an already-committed archive", async () => {
     const companion = await makeCompanion([{ name: "2026-09-07-acme", kind: "dir" }]);
     await writeDeltaSpec(companion, "2026-09-07-acme", "widget-api");
@@ -274,7 +271,6 @@ describe("unattributed specs", () => {
     ]);
   });
 
-  /** The unrecoverable case: nothing to publish, so the work has to be archived first. */
   test("leaves a spec from unarchived work without attribution", async () => {
     const companion = await makeCompanion([{ name: "2026-09-07-acme", kind: "dir" }]);
     await writeDeltaSpec(companion, "2026-09-07-acme", "widget-api");
@@ -325,7 +321,6 @@ describe("unattributed specs", () => {
     ).toEqual([]);
   });
 
-  /** Laziness is a requirement, not an optimisation: the companion holds >100 archives. */
   test("scans no archive for attribution when nothing is unattributed", async () => {
     const companion = await makeCompanion([{ name: "2026-09-07-acme", kind: "dir" }]);
     await writeDeltaSpec(companion, "2026-09-07-acme", "widget-api");
@@ -367,7 +362,6 @@ describe("unattributed specs", () => {
     }
   });
 
-  /** Porcelain collapses an untracked capability directory; publish narrows by file. */
   test("reports a new capability directory per spec file", async () => {
     const companion = await makeCompanion([]);
     await writeCanonicalSpec(companion, "widget-api");
@@ -479,11 +473,6 @@ describe("unattributed specs", () => {
   });
 });
 
-/**
- * A push failure after the commit leaves nothing uncommitted, so discovery drops the
- * archive while the remote still has neither the branch commit nor the tag. The
- * explicit-retry path must still resolve and publish it by exact name.
- */
 describe("explicit retry of a committed, push-failed archive", () => {
   function resumedGit(pushed: boolean[]): GitOps {
     return {

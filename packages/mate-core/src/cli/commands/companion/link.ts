@@ -13,6 +13,8 @@ import {
 } from "../../companion-link-wizard";
 import { extractRepoName } from "../artifact/extract-repo-name";
 import { suggestions, type Fact, facts, success } from "../../output";
+import { CommandFailure } from "../../command-failure";
+import { confirm } from "../../confirm";
 import { print } from "../../print";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { linkIdFor } from "../../../lib/orchestrator/registry-checkouts";
@@ -40,6 +42,7 @@ import { invalidateInstallState } from "../../../lib/install";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { companionGit, describeGitFailure, type GitResult } from "../../../runtime/companion-git";
 import { expandHome } from "../../../opencode/companion-policy";
+import { isWithin } from "../../../runtime/physical-path";
 
 interface CompanionLinkCommandDeps {
   selectCompanionLinkInputs?: (
@@ -51,8 +54,7 @@ interface CompanionLinkCommandDeps {
   stat?: (path: string) => Promise<Pick<Stats, "isDirectory">>;
   listCompanions?: () => Promise<string[]>;
   registerCompanion?: (companionPath: string) => Promise<void>;
-  /** The companions `cwd` resolves to now, read without writing. */
-  currentCompanions?: (cwd: string) => Promise<string[]>;
+  ownCompanionLinks?: (cwd: string) => Promise<string[]>;
   detectCompanionFolders?: (cwd: string) => Promise<string[]>;
   readOrigin?: (folder: string) => string | null;
   removeRepoLocalPointer?: (repoPath: string, companionPath: string) => Promise<void>;
@@ -63,17 +65,14 @@ interface CompanionLinkCommandDeps {
   ) => Promise<LinkedRepository>;
   inspectSetupPreflight?: typeof inspectSetupPreflight;
   runSetupFlowAtPath?: typeof runSetupFlowAtPath;
+  localRootKind?: typeof localRootKind;
+  confirm?: typeof confirm;
   installCompanion?: (companionPath: string, argv?: string[]) => Promise<boolean | void>;
   isDirectory?: (candidatePath: string) => Promise<boolean>;
   findDescendantRepoLocalRegistries?: typeof findDescendantRepoLocalRegistries;
   createProgress?: typeof createStartupProgress;
 }
 
-/**
- * A registry in another Checkout of this clone that names a companion just
- * linked is that Checkout's Adoption, not a shadow: resolution from inside a
- * linked worktree never reaches this folder's link (design Decisions 3 and 14).
- */
 async function adoptedCheckout(
   cwd: string,
   shadowedPath: string,
@@ -87,30 +86,42 @@ async function adoptedCheckout(
   return (local?.companions ?? []).some((pointer) => linked.has(path.resolve(pointer.path)));
 }
 
-/** Where the git source clones companions. */
+async function bestEffortShadowScan(
+  cwd: string,
+  companionPaths: readonly string[],
+  findShadowedRegistries: typeof findDescendantRepoLocalRegistries,
+): Promise<string[]> {
+  try {
+    const found = await findShadowedRegistries(cwd);
+    const adopted = await Promise.all(
+      found.map((shadowedPath) => adoptedCheckout(cwd, shadowedPath, companionPaths)),
+    );
+    return found.filter((_shadowedPath, index) => !adopted[index]);
+  } catch {
+    return [];
+  }
+}
+
 function companionsHomeDir(): string {
   return path.join(os.homedir(), `.${FRAMEWORK_NAME}`, "companions");
 }
 
-function isInsideDir(parentDir: string, candidatePath: string): boolean {
-  const relative = path.relative(parentDir, candidatePath);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+function isDirectChildOf(parentDir: string, candidatePath: string): boolean {
+  return path.dirname(candidatePath) === parentDir;
 }
 
-// Only `cwd`'s own links: Replace cannot remove one inherited from an ancestor folder or another Checkout.
-async function currentCompanionsOf(cwd: string): Promise<string[]> {
-  const { match, ambiguousMatches } = await new CompanionResolver(
+async function ownCompanionLinksOf(cwd: string): Promise<string[]> {
+  const { match, ambiguousMatches, failures } = await new CompanionResolver(
     new GlobalConfigStore(),
   ).resolveWithDiagnostics(cwd, { write: false, own: true });
   const matches = ambiguousMatches.length > 0 ? ambiguousMatches : match ? [match] : [];
-  return matches.map((current) => path.resolve(current.companionPath));
+  return [...matches, ...failures].map((linked) => path.resolve(linked.companionPath));
 }
 
 async function isCompanionFolder(folder: string): Promise<boolean> {
   return (await localRootKind(folder)) === "companion";
 }
 
-/** Companion folders among the direct children of `folder` and of its parent; no deeper scan. */
 async function detectCompanionFoldersNear(folder: string): Promise<string[]> {
   const found = await Promise.all(
     [folder, path.dirname(folder)].map(async (parent) => {
@@ -134,7 +145,6 @@ function readOriginUrl(folder: string): string | null {
   return layout ? originUrlOf(layout) : null;
 }
 
-/** Identities when both URLs parse; a URL `parseRemote` cannot read, such as a local path, compares as written. */
 function sameRemote(origin: string | null, url: string): boolean {
   if (!origin) return false;
   const originIdentity = remoteIdentity(origin);
@@ -177,11 +187,9 @@ function warnOnFailure(removal: Promise<void>, target: string): Promise<void> {
 }
 
 function exitWithError(message: string): never {
-  print.error(message);
-  process.exit(1);
+  throw new CommandFailure(message);
 }
 
-/** The first agent the companion lets mate start; none when its policy names none. */
 function allowedAgent(companionPath: string | undefined): string | undefined {
   if (!companionPath) return undefined;
   const { allowedAgents } = readCompanionPolicy(companionPath);
@@ -190,19 +198,23 @@ function allowedAgent(companionPath: string | undefined): string | undefined {
 
 const realOrResolved = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
 
-/** The scripted path takes only a companion on disk; each check fails before anything is written. */
+async function requireOtherFolder(cwd: string, companionPath: string): Promise<void> {
+  if ((await realOrResolved(companionPath)) === (await realOrResolved(cwd))) {
+    exitWithError("mate: the companion cannot be the folder you are linking.");
+  }
+}
+
+function refuseNonCompanion(companionPath: string): never {
+  exitWithError(`mate: ${companionPath} is not a companion repository.`);
+}
+
 async function requireLinkableCompanion(cwd: string, companionPath: string): Promise<void> {
   const target = await fs.stat(companionPath).catch(() => null);
   if (!target?.isDirectory()) {
     exitWithError(`mate: --companion must be an existing folder: ${companionPath}`);
   }
-  // A folder cannot be its own companion: the link would point at itself.
-  if ((await realOrResolved(companionPath)) === (await realOrResolved(cwd))) {
-    exitWithError("mate: the companion cannot be the folder you are linking.");
-  }
-  if ((await localRootKind(companionPath)) !== "companion") {
-    exitWithError(`mate: ${companionPath} is not a companion repository.`);
-  }
+  await requireOtherFolder(cwd, companionPath);
+  if ((await localRootKind(companionPath)) !== "companion") refuseNonCompanion(companionPath);
 }
 
 export async function runCompanionLinkCommandWithDeps(
@@ -236,7 +248,7 @@ export async function runCompanionLinkCommandWithDeps(
       const globalConfigStore = new GlobalConfigStore();
       return globalConfigStore.list.bind(globalConfigStore);
     })();
-  const currentCompanions = deps.currentCompanions ?? currentCompanionsOf;
+  const ownCompanionLinks = deps.ownCompanionLinks ?? ownCompanionLinksOf;
   const detectCompanionFolders = deps.detectCompanionFolders ?? detectCompanionFoldersNear;
   const readOrigin = deps.readOrigin ?? readOriginUrl;
   const removeRepoLocalPointer = deps.removeRepoLocalPointer ?? removeRepoLocalCompanionPointer;
@@ -252,6 +264,8 @@ export async function runCompanionLinkCommandWithDeps(
     })();
   const inspectPreflight = deps.inspectSetupPreflight ?? inspectSetupPreflight;
   const runSetup = deps.runSetupFlowAtPath ?? runSetupFlowAtPath;
+  const rootKind = deps.localRootKind ?? localRootKind;
+  const askConfirm = deps.confirm ?? confirm;
   const installCompanion =
     deps.installCompanion ??
     ((companionPath, installArgv = []) => runInstallCommand(installArgv, companionPath));
@@ -263,15 +277,15 @@ export async function runCompanionLinkCommandWithDeps(
     flags.companion === undefined ? undefined : path.resolve(cwd, expandHome(flags.companion));
   if (scriptedCompanion) await requireLinkableCompanion(cwd, scriptedCompanion);
   const companionsDir = companionsHomeDir();
-  const [current, registeredPaths, detected] = await Promise.all([
-    currentCompanions(cwd),
+  const [ownLinks, registeredPaths, detected] = await Promise.all([
+    ownCompanionLinks(cwd),
     listCompanions(),
     detectCompanionFolders(cwd),
   ]);
   const registered = new Set(registeredPaths.map((candidate) => path.resolve(candidate)));
   const candidatePaths = [
     ...new Set(
-      [...registered, ...current, ...detected].map((candidate) => path.resolve(candidate)),
+      [...registered, ...ownLinks, ...detected].map((candidate) => path.resolve(candidate)),
     ),
   ].filter((candidate) => candidate !== cwd);
   const existingCompanions = (
@@ -279,14 +293,12 @@ export async function runCompanionLinkCommandWithDeps(
       candidatePaths.map(async (companionPath): Promise<ExistingCompanion | null> => {
         const target = await stat(companionPath).catch(() => null);
         if (!target?.isDirectory()) return null;
-        // A stale registration of a working repository or hub is no companion.
-        const kind = await localRootKind(companionPath);
+        const kind = await rootKind(companionPath);
         if (kind === "working" || kind === "hub") return null;
         return { path: companionPath, registered: registered.has(companionPath) };
       }),
     )
   ).filter((candidate): candidate is ExistingCompanion => candidate !== null);
-  // Read on first use: most links never take the Git URL step.
   const origins = new Map<string, string | null>();
   const originOf = (companionPath: string) => {
     if (!origins.has(companionPath)) origins.set(companionPath, readOrigin(companionPath));
@@ -295,7 +307,7 @@ export async function runCompanionLinkCommandWithDeps(
 
   const replacedBy = (chosenInputs: CompanionLinkInputs): string[] => {
     const chosen = new Set(chosenCompanionPaths(chosenInputs, companionsDir, extractName));
-    return chosen.size > 0 ? current.filter((companionPath) => !chosen.has(companionPath)) : [];
+    return chosen.size > 0 ? ownLinks.filter((companionPath) => !chosen.has(companionPath)) : [];
   };
 
   const inputs: CompanionLinkInputs | null = scriptedCompanion
@@ -314,8 +326,9 @@ export async function runCompanionLinkCommandWithDeps(
 
   const companionSource = inputs.source;
   const companionPaths = chosenCompanionPaths(inputs, companionsDir, extractName);
+  const isManagedClone = companionSource === "git" && !inputs.clonePath;
 
-  if (companionSource === "git" && !inputs.clonePath) {
+  if (isManagedClone) {
     const gitUrl = inputs.gitUrl ?? "";
     const [companionPath] = companionPaths;
     if (!companionPath) {
@@ -374,15 +387,11 @@ export async function runCompanionLinkCommandWithDeps(
     }
   }
 
-  /** The registry keeps the ID of an entry the clone already has, and the link names the kept one. */
   const repository: LinkedRepository = {
     id: linkIdFor(cwd),
     path: cwd,
   };
 
-  // Writes both the companion-side registry entry (companionRootedStore, the
-  // source of truth for the aggregate pairing inventory) and the repo-local
-  // pointer (CompanionStore's internal dual write) in one call.
   const registerRepository =
     deps.registerRepository ??
     ((nextRepository, options) =>
@@ -391,15 +400,15 @@ export async function runCompanionLinkCommandWithDeps(
       }));
 
   const sourceOf = (companionPath: string): CompanionSource =>
-    isInsideDir(companionsDir, companionPath) ? "git" : "local";
+    isWithin(companionPath, companionsDir) ? "git" : "local";
 
-  // After the first new link is written, so a failed setup or link leaves the old one in place.
   const removeReplaced = async () => {
     for (const replacedPath of inputs.replace ? replacedBy(inputs) : []) {
       await warnOnFailure(
         removeRepoLocalPointer(cwd, replacedPath),
         `the link to ${replacedPath} from ${cwd}`,
       );
+      if (!(await stat(replacedPath).catch(() => null))?.isDirectory()) continue;
       await warnOnFailure(
         removeCompanionRepository(replacedPath, cwd),
         `${cwd} from the registry of ${replacedPath}`,
@@ -407,14 +416,55 @@ export async function runCompanionLinkCommandWithDeps(
     }
   };
 
-  let keptId: string | undefined;
-  for (const companionPath of companionPaths) {
+  const setUpClone = async (companionPath: string) => {
     const preflight = await inspectPreflight(companionPath);
-    // A clone found on this machine already holds its framework.yaml.
-    if (companionSource === "git" && !inputs.clonePath && preflight.kind !== "existing-companion") {
+    if (preflight.kind !== "existing-companion" || (await rootKind(companionPath)) === null) {
       await runSetup(companionPath);
     }
+  };
 
+  const inspectWithoutWriting = (folder: string) =>
+    inspectPreflight(folder, undefined, { write: false });
+
+  const foldersWithoutConfig = async (): Promise<string[]> => {
+    const missing: string[] = [];
+    for (const companionPath of companionPaths) {
+      await requireOtherFolder(cwd, companionPath);
+      const kind = await rootKind(companionPath);
+      if (kind === "companion") continue;
+      if (kind !== null) refuseNonCompanion(companionPath);
+      let preflight = await inspectWithoutWriting(companionPath);
+      if (preflight.kind === "unrecognized") {
+        preflight = await inspectWithoutWriting(await realOrResolved(companionPath));
+      }
+      if (preflight.kind === "linked-working-repo") {
+        const { repositoryId, companionPath: owner } = preflight.match;
+        exitWithError(
+          `mate: ${companionPath} is not a companion repository. It belongs to ${repositoryId}, which is linked to ${owner}.`,
+        );
+      }
+      if (preflight.kind === "existing-companion") {
+        print.warning(`${companionPath} has no companion settings. Set it up again to link it.`);
+      }
+      missing.push(companionPath);
+    }
+    return missing;
+  };
+
+  if (isManagedClone) {
+    for (const companionPath of companionPaths) await setUpClone(companionPath);
+  } else if (!scriptedCompanion) {
+    for (const companionPath of await foldersWithoutConfig()) {
+      await runSetup(companionPath, {
+        inspectSetupPreflight: inspectWithoutWriting,
+        confirm: () =>
+          askConfirm(`${companionPath} is not a companion repository. Set it up as one?`),
+      });
+    }
+  }
+
+  let keptId: string | undefined;
+  for (const companionPath of companionPaths) {
     const kept = await registerRepository(repository, {
       companionPath,
       companionSource: sourceOf(companionPath),
@@ -429,7 +479,6 @@ export async function runCompanionLinkCommandWithDeps(
       ? await installCompanion(companionPath, ["--yes"])
       : await installCompanion(companionPath);
     if (installed === false) {
-      // The link is already written and stays; only the tools are missing.
       if (scriptedCompanion) {
         exitWithError(`mate: link written; run \`${FRAMEWORK_NAME} install --yes\``);
       }
@@ -437,16 +486,7 @@ export async function runCompanionLinkCommandWithDeps(
     }
   }
 
-  let shadowedPaths: string[] = [];
-  try {
-    const found = await findShadowedRegistries(cwd);
-    const adopted = await Promise.all(
-      found.map((shadowedPath) => adoptedCheckout(cwd, shadowedPath, companionPaths)),
-    );
-    shadowedPaths = found.filter((_shadowedPath, index) => !adopted[index]);
-  } catch {
-    // A diagnostic scan must never fail an otherwise successful link.
-  }
+  const shadowedPaths = await bestEffortShadowScan(cwd, companionPaths, findShadowedRegistries);
   if (shadowedPaths.length > 0) {
     print.warning("existing companion links will shadow this new link:");
     for (const shadowedPath of shadowedPaths) {
@@ -455,8 +495,7 @@ export async function runCompanionLinkCommandWithDeps(
     print.note(
       "mate commands run from inside these directories will keep resolving to their existing link instead of the one just created.",
     );
-    // Only a direct child's own file decides its coverage; deleting a deeper one would not make it covered.
-    for (const shadowedPath of shadowedPaths.filter((entry) => path.dirname(entry) === cwd)) {
+    for (const shadowedPath of shadowedPaths.filter((entry) => isDirectChildOf(cwd, entry))) {
       print.note(
         `To let this link cover ${shadowedPath}, delete ${repoLocalRegistryPath(shadowedPath)}, then run \`${FRAMEWORK_NAME} doctor\`.`,
       );

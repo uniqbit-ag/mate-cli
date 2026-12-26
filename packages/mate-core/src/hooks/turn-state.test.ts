@@ -47,13 +47,10 @@ describe("the turn state folder", () => {
     expect(isPrivateDir(stat(true, 502, 0o40700), 501)).toBe(false);
     expect(isPrivateDir(stat(true, 501, 0o40750), 501)).toBe(false);
     expect(isPrivateDir(stat(true, 501, 0o40701), 501)).toBe(false);
-    // A link reads as no directory under lstat.
     expect(isPrivateDir(stat(false, 501, 0o120700), 501)).toBe(false);
-    // Without uids (Windows), only the directory is checked.
     expect(isPrivateDir(stat(true, 0, 0o40777), undefined)).toBe(true);
   });
 
-  /** The shim and the adapter against a state folder at `home` that is not private. */
   async function refusedByBoth(planted: string) {
     const shim = spawnSync("node", [SHIM], {
       input: JSON.stringify({
@@ -64,7 +61,6 @@ describe("the turn state folder", () => {
       encoding: "utf8",
       env: { ...process.env, HOME: home, MATE_TURN_HOOKS: "" },
     });
-    // The shim clears a non-skill prompt's state only in a private folder.
     expect(shim).toMatchObject({ status: 0, stdout: "" });
     expect(await fs.stat(planted).then(() => true)).toBe(true);
 
@@ -146,7 +142,6 @@ describe("the shim's prefilters", () => {
     const starting = prompts.filter((prompt) => startTurn(prompt).step);
     expect(starting.length).toBeGreaterThan(5);
     for (const prompt of starting) expect([prompt, mayStartStep(prompt)]).toEqual([prompt, true]);
-    // A plain question stays on the fast path.
     expect(mayStartStep("What does apply do?")).toBe(false);
   });
 

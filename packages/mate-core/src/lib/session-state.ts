@@ -20,11 +20,6 @@ import {
   type WriteOptions,
 } from "../runtime/session-registry";
 
-/**
- * `mate session list` view of the registry: each session's state, computed
- * locally, plus pruning and label fill. Nothing here touches the network.
- */
-
 export type SessionState = "running" | "parked" | "done";
 
 export interface ListedSession extends RegisteredSession {
@@ -54,16 +49,12 @@ export interface SessionStateDeps {
   claudeAgents?: () => Promise<ClaudeAgent[] | null>;
   isAlive?: (pid: number) => boolean;
   directoryExists?: (dir: string) => Promise<boolean>;
-  /**
-   * True when the branch's head is merged into the default branch of the checkout at `cwd`.
-   * Asked per child for a mirrored umbrella worktree.
-   */
+  /** True when the branch's head is merged into the default branch of the checkout at `cwd`. */
   isMerged?: (cwd: string, branch: string) => Promise<boolean>;
-  /** True when the branch has no commits of its own in the checkout at `cwd`. Asked per unmerged child. */
+  /** True when the branch has no commits of its own in the checkout at `cwd`. */
   isUntouched?: (cwd: string, branch: string) => Promise<boolean>;
-  /** The branch checked out at `cwd`; null when detached. Asked per mirrored worktree child. */
+  /** The branch checked out at `cwd`; null when detached. */
   branchAt?: (cwd: string) => Promise<string | null>;
-  /** True when the checkout at `cwd` has the branch. Asked per detached mirrored worktree child. */
   hasBranch?: (cwd: string, branch: string) => Promise<boolean>;
   readFirstPrompt?: (transcript: string) => Promise<string | null>;
 }
@@ -89,7 +80,6 @@ const readClaudeAgents = (): Promise<ClaudeAgent[] | null> =>
   new Promise((resolve) => {
     execFile(
       "claude",
-      // Every directory: the sessions run in worktrees as well as this checkout.
       ["agents", "--json", "--all"],
       { timeout: 10_000, maxBuffer: 8 * 1024 * 1024 },
       (error, stdout) => resolve(error ? null : parseAgents(stdout)),
@@ -103,10 +93,8 @@ async function exists(dir: string): Promise<boolean> {
 /**
  * Merged when the head reached `origin/<default>` through a merge commit, or a
  * rebase or squash carried its patches there. A head already on the default
- * branch's own line (no commits of its own, or a fast-forward) is not counted,
- * so a fresh Workset branch is not hidden. A branch gone locally and from
- * `origin` counts as merged: Git keeps a checked-out branch, so its session no
- * longer works on it (the usual cleanup after a merge).
+ * branch's own line (no commits of its own, or a fast-forward) is not merged.
+ * A branch gone locally and from `origin` counts as merged.
  */
 export async function branchMerged(cwd: string, branch: string): Promise<boolean> {
   const repo = workingRepoGit(cwd);
@@ -139,40 +127,42 @@ export async function branchUntouched(cwd: string, branch: string): Promise<bool
 
 type MergeCheck = (cwd: string, branch: string) => Promise<boolean>;
 
-/**
- * `isMerged` for a session's folder. A mirrored umbrella worktree holds one worktree per
- * child, each checked on its own branch (the session's when detached; a detached child
- * without it has no work of its own): merged once some child is and every other child's
- * branch is untouched; a failing child check throws. An
- * Umbrella Repository is no Git checkout, so it runs no check and is never merged.
- */
+interface MergeChecks {
+  isMerged: MergeCheck;
+  isUntouched: MergeCheck;
+  branchAt: (cwd: string) => Promise<string | null>;
+  hasBranch: MergeCheck;
+}
+
+type UmbrellaChildState = "merged" | "untouched" | "open";
+
+async function umbrellaChildState(
+  child: string,
+  branch: string,
+  checks: MergeChecks,
+): Promise<UmbrellaChildState> {
+  const own = await checks.branchAt(child);
+  const detachedWithoutBranch = own === null && !(await checks.hasBranch(child, branch));
+  if (detachedWithoutBranch) return "untouched";
+  const checked = own ?? branch;
+  if (await checks.isMerged(child, checked)) return "merged";
+  return (await checks.isUntouched(child, checked)) ? "untouched" : "open";
+}
+
 async function sessionBranchMerged(
   cwd: string,
   branch: string,
-  checks: {
-    isMerged: MergeCheck;
-    isUntouched: MergeCheck;
-    branchAt: (cwd: string) => Promise<string | null>;
-    hasBranch: MergeCheck;
-  },
+  checks: MergeChecks,
 ): Promise<boolean> {
   const umbrella = umbrellaFolderOf(cwd);
   if (!umbrella) return checks.isMerged(cwd, branch);
   if (!umbrellaMirroredBy(umbrella)) return false;
   const states = await Promise.all(
-    umbrellaChildFolders(umbrella).map(async (child) => {
-      const own = await checks.branchAt(child);
-      // A branch gone from a checkout counts as merged; a detached child may never have had it.
-      if (own === null && !(await checks.hasBranch(child, branch))) return "untouched";
-      const checked = own ?? branch;
-      if (await checks.isMerged(child, checked)) return "merged";
-      return (await checks.isUntouched(child, checked)) ? "untouched" : "open";
-    }),
+    umbrellaChildFolders(umbrella).map((child) => umbrellaChildState(child, branch, checks)),
   );
   return states.includes("merged") && !states.includes("open");
 }
 
-/** Text of a user message line in a Claude transcript; null for anything else. */
 function promptText(line: string): string | null {
   let entry: unknown;
   try {
@@ -263,7 +253,6 @@ function runningState(
   return session.activity ? { state: "running", activity: session.activity } : { state: "running" };
 }
 
-/** A running session stays running on a merged branch: it can still be attached and stopped. */
 async function stateOf(
   session: RegisteredSession,
   agents: Map<string, ClaudeAgent> | null,
@@ -310,7 +299,6 @@ export async function listSessionsWithState(
   };
 
   const file = options.file ?? sessionRegistryPath();
-  // State is computed without the lock: Git checks can outlast a writer's wait.
   const registry = await readSessionRegistry(file);
   const listed: ListedSession[] = [];
   const pruned = new Set<string>();
@@ -330,13 +318,11 @@ export async function listSessionsWithState(
         labels.set(entry.id, entry.label!);
       }
     }
-    // Stored activity is shown only through `state`, i.e. while running.
     const { activity: _stored, ...shown } = entry;
     listed.push({ ...shown, ...state });
   }
 
   if (pruned.size > 0 || labels.size > 0) {
-    // Best-effort: a busy lock leaves the write to the next listing.
     await updateSessionRegistry(
       (current) => {
         current.sessions = current.sessions

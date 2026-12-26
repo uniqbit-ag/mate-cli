@@ -19,7 +19,6 @@ async function repo(): Promise<string> {
 }
 
 describe("recordSessionNotes", () => {
-  /** The background sync's report overlaps the next prepare's; neither may drop the other's phase. */
   test("overlapping records each keep the other's phase", async () => {
     const repoPath = await repo();
 

@@ -37,7 +37,6 @@ export function enterWorktreeRefusal(context: CompanionContext, target: string):
     return mirroredWorktreeRefusal(context, target, worktree);
   }
   if (!isLinkedWorktreeOf(worktree, context.repositoryPath)) {
-    // No `.git` of its own: a folder inside a checkout, not its root.
     return readGitLayout(worktree)
       ? `${target} is not a linked worktree of ${context.repositoryPath}`
       : `${target} is not the root of a Git worktree`;
@@ -49,7 +48,6 @@ export function enterWorktreeRefusal(context: CompanionContext, target: string):
   return null;
 }
 
-/** The repository id `folder`'s repo-local link records for the companion; null without one. */
 function linkedIdTo(folder: string, companion: string): string | null {
   try {
     const parsed = parse(fs.readFileSync(repoLocalRegistryPath(folder), "utf8")) as {
@@ -59,23 +57,15 @@ function linkedIdTo(folder: string, companion: string): string | null {
       if (typeof pointer?.path !== "string" || typeof pointer.repositoryId !== "string") continue;
       if (realPath(pointer.path) === companion) return pointer.repositoryId;
     }
-  } catch {
-    // An unreadable link links nothing.
-  }
+  } catch {}
   return null;
 }
 
-/**
- * Why the session may not move into the non-Git folder `worktree`, or null when it is
- * the session's Umbrella Repository's mirrored worktree, linked under the umbrella's id
- * to the session's companion.
- */
 function mirroredWorktreeRefusal(
   context: CompanionContext,
   target: string,
   worktree: string,
 ): string | null {
-  // A session already in a mirrored worktree moves between its umbrella's.
   const home = homeOf(context.repositoryPath!);
   if (!isWorktreeOf(worktree, home)) {
     return `${target} is not a mirrored worktree of ${context.repositoryPath}`;
@@ -88,10 +78,6 @@ function mirroredWorktreeRefusal(
   return null;
 }
 
-/**
- * Where a session at `repositoryPath` returns to: the main checkout, or for an Umbrella
- * Repository or its mirrored worktree, the umbrella.
- */
 function homeOf(repositoryPath: string): string {
   const folder = realPath(repositoryPath);
   if (!folder || umbrellaFolderOf(folder) !== folder) return mainCheckoutOf(repositoryPath);
@@ -100,10 +86,6 @@ function homeOf(repositoryPath: string): string {
   return umbrella && umbrellaFolderOf(umbrella) === umbrella ? umbrella : folder;
 }
 
-/**
- * The umbrella folder or Git checkout holding `dir`; null outside both. A child checkout
- * of a mirrored worktree belongs to that worktree.
- */
 function rootOf(dir: string): string | null {
   const real = realPath(dir);
   const umbrella = real ? umbrellaFolderOf(real) : null;
@@ -115,7 +97,6 @@ function rootOf(dir: string): string | null {
     : checkout;
 }
 
-/** `root` is a linked Git worktree of `home`, or a mirrored worktree of the umbrella `home`. */
 function isWorktreeOf(root: string, home: string): boolean {
   if (isLinkedWorktreeOf(root, home)) return true;
   const umbrella = mirroredUmbrellaOf(root);
@@ -123,11 +104,8 @@ function isWorktreeOf(root: string, home: string): boolean {
 }
 
 interface FollowState {
-  /** The worktree a session entered last. */
   followed: string | null;
-  /** Sessions moved by following, with the worktree their note names. */
   notes: Map<string, string>;
-  /** Follow moves in flight; a session's first request waits for its move. */
   moving: Map<string, Promise<void>>;
 }
 
@@ -158,7 +136,6 @@ function followedNote(worktree: string, frameworkName: string): string {
   return `${frameworkName}: this session was moved into the worktree ${worktree}, the last one a session of this OpenCode server entered; it is the Working Repository. \`${EXIT_WORKTREE_TOOL}\` returns to the main checkout.`;
 }
 
-/** Appends to the last text part: the companion prompt keeps the system prompt one entry. */
 function appendSystemNote(system: unknown[], note: string): void {
   const parts = system as SystemText[];
   if (parts.some((part) => part?.text?.includes(note))) return;
@@ -168,7 +145,6 @@ function appendSystemNote(system: unknown[], note: string): void {
 }
 
 export interface EnterWorktreeDeps {
-  /** Registered sessions were started by an editor in a directory it chose; they never follow. */
   registered: (sessionID: string) => Promise<boolean>;
 }
 
@@ -233,7 +209,6 @@ export async function registerEnterWorktree(
             metadata: { moved: false },
           };
         }
-        // Forget first: a failed lookup must still stop new sessions following.
         state.followed = null;
         state.notes.delete(tool.sessionID);
         const session = await api.session.get({ sessionID: tool.sessionID as never });
@@ -261,7 +236,6 @@ export async function registerEnterWorktree(
     if (!worktree) return;
     const session = await api.session.get({ sessionID: event.sessionID }).catch(() => null);
     if (!session) return;
-    // Left the worktree some other way, or the worktree is gone.
     if (rootOf(session.location.directory) !== worktree) {
       state.notes.delete(event.sessionID);
       return;
@@ -277,7 +251,6 @@ export async function registerEnterWorktree(
       return;
     }
     if (await deps.registered(id).catch(() => true)) return;
-    // An exit or another enter during the lookup wins.
     if (state.followed !== worktree) return;
     await api.session.move({ sessionID: id as never, directory: worktree as never });
     state.notes.set(id, worktree);
@@ -300,7 +273,6 @@ export async function registerEnterWorktree(
           if (!state.followed || event.data?.parentID) continue;
           const directory = eventDirectory(event);
           if (!directory || realPath(directory) !== location) continue;
-          // Not awaited: a slow move must not hold up later events.
           state.moving.set(
             id,
             follow(id)
@@ -311,9 +283,7 @@ export async function registerEnterWorktree(
           state.notes.delete(id);
         }
       }
-    } catch {
-      /* subscription closed: the location is shutting down */
-    }
+    } catch {}
   })();
 
   return () => controller.abort();

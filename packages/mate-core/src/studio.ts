@@ -102,6 +102,8 @@ export {
 export {
   connectionStateOf,
   probeStudio,
+  STUDIO_RESTART_BUILD_CHANGED,
+  STUDIO_RESTART_HEADER,
   type StudioConnection,
   type StudioConnectionProblem,
   type StudioConnectionState,
@@ -188,20 +190,6 @@ export {
 } from "./runtime/friction-vocabulary";
 export { FRAMEWORK_NAME } from "./runtime/framework";
 export { formatCommand } from "./runtime/command-arg";
-export type { UsageRequest } from "./lib/usage/cache";
-export type {
-  CompanionUsageSnapshot,
-  UsageBreakdown,
-  UsageCost,
-  UsageCoverage,
-  UsageDaily,
-  UsageMetrics,
-  UsageRepository,
-  UsageResponse,
-  UsageSource,
-  UsageSourceName,
-  UsageWindow,
-} from "./lib/usage/types";
 export {
   findAction,
   SUBJECT_PATTERN,

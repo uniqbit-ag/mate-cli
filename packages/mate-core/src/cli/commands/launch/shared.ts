@@ -22,7 +22,7 @@ export interface ParsedLaunchArgs {
   agentArgs: string[];
   skipGit?: boolean;
   scope?: LaunchScope;
-  /** Only prepare and index, then stop; a Workset session runs this before it attaches. */
+  /** Only prepare and index, then stop. */
   prepareOnly?: boolean;
   /** The preparation ran already: no progress, notices or index, straight to the agent. */
   prepared?: boolean;
@@ -92,14 +92,22 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
   return parseMateLaunchArgs(agentArgs);
 }
 
+async function adviseOnPiSandboxBeforePrepare(
+  tool: ManagedRuntimeId,
+  prepareOnly: boolean | undefined,
+): Promise<void> {
+  if (tool !== "pi" || prepareOnly) return;
+  try {
+    const warning = await launchCommandDeps.sandboxWarning();
+    if (warning) print.note(warning);
+  } catch {}
+}
+
 /**
- * @description Shared launch execution used by every `mate <runtime>` launch:
- * resolves the launch via {@link FrameworkLauncher.prepare},
- * then executes, prints the JSON result, and adopts the
- * agent's outcome as the command's exit status (128 + signal for a signalled stop).
- * @remarks Exits non-zero with a targeted message for `ToolNotAllowedError`
- * (repo policy disallows this tool) and `RepositoryNotSelectedError` (no
- * active repo — points the user at `mate companion link`); other errors propagate.
+ * @description Prints the launch's JSON result and adopts the agent's outcome as
+ * the command's exit status (128 + signal for a signalled stop).
+ * @remarks Exits 1 with a message for `ToolNotAllowedError`, `RepositoryNotSelectedError`
+ * and `LaunchPreflightError`; other errors propagate.
  */
 export async function runLaunchToolCommand(
   tool: ManagedRuntimeId,
@@ -120,19 +128,10 @@ export async function runLaunchToolCommand(
   try {
     // Git may ask for credentials, so the launch step is a labelled hand-over, never a spinner.
     progress?.handOver("sync", STEP_LABELS.sync);
-    // Before prepare: a sandbox that blocks ~/.mate can make a later step throw first.
-    if (tool === "pi" && !options.prepareOnly) {
-      try {
-        const warning = await launchCommandDeps.sandboxWarning();
-        if (warning) print.note(warning);
-      } catch {
-        // The check is advisory and never blocks a launch.
-      }
-    }
+    await adviseOnPiSandboxBeforePrepare(tool, options.prepareOnly);
     const prepared = await launchCommandDeps.createLauncher().prepare({
       tool,
       args,
-      // The `--prepare-only` run before it synced already.
       skipGit: options.skipGit || options.prepared,
       scope: options.scope,
       interactiveGit,
@@ -147,10 +146,6 @@ export async function runLaunchToolCommand(
     }
 
     const result = await prepared.execute();
-    /**
-     * The printed result stays useful, but the status is what a supervisor
-     * reads: a failed agent must fail the launch.
-     */
     await writeJsonStdout(result);
     if (result.exitCode !== 0) process.exitCode = result.exitCode;
   } catch (error) {
@@ -183,11 +178,6 @@ export async function runLaunchToolCommand(
   }
 }
 
-/**
- * Builds the `mate <tool>` command handler: parses launch args (direct
- * passthrough or flagged), guards against ambiguous companions, then launches
- * via {@link runLaunchToolCommand} without an interactive confirmation.
- */
 export function makeLaunchCommand(tool: ManagedRuntimeId) {
   return async function runLaunchCommand(
     args: string[],

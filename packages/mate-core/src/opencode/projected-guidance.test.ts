@@ -82,7 +82,6 @@ describe("resolveOpenCodeGuidance", () => {
     expect(guidance?.codebaseExplorationGuidance).toBe("");
   });
 
-  /** The payload the plugin would have received from a launch, built from files. */
   test("builds the launch payload from the projection when no launch injected one", () => {
     const { repoRoot } = wrapRepo(["tokensave", "openspec"]);
 
@@ -92,7 +91,6 @@ describe("resolveOpenCodeGuidance", () => {
     expect(guidance).toEqual(buildOpenCodeGuidance([{ name: "tokensave" }, { name: "openspec" }]));
   });
 
-  /** Placeholders, not resolved paths: the plugin materializes them itself. */
   test("keeps the $MATE_* placeholders in the projected payload", () => {
     const { repoRoot } = wrapRepo();
 
@@ -102,10 +100,6 @@ describe("resolveOpenCodeGuidance", () => {
     expect(guidance?.companionGuidance).toContain("$MATE_WRAPPER_BIN_PATH");
   });
 
-  /**
-   * Inherited `MATE_*` variables do not mark a managed launch: every shell under
-   * a Mate session carries them, so the projection decides.
-   */
   test("inherited variables without a payload resolve from the projection", () => {
     const { repoRoot } = wrapRepo(["tokensave"]);
 

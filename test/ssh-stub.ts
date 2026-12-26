@@ -1,12 +1,3 @@
-/**
- * Test support: an SSH command for `GIT_SSH_COMMAND` that records its argv to
- * `MATE_TEST_SSH_LOG` and acts per `MATE_TEST_SSH_MODE`. `ok` serves the
- * request from the local filesystem (the repository path is taken from `/`);
- * `passphrase` and `hostkey` fail as OpenSSH does under `BatchMode=yes` and
- * otherwise hang as a waiting prompt would; `flaky` rejects the key on its
- * first call and then acts as `ok`; `slow` hangs; `delay` fails after one
- * second; anything else is a refused connection.
- */
 import fs from "node:fs";
 import path from "node:path";
 
@@ -45,12 +36,11 @@ export function writeSshStub(dir: string): string {
   return stub;
 }
 
-/** SSH URL the stub serves for a local bare repository. */
 export function stubSshUrl(barePath: string): string {
   return `git@example.test:${barePath.slice(1)}`;
 }
 
-/** HTTPS URL that Git resolves to `barePath` through `stubSshEnv`'s `insteadOf`. */
+/** HTTPS URL that Git resolves to `barePath` only under `makeSshStub`'s `env`, through `insteadOf`. */
 export function stubHttpsUrl(barePath: string): string {
   return `https://example.test${barePath}`;
 }

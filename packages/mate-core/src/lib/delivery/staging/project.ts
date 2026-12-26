@@ -10,10 +10,12 @@ import {
   companionGit,
   describeGitFailure,
   LITERAL_PATHSPECS,
+  nulPaths,
   type CompanionGit,
 } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
 import { inboxText } from "../../../runtime/pending-records";
+import { blobsAt, OWNER_FILE } from "../../../runtime/submitted-arrivals";
 import { declaredDependencies } from "../overlap";
 import { isCommitId, readDeliveryRecord } from "../record";
 import {
@@ -29,7 +31,9 @@ import { recordDir, sourceDir, type ArtifactType } from "./artifact-type";
 import {
   deltaBase,
   orderByDependencies,
+  publishedAs,
   sourcePathOf,
+  specBaseOnTip,
   submittedAt,
   type SubmittedChange,
 } from "./pending";
@@ -38,17 +42,22 @@ import {
   defaultRef,
   fetchPendingBranches,
   pendingRef,
+  recordsAt,
   stagingRemote,
   type StagingRemote,
 } from "./refs";
 import { defaultArtifactType } from "./registry";
 import { acceptsBlock } from "./submit";
-import { assertNoLinkedContent, WITHOUT_HOOKS, withTemporaryWorktree } from "./worktree";
+import {
+  assertNoLinkedContent,
+  replaceFoldersFrom,
+  stageIncludingIgnored,
+  WITHOUT_HOOKS,
+  withTemporaryWorktree,
+} from "./worktree";
 
-/** Bound on one projection, the optional fetch included. */
 const PROJECTION_BUDGET_MS = 120_000;
 
-/** Where a change of the chain is read from: this checkout or the pending branch. */
 export type ChainSource = "local" | "submitted";
 
 export interface ProjectedFile {
@@ -85,12 +94,10 @@ export interface ProjectDeps {
 const defaultGit = (cwd: string): CompanionGit =>
   companionGit(cwd, { prompt: "never", budgetMs: PROJECTION_BUDGET_MS });
 
-/** A change a chain run applies, read from this checkout or the pending branch. */
 export interface RunMember {
   name: string;
   source: ChainSource;
   dependsOn: string[];
-  /** The submitted copy, for its delta base; absent for a local change. */
   submitted?: SubmittedChange;
   /**
    * A blocked change submitted again: when submit accepts the block, the default tip is its base.
@@ -113,7 +120,6 @@ function failed(change: string, status: "conflict" | "error", message: string): 
   return { status, change, chain: [], dir: null, files: [], message };
 }
 
-/** What a chain run reads: this checkout, and the default and pending branches as last fetched. */
 export interface ChainContext {
   companionPath: string;
   type: ArtifactType;
@@ -128,14 +134,12 @@ export interface ChainContext {
   published: ReadonlySet<string>;
   /** Why the refs are the last fetched ones, as a message suffix; empty otherwise. */
   warning: string;
-  /** The failed fetch's error that {@link warning} wraps. */
   fetchError?: string;
   tmpRoot?: string;
   /** The `dependsOn` of a change in this checkout; null when it has no folder here. */
   localDependencies: (change: string) => Promise<string[] | null>;
 }
 
-/** Reads the {@link ChainContext} of `companionPath`, fetching first with `deps.fetch`. */
 export async function chainContext(
   companionPath: string,
   deps: ProjectDeps = {},
@@ -193,13 +197,21 @@ export type ChainRun<T> =
       failure: ChainFailure;
       branch: string;
     }
-  | { status: "ok"; chain: ProjectionResult["chain"]; value: T };
+  | {
+      status: "ok";
+      chain: ProjectionResult["chain"];
+      value: T;
+      /** Applied changes the default branch archived today already; see `replaceArchives`. */
+      archivedToday: string[];
+    };
 
 /**
  * Applies, in a temporary worktree of the default branch and with publication's apply code, the
  * unpublished `dependsOn` chain `dependencies` reach, then `members` as publication orders a
  * group: `dependsOn` among them, then their given order. Neither `members` nor `exclude` join
- * the chain. `onApplied` reads the worktree before it is removed. Commits and pushes nothing.
+ * the chain. A copy that equals its published archive is left out. `onApplied` reads the worktree
+ * before it is removed. Commits and pushes nothing. With `replaceArchives`, an earlier archive of
+ * an applied change does not refuse it, although publication does until the next day.
  */
 export async function runChain<T>(
   context: ChainContext,
@@ -207,6 +219,7 @@ export async function runChain<T>(
     dependencies: readonly string[];
     members?: readonly RunMember[];
     exclude?: readonly string[];
+    replaceArchives?: boolean;
   },
   onApplied: (dir: string, applied: AppliedChain) => Promise<T>,
 ): Promise<ChainRun<T>> {
@@ -222,9 +235,8 @@ export async function runChain<T>(
   );
   if (missing.length > 0) return { status: "missing", missing };
   const ordered = orderByDependencies(chain);
-  const reported = ordered.map((member) => ({ name: member.name, source: member.source }));
-  const applying = [...ordered, ...members];
-  if (applying.length === 0) return { status: "empty" };
+  const staged = [...ordered, ...members];
+  if (staged.length === 0) return { status: "empty" };
 
   return withTemporaryWorktree(
     companionPath,
@@ -233,24 +245,11 @@ export async function runChain<T>(
       const work = gitFor(dir);
       const start = (await work.run(["rev-parse", "HEAD"])).stdout.trim();
       const pending = remote ? pendingRef(remote) : null;
-      await stageChain(work, companionPath, dir, type, applying, pending);
-      // A scaffold commit the stale check reads the chain from; it never leaves this worktree.
-      await work.run(["add", "-f", "-A"]);
-      const scaffold = await work.run([
-        ...WITHOUT_HOOKS,
-        "-c",
-        "user.name=Mate",
-        "-c",
-        "user.email=mate@localhost",
-        "commit",
-        "--allow-empty",
-        "-q",
-        "-m",
-        "projection",
-      ]);
-      if (scaffold.status !== 0) throw new Error(describeGitFailure(scaffold));
-      // The worktree checked only the base; the pending branch's folders arrived since.
-      await assertNoLinkedContent(work, "HEAD", [type], "the projected chain");
+      const applying = await stageUnpublished(context, work, dir, start, staged);
+      if (applying.length === 0) return { status: "empty" };
+      const reported = ordered
+        .filter((member) => applying.includes(member))
+        .map((member) => ({ name: member.name, source: member.source }));
       const baseOf = async (member: RunMember): Promise<string | null> => {
         if (member.source === "submitted" && member.submitted && remote && pending) {
           return deltaBase(git, defaultRef(remote), pending, member.submitted, type);
@@ -260,16 +259,12 @@ export async function runChain<T>(
         );
         const base = record?.specBase;
         if (!base || !isCommitId(base)) return null;
-        // Where submit's record puts it, and publication reads it from.
-        const shared = await work.run(["merge-base", base, start]);
-        const commit = shared.stdout.trim();
-        return shared.status === 0 && isCommitId(commit) ? commit : null;
+        return specBaseOnTip(work, base, start);
       };
       const bases = await Promise.all(
         applying.map(async (member) => {
           const base = await baseOf(member);
           const folder = sourcePathOf(type, member.name);
-          // Submit then moves the base to the tip, as it does for an accepted block.
           const accepted =
             member.rebased === true &&
             (member.source === "submitted" ||
@@ -277,6 +272,9 @@ export async function runChain<T>(
           return accepted ? null : base;
         }),
       );
+      const replaced = input.replaceArchives
+        ? await removeArchives(work, dir, start, type, applying)
+        : new Set<string>();
       const applied = await applyChain({
         type,
         work,
@@ -292,18 +290,81 @@ export async function runChain<T>(
         const branch = remote?.defaultBranch ?? "the default branch";
         return { status: "conflict", chain: reported, failure: applied, branch };
       }
-      return { status: "ok", chain: reported, value: await onApplied(dir, applied) };
+      const archivedToday = applied.records.filter((id) => replaced.has(id)).map(type.recordName);
+      return {
+        status: "ok",
+        chain: reported,
+        value: await onApplied(dir, applied),
+        archivedToday,
+      };
     },
     { git: gitFor, types: [type], ...(context.tmpRoot ? { tmpRoot: context.tmpRoot } : {}) },
   );
 }
 
+async function removeArchives(
+  work: CompanionGit,
+  dir: string,
+  start: string,
+  type: ArtifactType,
+  applying: readonly RunMember[],
+): Promise<Set<string>> {
+  if (type.archiveRoot === undefined) return new Set();
+  const names = new Set(applying.map((member) => member.name));
+  const ids = (await anchorsAt(work, start, type)).filter((id) => names.has(type.recordName(id)));
+  await Promise.all(
+    ids.map((id) => fs.rm(recordDir(dir, type, id)!, { recursive: true, force: true })),
+  );
+  return new Set(ids);
+}
+
+async function stageUnpublished(
+  context: ChainContext,
+  work: CompanionGit,
+  dir: string,
+  start: string,
+  staged: readonly RunMember[],
+): Promise<RunMember[]> {
+  const { companionPath, type, git, remote } = context;
+  const pending = remote ? pendingRef(remote) : null;
+  await stageChain(git, work, companionPath, dir, type, staged, pending);
+  await commitScaffoldForStaleCheck(work);
+  await assertNoLinkedContent(work, "HEAD", [type], "the projected chain");
+  const records = await recordsAt(work, start, type);
+  const archivedAs = await Promise.all(
+    staged.map((member) => {
+      const ref = member.source === "submitted" && pending ? pending : "HEAD";
+      return publishedAs(work, start, ref, type, member.name, records);
+    }),
+  );
+  return staged.filter((_, index) => archivedAs[index] === null);
+}
+
+/** `members` without the copies that equal their published archive. */
+export async function unpublishedMembers(
+  context: ChainContext,
+  members: readonly RunMember[],
+): Promise<RunMember[]> {
+  const { companionPath, type, gitFor, baseRef, published } = context;
+  const archived = members.filter((member) => published.has(member.name));
+  if (archived.length === 0) return [...members];
+  const changed = await withTemporaryWorktree(
+    companionPath,
+    baseRef,
+    async (dir) => {
+      const work = gitFor(dir);
+      const start = (await work.run(["rev-parse", "HEAD"])).stdout.trim();
+      return stageUnpublished(context, work, dir, start, archived);
+    },
+    { git: gitFor, types: [type], ...(context.tmpRoot ? { tmpRoot: context.tmpRoot } : {}) },
+  );
+  return members.filter((member) => !archived.includes(member) || changed.includes(member));
+}
+
 /**
- * The canonical files as they will read once change `name`'s `dependsOn` chain is published:
- * the chain, from this checkout or the pending branch, is applied in dependency order in a
- * temporary worktree of the default branch with publication's apply code, and the files it
- * changes are copied to a temporary folder. Commits and pushes nothing and leaves the checkout
- * untouched; a chain publication would refuse fails with publication's reason. Never throws.
+ * The canonical files as they will read once change `name`'s `dependsOn` chain is published,
+ * copied to a temporary folder. Commits and pushes nothing and leaves the checkout untouched.
+ * Never throws.
  */
 export async function projectChange(
   companionPath: string,
@@ -396,11 +457,6 @@ async function project(
   };
 }
 
-/**
- * The unpublished changes `dependencies` reach, transitively and depth first, and those found
- * neither here, submitted nor published. A submitted change also present here is read locally.
- * Those in `exclude` are passed over.
- */
 async function collectChain(
   exclude: ReadonlySet<string>,
   dependencies: readonly string[],
@@ -430,8 +486,49 @@ async function collectChain(
   return { chain, missing };
 }
 
-/** Puts each member's folder into worktree `dir`: copied from this checkout or read from `pending`. */
+async function ignoredFiles(git: CompanionGit, folder: string): Promise<string[]> {
+  const listed = await git.run([
+    ...LITERAL_PATHSPECS,
+    "ls-files",
+    "-z",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--",
+    `${folder}/`,
+  ]);
+  if (listed.status !== 0) throw new Error(describeGitFailure(listed));
+  return nulPaths(listed.stdout);
+}
+
+/** Copies a local folder as submit pushes it: no ignored file, and the pending branch's claim. */
+async function stageLocalCopy(
+  git: CompanionGit,
+  work: CompanionGit,
+  companionPath: string,
+  dir: string,
+  type: ArtifactType,
+  name: string,
+  pending: string | null,
+): Promise<void> {
+  const folder = sourcePathOf(type, name);
+  const target = sourceDir(dir, type, name);
+  await fs.rm(target, { recursive: true, force: true });
+  await fs.cp(sourceDir(companionPath, type, name), target, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+  const claim = `${folder}/${OWNER_FILE}`;
+  for (const file of [...(await ignoredFiles(git, folder)), claim]) {
+    await fs.rm(path.join(dir, ...file.split("/")), { recursive: true, force: true });
+  }
+  if (!pending || !(await blobsAt(work, pending, folder)).has(OWNER_FILE)) return;
+  const read = await replaceFoldersFrom(work, pending, [claim]);
+  if (read.status !== 0) throw new Error(describeGitFailure(read));
+}
+
 async function stageChain(
+  git: CompanionGit,
   work: CompanionGit,
   companionPath: string,
   dir: string,
@@ -440,45 +537,36 @@ async function stageChain(
   pending: string | null,
 ): Promise<void> {
   for (const member of ordered) {
-    const target = sourceDir(dir, type, member.name);
     if (member.source === "local") {
-      await fs.rm(target, { recursive: true, force: true });
-      await fs.cp(sourceDir(companionPath, type, member.name), target, {
-        recursive: true,
-        verbatimSymlinks: true,
-      });
+      await stageLocalCopy(git, work, companionPath, dir, type, member.name, pending);
     } else {
-      // A folder committed while active goes first: a file the submitted one dropped must not stay.
-      await work.run([
-        ...LITERAL_PATHSPECS,
-        "rm",
-        "-r",
-        "-q",
-        "--ignore-unmatch",
-        "--",
-        member.submitted!.path,
-      ]);
-      // Without hooks: `post-checkout` would run on a teammate's pending tree.
-      const read = await work.run([
-        ...WITHOUT_HOOKS,
-        ...LITERAL_PATHSPECS,
-        "checkout",
-        "-q",
-        pending!,
-        "--",
-        member.submitted!.path,
-      ]);
+      const read = await replaceFoldersFrom(work, pending!, [member.submitted!.path]);
       if (read.status !== 0) throw new Error(describeGitFailure(read));
     }
   }
 }
 
+async function commitScaffoldForStaleCheck(work: CompanionGit): Promise<void> {
+  await stageIncludingIgnored(work);
+  const scaffold = await work.run([
+    ...WITHOUT_HOOKS,
+    "-c",
+    "user.name=Mate",
+    "-c",
+    "user.email=mate@localhost",
+    "commit",
+    "--allow-empty",
+    "-q",
+    "-m",
+    "projection",
+  ]);
+  if (scaffold.status !== 0) throw new Error(describeGitFailure(scaffold));
+}
+
 const PROJECTION_PREFIX = `${FRAMEWORK_NAME}-projection-`;
 
-/** How long a projection folder is kept: read right after the command, it holds unpublished specs. */
 const PROJECTION_KEEP_MS = 60 * 60 * 1000;
 
-/** Removes this user's projection folders below `outRoot` older than {@link PROJECTION_KEEP_MS}. */
 async function removeOldProjections(outRoot: string): Promise<void> {
   const entries = await fs.readdir(outRoot, { withFileTypes: true }).catch(() => []);
   const uid = process.getuid?.();
@@ -496,10 +584,6 @@ async function removeOldProjections(outRoot: string): Promise<void> {
   );
 }
 
-/**
- * Copies the `derived` files of worktree `dir` into a new folder below `outRoot`; earlier
- * projections there that have aged out are removed.
- */
 async function writeProjection(
   dir: string,
   derived: readonly string[],

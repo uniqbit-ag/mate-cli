@@ -22,10 +22,8 @@ const AGENTS: { id: Agent; label: string; dir: string; invoke: (name: string) =>
   { id: "agents", label: "Agents", dir: ".agents/skills", invoke: (name) => `$${name}` },
 ];
 
-/** Skills only other skills load; they offer no start command of their own. */
 const LOADED_BY_OTHERS: ReadonlySet<string> = new Set(["mate-grilling", "mate-domain-modeling"]);
 
-/** Each skill of the companion's Delivery Path and the stage it runs at, in path order. */
 function stageSkills(workflow: Workflow | null | undefined): Map<string, string> {
   const stages = new Map<string, string>();
   for (const step of workflowPlan({ workflow }).paths[0]?.steps ?? []) {
@@ -67,13 +65,10 @@ function groupSkills(names: string[], stages: Map<string, string>): SkillGroup[]
 
 interface SkillsProps {
   skills?: StudioSkillInventory;
-  /** The Delivery Path the server resolved; without one no skill is grouped as a path skill. */
   workflow?: Workflow | null;
-  /** Lets the panel read the skill's files; absent, only its detail shows. */
   companion?: string;
 }
 
-/** One agent's skills at a time, grouped by purpose; a skill's detail opens in the panel. */
 export function Skills({ skills, workflow, companion }: SkillsProps) {
   const inventory = skills ?? { claude: [], opencode: [], agents: [] };
   const [shown, setShown] = useState<Agent>("claude");

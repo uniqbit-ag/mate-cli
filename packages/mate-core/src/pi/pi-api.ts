@@ -1,7 +1,4 @@
-/**
- * The slice of pi's extension API this extension uses, spelled structurally so
- * mate-core carries no dependency on pi's packages. Written against pi 1.4.
- */
+/** Structural slice of pi's extension API, written against pi 1.4. */
 export interface PiContextFile {
   path: string;
   content: string;
@@ -26,7 +23,6 @@ export interface PiEventContext {
   };
 }
 
-/** The context of the events the turn hook listens to; `getSessionId` names the session's state file. */
 export interface PiHookContext extends PiEventContext {
   sessionManager: { getSessionId(): string };
 }
@@ -45,13 +41,11 @@ export interface PiToolResultEvent {
   isError: boolean;
 }
 
-/** A message of the model's context as the settle boundary previews it; text parts are all the hook reads. */
 export interface PiLlmMessage {
   role: string;
   content?: unknown;
 }
 
-/** An entry a boundary handler appends to the session. */
 export interface PiBoundaryEntry {
   type: string;
   [field: string]: unknown;

@@ -5,11 +5,11 @@ import { print } from "../../print";
 import { accentText, colorEnabled } from "../../../brand/terminal";
 import { getActiveDistribution } from "../../../distribution";
 import { FRAMEWORK_NAME } from "../../../framework";
+import { CompanionUnavailableError } from "../../../lib/orchestrator/companion-unavailable";
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
 import { ensureUnambiguousCompanion } from "../launch/shared";
 
-/** Plain lines, no box: paths are never padded or cut and wrap when wider than the terminal. */
 export function renderBanner(
   repoPath: string,
   companionPath: string,
@@ -35,9 +35,7 @@ export function resolveShell(): string {
     try {
       accessSync(shell);
       return shell;
-    } catch {
-      // SHELL points to non-existent binary, fall through
-    }
+    } catch {}
   }
   return "/bin/sh";
 }
@@ -51,7 +49,8 @@ export async function resolveCompanionPath(
   try {
     const repositoryPath = process.env.MATE_REPO_PATH ?? cwd;
     return (await resolveFrameworkContext(repositoryPath)).companionPath;
-  } catch {
+  } catch (error) {
+    if (error instanceof CompanionUnavailableError) throw error;
     return undefined;
   }
 }

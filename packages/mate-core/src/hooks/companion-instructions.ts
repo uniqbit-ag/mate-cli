@@ -1,4 +1,3 @@
-/** Delivers the Companion Instructions to a Claude main thread or subagent. */
 import { errorMessage } from "../runtime/error-message";
 import { planClaudeInstructions } from "../runtime/claude-delivery-plan";
 import {
@@ -28,11 +27,8 @@ export interface InstructionHookInput {
   cwd?: string;
 }
 
-/** A hook run, with the shim arguments already read. */
 export interface InstructionHookCall extends Omit<HookCall, "argv"> {
-  /** The copy a wrap carries, marked `--projected`. */
   projected: boolean;
-  /** Where the projection resolves; the event's `cwd` when unset. */
   directory?: string;
 }
 
@@ -41,11 +37,6 @@ export interface InstructionHookDeps {
   resolveProjection?: typeof resolveProjection;
 }
 
-/**
- * Agents never given a copy, since Claude Code's matchers cannot exclude them:
- * Explore and Plan skip project memory by design, and a fork inherits its
- * parent's context, which already holds the instructions.
- */
 const SKIPPED_AGENTS = new Set(["Explore", "Plan", "fork"]);
 
 type InstructionEvent = "SessionStart" | "SubagentStart";
@@ -67,14 +58,10 @@ function sessionKind(env: HookEnv): SessionKind {
   return managedSessionKind(Boolean(env[MATE_ENV.repositoryPath]));
 }
 
-/**
- * A copy runs only because the bundled plugin or a Claude wrap installed it, so
- * a session with no launch environment is planned as Claude-wrapped without
- * reading the Checkout's manifest: a linked worktree runs the main checkout's
- * wrapped settings and has none of its own.
- */
+const WRAPPED_SINCE_THIS_COPY_RUNS = true;
+
 function ownsEvent(event: InstructionEvent, kind: SessionKind, projected: boolean): boolean {
-  const owners = planClaudeInstructions(kind, true);
+  const owners = planClaudeInstructions(kind, WRAPPED_SINCE_THIS_COPY_RUNS);
   if (event === "SessionStart") return owners.main === "wrap-session-hook" && projected;
   if (owners.subagents === "plugin-subagent-hook") return !projected;
   if (owners.subagents === "wrap-subagent-hook") return projected;
@@ -83,15 +70,20 @@ function ownsEvent(event: InstructionEvent, kind: SessionKind, projected: boolea
 
 type Unavailable = Extract<CompanionInstructions, { kind: "unavailable" }>;
 
-/**
- * Reached only for a repository-scoped launch, so the companion and repository paths are
- * set. A partial one is not completed from a projection, which may name another
- * repository. A session moved into another Checkout of the clone names it.
- */
-function launchReaderInput(env: HookEnv, folder: string): CompanionInstructionsInput | Unavailable {
-  const companionPath = env[MATE_ENV.companionPath] ?? "";
+type RepositoryLaunchEnv = HookEnv &
+  Record<typeof MATE_ENV.companionPath | typeof MATE_ENV.repositoryPath, string>;
+
+function isRepositoryLaunch(env: HookEnv): env is RepositoryLaunchEnv {
+  return Boolean(env[MATE_ENV.companionPath] && env[MATE_ENV.repositoryPath]);
+}
+
+function launchReaderInput(
+  env: RepositoryLaunchEnv,
+  folder: string,
+): CompanionInstructionsInput | Unavailable {
+  const companionPath = env[MATE_ENV.companionPath];
   const id = env[MATE_ENV.repositoryId];
-  const repoPath = env[MATE_ENV.repositoryPath] ?? "";
+  const repoPath = env[MATE_ENV.repositoryPath];
   const wrapperBinPath = env[MATE_ENV.wrapperBinPath];
   if (!id || !wrapperBinPath) {
     const missing = [!id && MATE_ENV.repositoryId, !wrapperBinPath && MATE_ENV.wrapperBinPath];
@@ -108,19 +100,17 @@ function launchReaderInput(env: HookEnv, folder: string): CompanionInstructionsI
   };
 }
 
-/** The environment always wins: a managed session never reads the projection. */
 function readerInput(
   env: HookEnv,
   kind: SessionKind,
   folder: string,
   resolve: typeof resolveProjection,
 ): CompanionInstructionsInput | Unavailable | null {
-  if (kind !== "unmanaged") return launchReaderInput(env, folder);
+  if (kind !== "unmanaged") return isRepositoryLaunch(env) ? launchReaderInput(env, folder) : null;
   const projection = resolve(folder);
   if (!projection) return null;
   return {
     companionPath: projection.companionPath,
-    /** A linked worktree on a borrowed or copied projection names itself, not the lender. */
     repository: { id: projection.repositoryId, path: projectionCheckout(projection) },
     wrapperBinPath: projection.wrapperBinPath,
   };
@@ -176,10 +166,9 @@ function failure(error: unknown): InstructionHookPayload {
 }
 
 /**
- * Its own hook output, apart from the Agent Guidance's: Claude Code caps each
- * output at 10,000 characters. A missing `AGENTS.md` is stated as a fact, never
- * as an instruction to stop: a SessionStart hook cannot block, and a pause
- * would stall a `-p` or SDK session.
+ * Its own hook output, apart from the Agent Guidance's: Claude Code caps each hook output at
+ * 10,000 characters. A missing `AGENTS.md` is stated as a fact, never as an instruction to stop:
+ * a `SessionStart` hook cannot block, and a pause would stall a `-p` or SDK session.
  */
 export function instructionHookPayload(
   call: InstructionHookCall,

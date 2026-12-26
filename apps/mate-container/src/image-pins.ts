@@ -1,11 +1,3 @@
-/**
- * Image pins: the npm locks the image installs from pin the exact tarball of
- * every release package. Release preparation writes the pins from local packs;
- * publication packs again, verifies against the same pins, and publishes that
- * tarball. Both go through this module so they agree on what a pin is.
- *
- * Node built-ins only: publication runs this from a tree it does not install.
- */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -55,7 +47,6 @@ type PackageLock = {
   packages?: Record<string, PackageLockEntry>;
 };
 
-/** Lifecycle output goes to stderr so a caller's stdout stays machine-readable. */
 const spawnNpm: NpmRunner = (args, { cwd, env }) =>
   spawnSync("npm", args, { cwd, env, stdio: ["ignore", process.stderr, process.stderr] });
 
@@ -91,7 +82,6 @@ export function readImageLocks(containerRoot: string): Map<string, string> {
   );
 }
 
-/** Release packages no image lock pins. */
 export function unpinned(
   lockSources: ReadonlyMap<string, string>,
   names: readonly string[],
@@ -130,15 +120,11 @@ function imagePins(
   });
 }
 
-/** A package that tracks the Mate release version. */
 function isMatePackage(name: string): boolean {
   return name === "@uniqbit/mate" || name.startsWith("@uniqbit/mate-");
 }
 
-/**
- * Rewrites only the `version:` line under `mate:`, so the file keeps its
- * comments — they are most of what makes it readable.
- */
+/** Rewrites only the `version:` line under `mate:`, so the file keeps its comments. */
 export function withMateVersion(source: string, version: string): string {
   const lines = source.split("\n");
   let inMate = false;
@@ -151,7 +137,6 @@ export function withMateVersion(source: string, version: string): string {
     .join("\n");
 }
 
-/** Every dependency in a lock manifest that tracks the Mate release version. */
 export function withReleaseVersions(manifest: string, version: string): string {
   const parsed = JSON.parse(manifest) as { dependencies?: Record<string, string> };
   for (const name of Object.keys(parsed.dependencies ?? {})) {

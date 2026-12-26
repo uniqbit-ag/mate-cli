@@ -71,7 +71,6 @@ describe.skipIf(!REAL_OPENSPEC)("projectChange", () => {
       expect(spec?.content).toContain("### Requirement: Login");
       expect(fs.readFileSync(spec!.file, "utf8")).toBe(spec!.content);
       expect(spec!.file.startsWith(result.dir!)).toBe(true);
-      // Nothing committed or pushed; the checkout and its specs are untouched.
       expect(git(theirs, "status", "--porcelain")).toBe(status);
       expect(git(theirs, "rev-parse", "HEAD")).toBe(head);
       expect(

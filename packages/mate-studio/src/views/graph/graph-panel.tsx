@@ -50,7 +50,6 @@ function VaultLink({
   );
 }
 
-/** One archive's known artifacts, with the delta spec of each capability named. */
 function ArchiveRow({
   archive,
   capabilities,
@@ -149,7 +148,6 @@ function NodeList({
   );
 }
 
-/** Neighbours of `node` over `kind` edges, sorted by label. */
 function linked(
   wire: StudioSpecGraph,
   index: NodeIndex,

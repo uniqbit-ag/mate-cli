@@ -5,7 +5,6 @@ import type { ShellCompanion, ShellData } from "../server/shell";
 
 await import("../../test/dom");
 
-/** Companions the fake server deleted, what it was asked to add, and what it answers next. */
 const deleted: string[] = [];
 const asked: CompanionAddInput[] = [];
 let answers: CompanionAddResult[] = [];
@@ -54,6 +53,7 @@ const { COMPANION_STORAGE_KEY } = await import("./prepaint");
 const { Sidebar } = await import("./sidebar");
 const { TopBar } = await import("./top-bar");
 const { useAppearance } = await import("../stores/appearance");
+const { useConnectionState } = await import("../stores/connection");
 const { TooltipProvider } = await import("../components/ui/tooltip");
 
 const acme: ShellCompanion = {
@@ -79,7 +79,6 @@ const shell = (overrides: Partial<ShellData> = {}): ShellData => ({
   profile: "standard",
   collectedAt: null,
   metrics: null,
-  writable: false,
   chat: false,
   addsCompanions: false,
   pluginViews: [],
@@ -98,13 +97,11 @@ const sidebar = (data: ShellData, view: StudioView = "dashboard") =>
     </TooltipProvider>,
   );
 
-/** The view links' paths, in order. */
 const viewLinks = (markup: string) =>
   [...markup.matchAll(/class="sidebar-nav-link[^"]*"[^>]*href="([^"?]*)/g)].map(
     (match) => match[1],
   );
 
-/** `element` at `path` inside a router whose views are the paths it may navigate to. */
 async function mount(element: () => React.ReactNode, path = "/") {
   const root = router.createRootRoute({
     component: () => <TooltipProvider>{element()}</TooltipProvider>,
@@ -302,7 +299,7 @@ describe("the companion switcher", () => {
 
   it("offers Copy path and a delete that waits for the companion's name", async () => {
     const { doc } = await mount(
-      () => <CompanionPicker companions={[acme, { ...broken, missing: true }]} writable />,
+      () => <CompanionPicker companions={[acme, { ...broken, missing: true }]} />,
       "/",
     );
     await act(async () =>
@@ -332,7 +329,7 @@ describe("the companion switcher", () => {
   it("starts the next delete untyped and forgets the deleted companion", async () => {
     const twin: ShellCompanion = { ...acme, digest: "0123456780", path: "/srv/acme-companion" };
     localStorage.setItem(COMPANION_STORAGE_KEY, acme.digest);
-    const { doc } = await mount(() => <CompanionPicker companions={[acme, twin]} writable />, "/");
+    const { doc } = await mount(() => <CompanionPicker companions={[acme, twin]} />, "/");
     const openDelete = async (index: number) => {
       const actions = doc.querySelectorAll<HTMLButtonElement>(
         '[aria-label="Actions for acme-companion"]',
@@ -364,7 +361,7 @@ describe("the companion switcher", () => {
     expect(confirm().disabled).toBe(true);
   });
 
-  it("offers only removal from the list for a companion whose folder is gone, and no delete when read-only", async () => {
+  it("offers only removal from the list for a companion whose folder is gone", async () => {
     const { doc } = await mount(
       () => <CompanionPicker companions={[{ ...broken, missing: true }]} />,
       "/",
@@ -376,8 +373,7 @@ describe("the companion switcher", () => {
     const remove = [
       ...doc.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button'),
     ].find((item) => item.textContent === "Remove from list…")!;
-    expect(remove.disabled).toBe(true);
-    expect(doc.body.textContent).toContain("Start Studio with --writable to delete.");
+    expect(remove.disabled).toBe(false);
   });
 });
 
@@ -394,7 +390,6 @@ describe("the sidebar", () => {
       "/specs",
       "/vault",
       "/graph",
-      "/usage",
       "/friction",
       "/reports",
     ]);
@@ -402,18 +397,18 @@ describe("the sidebar", () => {
     expect(markup).toContain('data-studio-nav-section="Library"');
   });
 
-  it("groups Usage, Friction and Reports under Insights in both modes and rail sizes", () => {
+  it("groups Friction and Reports under Insights in both modes and rail sizes", () => {
     for (const studioMode of ["engineering", "analysis"] as const) {
       for (const rail of ["full", "min"] as const) {
         useAppearance.setState({ rail });
         const root = document.createElement("div");
-        root.innerHTML = sidebar(shell({ studioMode }), "usage");
+        root.innerHTML = sidebar(shell({ studioMode }), "friction");
         const insights = root.querySelector('[data-studio-nav-section="Insights"]')!;
         expect(insights.getAttribute("aria-label")).toBe("Insights");
         expect(
           [...insights.querySelectorAll("a")].map((link) => new URL(link.href).pathname),
-        ).toEqual(["/usage", "/friction", "/reports"]);
-        expect(insights.querySelector('[aria-current="page"]')?.textContent).toContain("Usage");
+        ).toEqual(["/friction", "/reports"]);
+        expect(insights.querySelector('[aria-current="page"]')?.textContent).toContain("Friction");
         const library = root.querySelector(
           `[data-studio-nav-section="${studioMode === "analysis" ? "Published" : "Library"}"]`,
         )!;
@@ -435,7 +430,6 @@ describe("the sidebar", () => {
       "/specs",
       "/vault",
       "/graph",
-      "/usage",
       "/friction",
       "/reports",
     ]);
@@ -443,15 +437,7 @@ describe("the sidebar", () => {
 
   it("gives Analysis its Overview and the published views, and no Workflow or Skills", () => {
     const markup = sidebar(shell({ studioMode: "analysis" }));
-    expect(viewLinks(markup)).toEqual([
-      "/",
-      "/specs",
-      "/vault",
-      "/graph",
-      "/usage",
-      "/friction",
-      "/reports",
-    ]);
+    expect(viewLinks(markup)).toEqual(["/", "/specs", "/vault", "/graph", "/friction", "/reports"]);
     expect(markup).toContain('data-studio-nav-section="Analysis"');
     expect(markup).toContain('data-studio-nav-section="Published"');
   });
@@ -463,7 +449,6 @@ describe("the sidebar", () => {
       "/specs",
       "/vault",
       "/graph",
-      "/usage",
       "/friction",
       "/reports",
     ]);
@@ -496,13 +481,11 @@ describe("the sidebar", () => {
     expect(
       doc.querySelector<HTMLButtonElement>("#studio-rail-toggle")!.getAttribute("aria-label"),
     ).toBe("Expand sidebar");
-    // Collapsed, each view keeps its name for assistive technology.
     const links = [...doc.querySelectorAll(".sidebar-nav-link")];
     expect(links.map((link) => link.getAttribute("aria-label"))).toContain("Workflow");
   });
 });
 
-/** The Mode segments: label, pressed and disabled, in order. */
 function segments(doc: Document) {
   return [...doc.querySelectorAll<HTMLButtonElement>('[aria-label="Mode"] button')].map(
     (button) => ({
@@ -598,8 +581,25 @@ describe("the top bar", () => {
     );
     expect(order.every((index) => index !== -1)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // The clock time is left to the browser, whose time zone may differ from the server's.
     expect(markup).toContain(`<time dateTime="${new Date(at).toISOString()}"></time>`);
+  });
+
+  it("says the snapshot is the last one while the connection is not online", async () => {
+    const at = Date.UTC(2026, 10, 3, 9, 30, 15);
+    const { page, doc } = await mount(() => (
+      <TopBar shell={shell({ collectedAt: at })} search={{ companion: acme.digest }} />
+    ));
+    const status = () => doc.querySelector(".snapshot-status")!;
+    const dot = () => status().querySelector("[aria-hidden]")!.className;
+    expect(status().textContent).toStartWith("Updated ");
+    expect(dot()).toContain("bg-accent");
+    act(() => useConnectionState.setState({ state: "restart" }));
+    expect(status().textContent).toStartWith("Last updated ");
+    expect(dot()).toContain("bg-warn");
+    act(() => useConnectionState.setState({ state: "online" }));
+    expect(status().textContent).toStartWith("Updated ");
+    expect(dot()).toContain("bg-accent");
+    page.unmount();
   });
 
   it("offers the terminal control only with the terminal", () => {
@@ -622,7 +622,6 @@ describe("the top bar", () => {
 const COMPANION_URL = "https://git.acme.test/acme/acme-companion.git";
 const SECRET = "acme-dom-git-secret";
 
-/** Types into a controlled input the way a browser does. */
 async function typeInto(input: HTMLInputElement, text: string) {
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -651,27 +650,12 @@ afterEach(() => {
 });
 
 describe("Add companion", () => {
-  it("is offered only where a service adds companions, with the write path", async () => {
-    for (const [addsCompanions, writable] of [
-      [false, true],
-      [true, false],
-      [false, false],
-    ] as const) {
-      const { page, doc } = await mount(
-        () => (
-          <CompanionPicker
-            companions={[acme]}
-            writable={writable}
-            addsCompanions={addsCompanions}
-          />
-        ),
-        "/",
-      );
-      expect(doc.querySelector("[data-add-companion]")).toBeNull();
-      page.unmount();
-    }
+  it("is offered only where a service adds companions", async () => {
+    const without = await mount(() => <CompanionPicker companions={[acme]} />, "/");
+    expect(without.doc.querySelector("[data-add-companion]")).toBeNull();
+    without.page.unmount();
     const { page, doc } = await mount(
-      () => <CompanionPicker companions={[acme]} writable addsCompanions />,
+      () => <CompanionPicker companions={[acme]} addsCompanions />,
       "/",
     );
     expect(doc.querySelector("[data-add-companion]")).not.toBeNull();
@@ -680,7 +664,7 @@ describe("Add companion", () => {
 
   it("adds by Git URL and selects the new companion", async () => {
     const { doc, instance } = await mount(
-      () => <CompanionPicker companions={[acme]} writable addsCompanions />,
+      () => <CompanionPicker companions={[acme]} addsCompanions />,
       "/",
     );
     await openAdd(doc);
@@ -691,7 +675,7 @@ describe("Add companion", () => {
   });
 
   it("adds by local path in its own mode", async () => {
-    const { doc } = await mount(() => <CompanionPicker companions={[]} writable addsCompanions />);
+    const { doc } = await mount(() => <CompanionPicker companions={[]} addsCompanions />);
     await openAdd(doc);
     const tabs = [...addDialog(doc)!.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Git URL", "Local path"]);
@@ -707,7 +691,7 @@ describe("Add companion", () => {
   it("shows a refusal in place and selects nothing", async () => {
     answers = [{ ok: false, reason: "That repository is not a companion: nothing to register." }];
     const { doc, instance } = await mount(
-      () => <CompanionPicker companions={[acme]} writable addsCompanions />,
+      () => <CompanionPicker companions={[acme]} addsCompanions />,
       "/",
     );
     await openAdd(doc);
@@ -727,9 +711,7 @@ describe("Add companion", () => {
         tokenKey: "git.acme.test/acme",
       },
     ];
-    const { doc } = await mount(() => (
-      <CompanionPicker companions={[acme]} writable addsCompanions />
-    ));
+    const { doc } = await mount(() => <CompanionPicker companions={[acme]} addsCompanions />);
     await openAdd(doc);
     await typeInto(addDialog(doc)!.querySelector<HTMLInputElement>("input")!, COMPANION_URL);
     await submitAdd(doc);
@@ -741,7 +723,7 @@ describe("Add companion", () => {
 
   it("is offered in the switcher too", async () => {
     const { doc } = await mount(
-      () => <CompanionSwitcher companions={[acme]} selected={acme} writable addsCompanions />,
+      () => <CompanionSwitcher companions={[acme]} selected={acme} addsCompanions />,
       `/?companion=${acme.digest}`,
     );
     await act(async () => doc.querySelector<HTMLButtonElement>("#studio-companion")!.click());
@@ -753,9 +735,7 @@ describe("Add companion", () => {
 describe("removing a companion a service fetched", () => {
   it("says a companion outside the companions directory is only unregistered", async () => {
     const outside: ShellCompanion = { ...acme, path: "/srv/acme-companion", keepsFolder: true };
-    const { doc } = await mount(() => (
-      <CompanionPicker companions={[outside]} writable addsCompanions />
-    ));
+    const { doc } = await mount(() => <CompanionPicker companions={[outside]} addsCompanions />);
     await act(async () =>
       doc.querySelector<HTMLButtonElement>('[aria-label="Actions for acme-companion"]')!.click(),
     );

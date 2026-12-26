@@ -101,7 +101,6 @@ describe("buildCompanionGuidance", () => {
     expect(withOpenspec).toContain("to the inbox mate/inbox to await its merge");
     expect(withOpenspec).not.toContain("unpublished and not yours");
     expect(withOpenspec).not.toContain("mate-archive-change");
-    // The command enforces these itself; the guidance does not repeat them.
     expect(withOpenspec).not.toContain("still-active change is an error");
     expect(withOpenspec).not.toContain("refuses to run anywhere but");
 

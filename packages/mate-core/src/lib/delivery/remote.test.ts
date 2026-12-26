@@ -59,6 +59,17 @@ describe("pullRequestCreateUrl", () => {
     expect(pullRequestCreateUrl(hosted, BRANCH, null)).toBeNull();
   });
 
+  test("an ssh host's address is on its web host", () => {
+    const onSsh = parseRemote("ssh://git@ssh.git.acme.example:2222/acme/web.git")!;
+    expect(pullRequestCreateUrl(onSsh, BRANCH, "gitlab")).toStartWith(
+      "https://git.acme.example/acme/web/-/merge_requests/new",
+    );
+    const onAltssh = parseRemote("ssh://git@altssh.gitlab.com:443/acme/web.git")!;
+    expect(pullRequestCreateUrl(onAltssh, BRANCH, "gitlab")).toStartWith(
+      "https://gitlab.com/acme/web/-/merge_requests/new",
+    );
+  });
+
   test("a character that would end the address is encoded, a slash only in a query", () => {
     expect(pullRequestCreateUrl(REPO, "fix/acme#1", "github")).toBe(
       "https://github.com/acme/acme-app/compare/fix/acme%231?expand=1",
@@ -106,6 +117,21 @@ describe("folderUrl", () => {
       "https://gitlab.com/acme/acme-app/-/tree/0a1b2c3/openspec/changes/acme-fix",
     );
     expect(folderUrl(REPO, null, "0a1b2c3", folder)).toBeNull();
+  });
+
+  test("a leading ssh or altssh label names only the SSH host and leaves the address", () => {
+    const folder = "openspec/changes/acme-fix";
+    const at = (url: string) => folderUrl(parseRemote(url)!, "gitlab", "0a1b2c3", folder);
+    expect(at("ssh://git@ssh.git.acme.example:2222/acme/companion.git")).toStartWith(
+      "https://git.acme.example/acme/companion/-/tree/0a1b2c3",
+    );
+    expect(at("ssh://git@altssh.gitlab.com:443/acme/companion.git")).toStartWith(
+      "https://gitlab.com/acme/companion/",
+    );
+    expect(at("git@git.ssh.acme.example:acme/companion.git")).toStartWith(
+      "https://git.ssh.acme.example/",
+    );
+    expect(at("git@ssh.example:acme/companion.git")).toStartWith("https://ssh.example/");
   });
 });
 

@@ -58,7 +58,6 @@ describe("refreshWorkingClaudeLinks", () => {
     await reconcileWorkingRepoClaudeSkillLinks(repoPath, companionPath, true, [companionPath]);
     expect(await skillLinks()).toEqual(["mate-artifact-publish"]);
 
-    // The update renames the skill: the old directory goes, the new one arrives.
     await fs.rm(path.join(companionPath, ".claude", "skills", "mate-artifact-publish"), {
       recursive: true,
     });
@@ -81,7 +80,6 @@ describe("refreshWorkingClaudeLinks", () => {
     expect(await skillLinks()).toEqual(["mate-explore-change", "openspec-explore"]);
     await expect(fs.access(path.join(repoPath, ".claude", "commands", "opsx"))).resolves.toBeNull();
 
-    // Companion update removes the OpenSpec-generated output.
     await fs.rm(path.join(companionPath, ".claude", "skills", "openspec-explore"), {
       recursive: true,
     });

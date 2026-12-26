@@ -11,7 +11,6 @@ const record = (id: string, changes: string[] = [], extra: Partial<WorksetRecord
   changes,
   stage: "clarify-intent" as const,
   createdAt: "2026-11-01T00:00:00.000Z",
-  extra: {},
   ...extra,
 });
 
@@ -77,6 +76,35 @@ describe("the Work inventory", () => {
       "listed by several Worksets: acme-one, acme-two",
     );
     expect(entry?.members).toEqual([{ name: "acme-pay", kind: "active" }]);
+  });
+
+  test("two records listing one active declared change block both Worksets", () => {
+    const inventory = buildInventory({
+      listing: {
+        worksets: [
+          record("acme-one", ["acme-question"]),
+          record("acme-two", ["acme-pay", "acme-question"]),
+        ],
+        problems: [],
+      },
+      activeChanges: [scope("acme-pay")],
+      links: [links("acme-pay")],
+      archiveAnchors: [],
+      declared: new Map([
+        [
+          "acme-question",
+          {
+            linked: { name: "acme-question", kind: "active" as const, artifactType: "research" },
+          },
+        ],
+      ]),
+    });
+    expect(
+      inventory.worksets.map(({ id, actionable, diagnostics }) => [id, actionable, diagnostics]),
+    ).toEqual([
+      ["acme-one", false, ["acme-question is listed by several Worksets: acme-one, acme-two"]],
+      ["acme-two", false, ["acme-question is listed by several Worksets: acme-one, acme-two"]],
+    ]);
   });
 
   test("an idea named like a change collides; unreadable records make grouping uncertain", () => {

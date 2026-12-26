@@ -1,12 +1,3 @@
-/**
- * Binds the VSIX to the release through a record in `@uniqbit/mate-core`.
- *
- *   bun scripts/release-vsix.ts embed <version> [workspace-root]
- *   bun scripts/release-vsix.ts verify <version> <extension-tarball> [workspace-root]
- *
- * `embed` runs at release preparation, before the image inputs pack core;
- * `verify` runs at publication, before any package is published.
- */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -14,7 +5,6 @@ import path from "node:path";
 
 import { packageVsix } from "./package-vsix";
 
-/** `mate vscode setup` verifies downloads and cached copies against it. */
 export const RECORD_PATH = "packages/mate-core/src/cli/commands/vscode/release-vsix.json";
 const VSIX_FILE = "mate-vscode.vsix";
 

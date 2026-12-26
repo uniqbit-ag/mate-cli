@@ -15,7 +15,6 @@ import type { DeliveryEnvironment } from "../environment";
 import { discoverSubmitted } from "./pending";
 import { submitGroups } from "./submit";
 
-/** Each case runs real Git several times. */
 const TIMEOUT = 60_000;
 const INBOX = "mate/inbox";
 const fixtures: StagingFixture[] = [];
@@ -30,7 +29,6 @@ async function setup(): Promise<StagingFixture> {
   return fixture;
 }
 
-/** Submits `name` from `companion`. */
 async function submit(fixture: StagingFixture, companion: string, name: string): Promise<void> {
   changeLocally(companion, name, { branch: `workset/${name}`, state: "submitted" });
   const [submission] = await submitGroups(companion, [name], {
@@ -71,7 +69,6 @@ describe("discoverSubmitted", () => {
         "state: submitted",
       );
 
-      // Without a fetch the last fetched refs answer.
       const offline = await discoverSubmitted(other, { fetch: false, tmpRoot: fixture.root });
       expect(offline.stale).toBe(true);
       expect(offline.groups).toHaveLength(1);
@@ -97,7 +94,6 @@ describe("discoverSubmitted", () => {
     async () => {
       const fixture = await setup();
       await submit(fixture, fixture.clone("acme-mine"), "acme-login");
-      // As a publication leaves it when its second push, emptying the inbox, failed.
       const admin = fixture.clone("acme-publisher");
       git(admin, "fetch", "-q", "origin", `${INBOX}:refs/remotes/origin/${INBOX}`);
       git(admin, "checkout", "-q", `origin/${INBOX}`, "--", "openspec/changes/acme-login");
@@ -162,7 +158,6 @@ describe("discoverSubmitted", () => {
 describe("merge check", () => {
   const BRANCH = "workset/acme-login";
 
-  /** `acme-login` submitted on a branch of the product repository that was then squash-merged. */
   async function squashMerged() {
     const fixture = await setup();
     const product = makeProductRepo(fixture.root);
@@ -314,7 +309,6 @@ describe("merge check", () => {
       const started = Date.now();
       const found = await check(fixture, companion, environment, 1_000);
 
-      // The fetch's own budget is 20 s.
       expect(Date.now() - started).toBeLessThan(10_000);
       expect(found.groups[0]!.changes[0]).toMatchObject({ delivery: { status: "waiting" } });
       expect(found.mergeCheck).toEqual({

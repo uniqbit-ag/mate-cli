@@ -22,7 +22,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** Every launch variable cleared: `hasLaunchEnvironment` counts any of them as a launch. */
 function noLaunchEnvironment(): Record<string, string | undefined> {
   return Object.fromEntries(Object.values(MATE_ENV).map((name) => [name, undefined]));
 }
@@ -46,7 +45,6 @@ async function wrapRepo(repoRoot: string, companionPath: string): Promise<void> 
 
 type Hook = (event: Record<string, unknown>) => unknown;
 
-/** Records registered hooks; the event stream never yields. */
 function fakeApi(directory: string) {
   const hooks = new Map<string, Hook>();
   const register =

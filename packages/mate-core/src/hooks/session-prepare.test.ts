@@ -210,7 +210,6 @@ describe("session-start hook", () => {
     return companion;
   }
 
-  /** Claude Code runs an event's hooks in parallel, so only this order keeps the read off a rewrite. */
   test("the wrap's copy delivers the instructions the local phase left", async () => {
     const repo = projectedRepo("claude");
     const companion = companionOf(repo);
@@ -234,7 +233,6 @@ describe("session-start hook", () => {
     expect(payload.hookSpecificOutput.additionalContext).not.toContain("ACME-STALE");
   });
 
-  /** A user may set this in `~/.claude/settings.json` so `mate-react-doctor` works outside a launch. */
   test("a Capability variable alone runs the prepare and delivers the same block as an empty env", async () => {
     const repo = projectedRepo("claude");
     companionOf(repo);
@@ -350,7 +348,6 @@ describe("session-start hook", () => {
     expect(order).toEqual([]);
   });
 
-  /** A Git fast-forward replaces the companion's files in place, so it must not overlap the read. */
   test("the sync starts only after the instructions are read", async () => {
     const repo = projectedRepo("claude");
     companionOf(repo);
@@ -398,7 +395,6 @@ describe("session-start hook", () => {
     expect(payload.hookSpecificOutput.additionalContext).toContain("ACME-STALE");
   });
 
-  /** The input's `cwd` first: after EnterWorktree, `CLAUDE_PROJECT_DIR` still names the starting folder. */
   test("the instructions are read from the folder the prepare ran in, the input's cwd first", async () => {
     const repo = projectedRepo("claude");
     companionOf(repo);
@@ -423,7 +419,6 @@ describe("session-start hook", () => {
     expect(payload.hookSpecificOutput.additionalContext).toContain("ACME-STALE");
   });
 
-  /** A second prepare would hold the lock and rewrite `AGENTS.md` while the wrap's copy reads it. */
   test("the plugin's bare copy leaves the prepare and the instructions to the wrap's", async () => {
     const repo = projectedRepo("claude");
     companionOf(repo);

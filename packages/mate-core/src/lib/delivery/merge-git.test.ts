@@ -30,7 +30,6 @@ async function commit(cwd: string, file: string, content: string, message = file
   return git(cwd, "rev-parse", "HEAD");
 }
 
-/** A clone with `main` and a two-commit `change/x` pushed to the bare remote. */
 async function branchWithTwoCommits(): Promise<string> {
   git(clone, "switch", "-q", "-c", "change/x");
   await commit(clone, "a.txt", "a\n");
@@ -40,7 +39,6 @@ async function branchWithTwoCommits(): Promise<string> {
   return head;
 }
 
-/** Lands work on `main` from a second clone, the way a forge merge does. */
 function landFromOther(...args: string[]): void {
   git(other, "fetch", "-q", "origin");
   git(other, "switch", "-q", "main");
@@ -135,7 +133,6 @@ describe("mergeGit", () => {
 
   test("a rebase merge matches every branch commit", async () => {
     const head = await branchWithTwoCommits();
-    // Move main first, so the picked commits get new parents and new ids.
     landFromOther("commit", "-q", "--allow-empty", "-m", "moved");
     landFromOther("cherry-pick", "origin/main~1..origin/change/x");
     git(clone, "fetch", "-q", "origin");
@@ -289,7 +286,6 @@ describe("mergeGit.fetch", () => {
   });
 });
 
-/** Squashes `origin/change/x` onto `main` from the second clone with `message`. */
 function squashFromOther(message: string): string {
   landFromOther("merge", "-q", "--squash", "origin/change/x");
   git(other, "commit", "-q", "-m", message);
@@ -337,7 +333,6 @@ describe("mergeGit containment", () => {
     landFromOther("commit", "-q", "--allow-empty", "-m", "unrelated");
     await commit(other, "base.txt", "main\n");
     git(other, "push", "-q", "origin", "main");
-    // The squash resolves the conflict with the branch's version.
     await commit(other, "base.txt", "branch\n", "Squash change/x");
     git(other, "push", "-q", "origin", "main");
     git(clone, "fetch", "-q", "origin");
@@ -406,7 +401,6 @@ describe("mergeGit containment", () => {
     git(clone, "switch", "-q", "-c", "change/x");
     const head = await commit(clone, "base.txt", "base\nbranch\n");
     git(clone, "push", "-q", "origin", "change/x");
-    // A squash with a line of its own: telling it contains the head needs a content merge.
     landFromOther("switch", "-q", "main");
     const squash = await commit(other, "base.txt", "main\nbase\nbranch\n", "Squash with a fix");
     git(other, "push", "-q", "origin", "main");
@@ -420,7 +414,6 @@ describe("mergeGit containment", () => {
     const missing = git(partial, "rev-parse", `${head}:base.txt`);
     const repo = mergeGit(partial, { env: ENV });
     expect(await repo.firstContaining(head, "main")).toBe("unknown");
-    // Still missing: no lazy fetch reached the remote.
     expect(() =>
       execFileSync("git", ["cat-file", "-e", missing], {
         cwd: partial,
@@ -464,7 +457,6 @@ describe("mergeGit pull refs", () => {
     expect(fetchedAt).not.toBeNull();
     expect(await repo.fetchPullHead(42, "pull")).toBe(head);
     expect(git(clone, "for-each-ref", "--format=%(refname)")).toBe(before);
-    // `FETCH_HEAD` still tells when origin was last fetched.
     expect(await repo.lastFetchedAt()).toBe(fetchedAt);
     expect(await repo.fetchPullHead(99, "pull")).toBeNull();
   });

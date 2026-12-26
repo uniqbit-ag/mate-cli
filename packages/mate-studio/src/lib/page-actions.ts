@@ -5,10 +5,9 @@ import { useTerminalUi } from "../stores/terminal-ui";
 
 const AGENT_ORDER = ["claude", "opencode"];
 
-/** The prompt for the agent the terminal shows, else the first agent that has one. */
 function promptFor(node: Element): string | null {
   const viewed = useTerminalUi.getState().viewing;
-  const order = viewed && viewed !== "pending" ? [viewed, ...AGENT_ORDER] : AGENT_ORDER;
+  const order = viewed?.kind === "agent" ? [viewed.agent, ...AGENT_ORDER] : AGENT_ORDER;
   for (const agent of order) {
     const text = node.getAttribute(`data-prompt-${agent}`);
     if (text) return text;

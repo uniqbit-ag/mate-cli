@@ -11,7 +11,7 @@ import {
 } from "../change-layout";
 import { readFrontmatter } from "../frontmatter";
 import { pendingSubmittedChanges } from "../../runtime/pending-records";
-import { readDeliveryRecord } from "./record";
+import { isJiraKey, normalizeJiraKey, readDeliveryRecord } from "./record";
 import { isMateSchema } from "./stages";
 
 export interface RequirementEdit {
@@ -48,9 +48,11 @@ export type CountedWarning = {
  *   would, or only against the last fetched refs
  * - `preflight-blocked`: publication will block the group on the stale delta of `change` until it
  *   is resolved on the pending branch
+ * - `preflight-postponed`: publication will refuse the group until the next day, as `change` was
+ *   already published today
  */
 export type PreflightWarning = {
-  kind: "preflight-skipped" | "preflight-blocked";
+  kind: "preflight-skipped" | "preflight-blocked" | "preflight-postponed";
   change: string;
   message: string;
 };
@@ -96,27 +98,54 @@ export async function deltaRequirementEdits(changeDir: string): Promise<Requirem
   return edits;
 }
 
-/** Change names listed under `dependsOn` in any of the change's artifact frontmatter. */
-export async function declaredDependencies(changeDir: string): Promise<string[]> {
+/** The frontmatter of each Markdown file at the root of the change folder that has one. */
+async function rootFrontmatter(changeDir: string): Promise<Record<string, unknown>[]> {
   let files: string[];
   try {
     files = (await fs.readdir(changeDir)).filter((file) => file.endsWith(".md"));
   } catch {
     return [];
   }
-  const names = new Set<string>();
+  const found: Record<string, unknown>[] = [];
   for (const file of files) {
     let source: string;
     try {
       source = await fs.readFile(path.join(changeDir, file), "utf8");
     } catch {
-      // An unreadable entry (a folder, a file gone since the listing) declares nothing.
       continue;
     }
-    // A malformed header declares nothing; validation reports it elsewhere.
-    const dependsOn = readFrontmatter(source)?.dependsOn;
+    const fields = readFrontmatter(source);
+    if (fields) found.push(fields);
+  }
+  return found;
+}
+
+export interface DeclaredTicket {
+  /** Upper-cased; null without a single valid key. */
+  key: string | null;
+  /** The artifacts name a value that is no key, or several keys. */
+  unclear: boolean;
+}
+
+/** The Ticket the change comes from, as its artifacts' frontmatter names it in `ticket`. */
+export async function declaredTicket(changeDir: string): Promise<DeclaredTicket> {
+  const values = (await rootFrontmatter(changeDir)).flatMap(({ ticket }) =>
+    ticket === undefined || ticket === null ? [] : [ticket],
+  );
+  const keys = new Set(
+    values.map((value) =>
+      typeof value === "string" && isJiraKey(value.trim()) ? normalizeJiraKey(value.trim()) : null,
+    ),
+  );
+  const key = keys.size === 1 ? [...keys][0]! : null;
+  return { key, unclear: keys.size > 0 && key === null };
+}
+
+/** Change names listed under `dependsOn` in any of the change's artifact frontmatter. */
+export async function declaredDependencies(changeDir: string): Promise<string[]> {
+  const names = new Set<string>();
+  for (const { dependsOn } of await rootFrontmatter(changeDir)) {
     for (const name of Array.isArray(dependsOn) ? dependsOn : [dependsOn]) {
-      // Names become paths under the changes folder: only a single segment counts.
       if (typeof name === "string" && isChangeName(name.trim())) names.add(name.trim());
     }
   }
@@ -127,7 +156,6 @@ async function archivedChangeNames(companionPath: string): Promise<Set<string>> 
   return new Set((await archiveAnchors(companionPath)).map(changeNameOf));
 }
 
-/** True when the change's `tasks.md` has tasks and every one is checked. */
 async function tasksComplete(changeDir: string): Promise<boolean> {
   let source: string;
   try {
@@ -157,8 +185,9 @@ export async function openTasks(changeDir: string): Promise<number> {
 }
 
 /**
- * Warnings shown before applying `change`: declared dependencies neither archived nor fully
- * implemented, so the change would be built without the code it builds on. Never blocks.
+ * Warnings shown before applying `change`: declared dependencies neither archived, submitted (here
+ * or on the inbox as last fetched) nor fully implemented, so the change would be built without the
+ * code it builds on. Never blocks.
  */
 export async function applyWarnings(
   companionPath: string,
@@ -166,9 +195,14 @@ export async function applyWarnings(
 ): Promise<DependencyWarning[]> {
   const changesDir = changesDirOf(companionPath);
   const archived = await archivedChangeNames(companionPath);
+  const submitted = submittedCheck(companionPath);
   const warnings: DependencyWarning[] = [];
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
-    if (archived.has(dependency) || (await tasksComplete(path.join(changesDir, dependency)))) {
+    if (
+      archived.has(dependency) ||
+      (await tasksComplete(path.join(changesDir, dependency))) ||
+      (await submitted(dependency))
+    ) {
       continue;
     }
     warnings.push({
@@ -216,10 +250,21 @@ function requirementKey(edit: RequirementEdit): string {
   return JSON.stringify([edit.capability, edit.requirement]);
 }
 
-/** The local state of change `name`'s Delivery Record; `active` when unreadable or absent. */
 async function stateOf(changesDir: string, name: string): Promise<string> {
   const record = await readDeliveryRecord(path.join(changesDir, name)).catch(() => null);
   return record?.state ?? "active";
+}
+
+function submittedCheck(companionPath: string): (name: string) => Promise<boolean> {
+  const changesDir = changesDirOf(companionPath);
+  let inbox: Set<string> | undefined;
+  return async (name) => {
+    if ((await stateOf(changesDir, name)) === "submitted") return true;
+    inbox ??= new Set(
+      (await pendingSubmittedChanges(companionPath).catch(() => [])).map((entry) => entry.name),
+    );
+    return inbox.has(name);
+  };
 }
 
 /**
@@ -253,16 +298,9 @@ export async function submitWarnings(
   }
 
   const archived = await archivedChangeNames(companionPath);
-  // A teammate's submitted change is on the inbox only; read once, when a dependency needs it.
-  let inbox: Set<string> | undefined;
+  const submitted = submittedCheck(companionPath);
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
-    if (archived.has(dependency) || (await stateOf(changesDir, dependency)) === "submitted") {
-      continue;
-    }
-    inbox ??= new Set(
-      (await pendingSubmittedChanges(companionPath).catch(() => [])).map((entry) => entry.name),
-    );
-    if (inbox.has(dependency)) continue;
+    if (archived.has(dependency) || (await submitted(dependency))) continue;
     warnings.push({
       kind: "dependency",
       change: dependency,

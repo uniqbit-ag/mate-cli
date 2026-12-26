@@ -2,8 +2,6 @@ import * as vscode from "vscode";
 
 import { ICONS, type Icon } from "./icons";
 
-/** One sidebar section: loads its items on refresh and shows a failure as a single item. */
-
 export interface SectionItem {
   id?: string;
   label: string;
@@ -21,6 +19,7 @@ export interface SectionItem {
 
 export type SectionLoad = { message: string } | { items: SectionItem[] };
 
+/** One sidebar section: loads its items on refresh and shows a failure as a single item. */
 export class Section implements vscode.TreeDataProvider<SectionItem>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;

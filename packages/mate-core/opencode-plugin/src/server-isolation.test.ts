@@ -18,8 +18,7 @@ afterEach(async () => {
 
 /**
  * Runs `script` in a fresh Bun process so module evaluation and the OpenTUI
- * `globalThis` singleton start clean. Mate session variables are stripped so
- * the plugin stays inert.
+ * `globalThis` singleton start clean.
  */
 async function runIsolated(script: string): Promise<SpawnSyncReturns<string>> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-plugin-server-isolation-"));

@@ -16,11 +16,6 @@ import {
   sessionRegistryPath,
 } from "../runtime/session-registry";
 
-/**
- * `mate session stop`: interrupts an OpenCode background session's running
- * turn through its Mate OpenCode server and marks the session ended.
- */
-
 export interface SessionStopDeps {
   file?: string;
   serversDir?: string;
@@ -49,7 +44,6 @@ export async function stopSession(
   if (!record || !password || !(deps.alive ?? processAlive)(record.pid)) {
     throw new SessionRegistryError(`no mate OpenCode server runs for session ${id}`);
   }
-  /** Another OpenCode process (a standalone TUI) owns it; the server cannot stop it. */
   if (session.pid !== undefined && session.pid !== record.pid) {
     throw new SessionRegistryError(`session ${id} does not run in the mate OpenCode server`);
   }

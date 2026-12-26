@@ -24,9 +24,7 @@ export function readOpenSpecProjectSchema(companionPath: string): string | undef
         const schema = parsed.schema.trim();
         if (schema.length > 0) return schema;
       }
-    } catch {
-      // Missing or malformed config should not block the underlying openspec call.
-    }
+    } catch {}
   }
 
   return undefined;
@@ -89,7 +87,6 @@ export async function runOpenspecCapCommand(
   if (forwardedArgs[0] === "init" || forwardedArgs[0] === "update") {
     const reset = await run(["config", "reset", "--all", "-y"], options);
     if (reset.code !== 0) {
-      // Inherited output already reached the terminal; only Mate's own message is returned.
       if (reset.stderr) print.note(reset.stderr);
       process.exitCode = reset.code ?? 1;
       return;

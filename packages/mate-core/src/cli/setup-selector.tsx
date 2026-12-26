@@ -18,9 +18,7 @@ import {
   listSetupGitModeCompatibilities,
   listSetupPackageManagerCompatibilities,
   listSetupProviderCompatibilities,
-  listSetupTicketCompatibilities,
 } from "../lib/orchestrator/setup-compatibilities";
-import type { TicketFormat } from "../lib/orchestrator/types";
 
 interface SetupSelectorOptions {
   initialSelections: SetupSelections;
@@ -29,7 +27,7 @@ interface SetupSelectorOptions {
   stderr?: NodeJS.WriteStream;
 }
 
-export type WizardStep = "providers" | "capabilities" | "gitMode" | "tickets";
+export type WizardStep = "providers" | "capabilities" | "gitMode";
 
 interface SetupSelectorProps {
   activeIndex: number;
@@ -38,7 +36,6 @@ interface SetupSelectorProps {
   selectedPackageManagers: Set<string>;
   selectedCapabilities: Set<string>;
   selectedGitMode: GitModeSelection;
-  selectedTicket: TicketFormat;
   onMounted?: () => void;
 }
 
@@ -47,7 +44,7 @@ export const setupSelectorDeps = {
 };
 
 export interface SetupSelectorItem {
-  kind: "provider" | "packageManager" | "capability" | "gitMode" | "ticket";
+  kind: "provider" | "packageManager" | "capability" | "gitMode";
   id: string;
   label: string;
   description: string;
@@ -63,29 +60,17 @@ export interface SetupSelectorState {
   selectedPackageManagers: Set<string>;
   selectedCapabilities: Set<string>;
   selectedGitMode: GitModeSelection;
-  selectedTicket?: TicketFormat;
 }
 
-export const WIZARD_STEPS: readonly WizardStep[] = [
-  "providers",
-  "capabilities",
-  "gitMode",
-  "tickets",
-];
-
-/** The Tickets step configures openspec, so it is shown only while openspec is selected. */
-export function wizardStepsFor(selectedCapabilities: ReadonlySet<string>): WizardStep[] {
-  return WIZARD_STEPS.filter((step) => step !== "tickets" || selectedCapabilities.has("openspec"));
-}
+export const WIZARD_STEPS: readonly WizardStep[] = ["providers", "capabilities", "gitMode"];
 
 const STEP_DISPLAY_NAMES: Record<WizardStep, string> = {
   providers: "Agents",
   capabilities: "Capabilities",
   gitMode: "Git Auto Mode",
-  tickets: "Tickets",
 };
 
-const RADIO_STEPS: ReadonlySet<WizardStep> = new Set(["gitMode", "tickets"]);
+const RADIO_STEPS: ReadonlySet<WizardStep> = new Set(["gitMode"]);
 
 export function parseSelectorInput(
   input: string,
@@ -167,12 +152,6 @@ export function getSelectableItems(): SetupSelectorItem[] {
       label: entry.label,
       description: entry.description,
     })),
-    ...listSetupTicketCompatibilities().map((entry) => ({
-      kind: "ticket" as const,
-      id: entry.id,
-      label: entry.label,
-      description: entry.description,
-    })),
   ]);
 }
 
@@ -181,7 +160,6 @@ export function getItemsForStep(step: WizardStep): SetupSelectorItem[] {
     providers: "provider",
     capabilities: "capability",
     gitMode: "gitMode",
-    tickets: "ticket",
   };
   return getSelectableItems().filter((item) => item.kind === kindMap[step]);
 }
@@ -242,7 +220,6 @@ export function toggleSelectableItem(
     selectedPackageManagers,
     selectedCapabilities,
     selectedGitMode: state.selectedGitMode,
-    ...(state.selectedTicket ? { selectedTicket: state.selectedTicket } : {}),
   };
 }
 
@@ -250,29 +227,21 @@ export function selectRadioItem(
   state: SetupSelectorState,
   current: SetupSelectorItem,
 ): SetupSelectorState {
-  if (current.kind !== "gitMode" && current.kind !== "ticket") return state;
-  const next: SetupSelectorState = {
+  if (current.kind !== "gitMode") return state;
+  return {
     selectedProviders: new Set(state.selectedProviders),
     selectedPackageManagers: new Set(state.selectedPackageManagers),
     selectedCapabilities: new Set(state.selectedCapabilities),
-    selectedGitMode: state.selectedGitMode,
-    ...(state.selectedTicket ? { selectedTicket: state.selectedTicket } : {}),
+    selectedGitMode: current.id as GitModeSelection,
   };
-  if (current.kind === "gitMode") next.selectedGitMode = current.id as GitModeSelection;
-  else next.selectedTicket = current.id as TicketFormat;
-  return next;
 }
 
 function getInitialActiveIndexForStep(
   step: WizardStep,
   selectedGitMode: GitModeSelection = DEFAULT_GIT_MODE_SELECTION,
-  selectedTicket: TicketFormat = "none",
 ): number {
-  let selected: string;
-  if (step === "gitMode") selected = selectedGitMode;
-  else if (step === "tickets") selected = selectedTicket;
-  else return 0;
-  const index = getItemsForStep(step).findIndex((item) => item.id === selected);
+  if (step !== "gitMode") return 0;
+  const index = getItemsForStep(step).findIndex((item) => item.id === selectedGitMode);
   return index >= 0 ? index : 0;
 }
 
@@ -283,16 +252,14 @@ function SetupSelectorApp({
   selectedPackageManagers,
   selectedCapabilities,
   selectedGitMode,
-  selectedTicket,
   onMounted,
 }: SetupSelectorProps) {
   useEffect(() => {
     onMounted?.();
   }, [onMounted]);
 
-  const steps = wizardStepsFor(selectedCapabilities);
-  const totalSteps = steps.length;
-  const stepKey = steps[currentStep];
+  const totalSteps = WIZARD_STEPS.length;
+  const stepKey = WIZARD_STEPS[currentStep];
   const stepName = STEP_DISPLAY_NAMES[stepKey];
   const disabledCapabilityIds = getDisabledCapabilityIds(selectedPackageManagers);
   const navigableItems = getItemsForStep(stepKey);
@@ -336,16 +303,6 @@ function SetupSelectorApp({
           label: item.label,
           description: item.description,
           indicator: renderIndicator(selectedGitMode === item.id, { mode: "radio" }),
-        },
-      ];
-    }
-    if (item.kind === "ticket") {
-      return [
-        {
-          key: `ticket:${item.id}`,
-          label: item.label,
-          description: item.description,
-          indicator: renderIndicator(selectedTicket === item.id, { mode: "radio" }),
         },
       ];
     }
@@ -396,7 +353,6 @@ export async function selectSetupCompatibilities(
     let selectedPackageManagers = new Set(initialSelections.packageManagers);
     let selectedCapabilities = new Set(initialSelections.capabilities.map((entry) => entry.name));
     let selectedGitMode = initialSelections.selectedGitMode;
-    let selectedTicket: TicketFormat = initialSelections.selectedTicket ?? "none";
     let rendered: ReturnType<typeof inkRender> | undefined;
 
     const cleanup = () => {
@@ -415,8 +371,7 @@ export async function selectSetupCompatibilities(
       resolve(value);
     };
 
-    const steps = () => wizardStepsFor(selectedCapabilities);
-    const getCurrentStep = () => steps()[currentStep];
+    const getCurrentStep = () => WIZARD_STEPS[currentStep];
     const getCurrentItems = () => getItemsForStep(getCurrentStep());
 
     const rerender = () => {
@@ -428,7 +383,6 @@ export async function selectSetupCompatibilities(
           selectedPackageManagers={selectedPackageManagers}
           selectedCapabilities={selectedCapabilities}
           selectedGitMode={selectedGitMode}
-          selectedTicket={selectedTicket}
         />,
       );
     };
@@ -488,32 +442,25 @@ export async function selectSetupCompatibilities(
         const stepKey = getCurrentStep();
         if (RADIO_STEPS.has(stepKey)) {
           const current = getCurrentItems()[activeIndex];
-          const selected = stepKey === "gitMode" ? selectedGitMode : selectedTicket;
-          if (current && current.id !== selected) {
+          if (current && current.id !== selectedGitMode) {
             const next = selectRadioItem(
               {
                 selectedProviders,
                 selectedPackageManagers,
                 selectedCapabilities,
                 selectedGitMode,
-                selectedTicket,
               },
               current,
             );
             selectedGitMode = next.selectedGitMode;
-            selectedTicket = next.selectedTicket ?? selectedTicket;
             rerender();
             return;
           }
         }
 
-        if (currentStep < steps().length - 1) {
+        if (currentStep < WIZARD_STEPS.length - 1) {
           currentStep++;
-          activeIndex = getInitialActiveIndexForStep(
-            steps()[currentStep],
-            selectedGitMode,
-            selectedTicket,
-          );
+          activeIndex = getInitialActiveIndexForStep(WIZARD_STEPS[currentStep], selectedGitMode);
           rerender();
           return;
         }
@@ -533,7 +480,6 @@ export async function selectSetupCompatibilities(
               .map((id) => ({ name: id })),
           ],
           selectedGitMode,
-          selectedTicket,
         });
         rendered?.unmount();
         return;
@@ -565,7 +511,6 @@ export async function selectSetupCompatibilities(
           selectedPackageManagers={selectedPackageManagers}
           selectedCapabilities={selectedCapabilities}
           selectedGitMode={selectedGitMode}
-          selectedTicket={selectedTicket}
           onMounted={onMounted}
         />,
         { stdin, stdout, stderr, exitOnCtrlC: true, interactive: true },

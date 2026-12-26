@@ -25,7 +25,6 @@ function tasksMarkdown(done: boolean[], prefix = ""): string {
   ].join("\n");
 }
 
-/** The upstream payload for the current `tasks.md`, as OpenSpec would parse it. */
 function payloadFor(done: boolean[], lineOffset = 0): ApplyPayload {
   return {
     contextFiles: { specs: [specFile], tasks: [tasksFile] },

@@ -8,13 +8,22 @@ import { usageHint } from "../../usage";
 import { print } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
+  companionBranchTemplate,
   companionTicketFormat,
   TICKETS_OFF,
+  unusableKind,
+  type KindSetting,
   type TicketFormat,
 } from "../../../lib/delivery/branches";
 import type { DeliveryEnvironment } from "../../../lib/delivery/environment";
 import { recordDelivery, type DeliveryRefusal } from "../../../lib/delivery/record-delivery";
-import { isJiraKey, normalizeJiraKey, sameRepository } from "../../../lib/delivery/record";
+import {
+  isJiraKey,
+  JIRA_KEY_EXAMPLES,
+  normalizeJiraKey,
+  sameRepository,
+} from "../../../lib/delivery/record";
+import { loadSubmitPaths } from "../../../lib/delivery/staging/registry";
 import { resolveForCapability } from "../../../lib/orchestrator/framework-context";
 import {
   collectWorkspaceInventory,
@@ -31,6 +40,7 @@ import {
 } from "../../../lib/workset/worktree";
 import { attributeCurrentSession } from "../../../lib/session-attribution";
 import { errorMessage } from "../../../runtime/error-message";
+import { normalizeKind } from "../../../runtime/branch-template";
 import { companionPolicySelectsRtk } from "../../../runtime/rtk-git-guard";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { resolveDeliveryEnvironment } from "../artifact/delivery/environment";
@@ -90,6 +100,7 @@ export interface WorkingWorktreeDeps {
   worksetStages?: typeof readCompanionWorksetStages;
   /** The companion's ticket setting; `--ticket` is refused unless it is `jira`. */
   ticketFormat?: (companion: string) => Promise<TicketFormat>;
+  branchKinds?: (companion: string) => Promise<KindSetting>;
   /** Records the change, and the worktree it moves to, on the agent session this runs in. */
   attribute?: typeof attributeCurrentSession;
   /** Whether the companion selects RTK, whose git rewrite Claude refuses in an entered worktree. */
@@ -113,7 +124,6 @@ async function checkoutRoots(cwd: string): Promise<string[] | null> {
     );
     const [top, commonDir] = stdout.trim().split("\n");
     if (!top || !commonDir) return null;
-    // From a linked worktree, the main checkout is the one paired with the companion.
     return [...new Set(await Promise.all([top, path.dirname(commonDir)].map(canonicalPath)))];
   } catch {
     return null;
@@ -125,6 +135,7 @@ type Parsed = {
   install: boolean;
   json: boolean;
   ticket?: string;
+  kind?: string;
 } & ({ target: string } | { change: string; enter: boolean; takeBranch: boolean });
 
 function parse(argv: string[]): Parsed | null {
@@ -132,23 +143,25 @@ function parse(argv: string[]): Parsed | null {
   const companion = options.value("--companion");
   const change = options.value("--change");
   const ticket = options.value("--ticket");
+  const givenKind = options.value("--kind");
+  const kind = givenKind === undefined ? undefined : normalizeKind(givenKind);
   const install = !options.has("--no-install");
   const enter = options.has("--enter");
   const takeBranch = options.has("--take-branch");
   const rest = {
     ...(companion ? { companion } : {}),
     ...(ticket ? { ticket } : {}),
+    ...(kind ? { kind } : {}),
     install,
     json: options.has("--json"),
   };
   if (change) return options.args.length === 0 ? { change, enter, takeBranch, ...rest } : null;
   const [target] = options.args;
   if (options.args.length !== 1 || !target || enter || takeBranch) return null;
-  if (target === "prune" && (!install || ticket)) return null;
+  if (target === "prune" && (!install || ticket || kind)) return null;
   return { target, ...rest };
 }
 
-/** `--companion` when given, else the single companion the current checkout is paired with. */
 async function resolveCompanion(
   explicit: string | undefined,
   deps: WorkingWorktreeDeps,
@@ -163,10 +176,8 @@ async function resolveCompanion(
     }
   }
   const cwd = deps.cwd ?? process.cwd();
-  // Outside Git, as in an Umbrella Repository, the folder itself pairs.
   const roots = await (deps.checkoutRoots ?? checkoutRoots)(cwd);
   const pairedCompanions = await pairedWith(roots ?? [await canonicalPath(cwd)], deps);
-  // A registry entry naming a removed folder pairs with nothing; the repo-local link still holds.
   const companions =
     pairedCompanions.length > 0
       ? pairedCompanions
@@ -184,7 +195,6 @@ async function resolveCompanion(
   };
 }
 
-/** The companions whose registry pairs with one of the checkout's roots. */
 async function pairedWith(roots: string[], deps: WorkingWorktreeDeps): Promise<string[]> {
   const inventory = await (deps.collectInventory ?? collectWorkspaceInventory)();
   const paired = await Promise.all(
@@ -195,7 +205,6 @@ async function pairedWith(roots: string[], deps: WorkingWorktreeDeps): Promise<s
   return [...new Set(paired.filter((entry): entry is string => entry !== null))];
 }
 
-/** As `mate artifact link <change> --branch <branch>` records it, for the current Working Repository. */
 async function recordBranch(
   companion: string,
   change: string,
@@ -238,7 +247,6 @@ async function recordBranch(
   return { repository: entry.repository, branch: entry.branch, path: entry.path };
 }
 
-/** The session's folder is the umbrella the mirrored worktree serves, or that worktree. */
 async function isSessionUmbrella(
   folder: string,
   umbrella: UmbrellaWorktreeResult,
@@ -249,10 +257,6 @@ async function isSessionUmbrella(
   return served.includes(session!);
 }
 
-/**
- * In an Umbrella Repository session: the branch of every child worktree in the mirrored
- * worktree, recorded per child.
- */
 async function recordUmbrella(
   environment: DeliveryEnvironment,
   change: string,
@@ -273,7 +277,6 @@ async function recordUmbrella(
     if ("refusal" in outcome) failed.push(`${entry.repository}: ${refusalText(outcome.refusal)}`);
     else recorded.push(entry.repository);
   }
-  // The first child folder's in name order, as `currentBranch` reads the session's later.
   const branch = children.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))[0]
     ?.branch;
   return {
@@ -291,11 +294,9 @@ function refusalText(refusal: DeliveryRefusal): string {
     : sharedRefusalMessage(refusal);
 }
 
-/** Claude Code's worktree guard refuses RTK's `rtk git` rewrite once the session moved. */
 const RTK_GIT_NOTE =
   "then run git as RTK_DISABLED=1 git ...: Claude Code refuses git run through RTK in the entered worktree";
 
-/** Detected by the markers each runtime sets for the commands its agent runs. */
 function enterInstruction(
   env: Record<string, string | undefined>,
   recorded: RecordedBranch,
@@ -303,7 +304,6 @@ function enterInstruction(
 ): EnterInstruction {
   const runtime = runtimeOf(env);
   if ("skipped" in recorded) return { runtime, action: "handoff", reason: recorded.skipped };
-  // Before `failed`: a mirrored worktree stays the place to work on when a record failed.
   if ("handoff" in recorded) {
     // Claude's `EnterWorktree` takes only Git worktrees; `mate_enter_worktree` takes this folder.
     if (runtime === "opencode") {
@@ -355,7 +355,6 @@ function reportProblems(diagnostics: string[], warnings: string[]): void {
 
 function printCreated(result: WorktreeResult): void {
   for (const entry of result.repositories) {
-    // A worktree that could not be created has nothing to describe but its error.
     if (entry.install.reason !== NOT_CREATED) {
       const prefix = `${n}: ${entry.repository}:`;
       print.info(
@@ -461,41 +460,55 @@ export async function runWorkingWorktreeCommand(
       else printPruned(result);
       return;
     }
+    const refuse = (diagnostic: string): void => {
+      const refused: WorktreeResult = {
+        workset: "change" in parsed ? parsed.change : parsed.target,
+        ok: false,
+        repositories: [],
+        diagnostics: [diagnostic],
+        warnings: [],
+      };
+      reportProblems(refused.diagnostics, refused.warnings);
+      if (parsed.json) print.info(JSON.stringify(refused, null, 2));
+      process.exitCode = 1;
+    };
+    try {
+      await loadSubmitPaths(companion);
+    } catch (error) {
+      return refuse(errorMessage(error));
+    }
     let ticket: string | undefined;
     if (parsed.ticket !== undefined) {
       if (!isJiraKey(parsed.ticket)) {
-        print.error(`working worktree: --ticket expects a Jira key such as ABC-123.`);
-        process.exitCode = 1;
-        return;
+        return refuse(`--ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
       }
       if ((await (deps.ticketFormat ?? companionTicketFormat)(companion)) !== "jira") {
-        print.error(`working worktree: ${TICKETS_OFF}`);
-        process.exitCode = 1;
-        return;
+        return refuse(TICKETS_OFF);
       }
       ticket = normalizeJiraKey(parsed.ticket);
+    }
+    if (parsed.kind !== undefined) {
+      const setting = await (deps.branchKinds ?? companionBranchTemplate)(companion);
+      if (!setting.kinds.includes(parsed.kind)) return refuse(unusableKind(parsed.kind, setting));
     }
     const options = {
       install: parsed.install,
       streamInstall: !parsed.json,
       ...(ticket ? { ticket } : {}),
+      ...(parsed.kind !== undefined ? { kind: parsed.kind } : {}),
       ...("change" in parsed && parsed.takeBranch ? { takeBranch: true } : {}),
     };
     const result =
       "change" in parsed
         ? await (deps.createForChange ?? createChangeWorktrees)(companion, parsed.change, options)
         : await (deps.create ?? createWorksetWorktrees)(companion, parsed.target, options);
-    // Only a successful creation records a branch and says how to enter; a failed
-    // recording leaves the worktrees usable, so it hands off instead of failing.
     let enter: EnterInstruction | undefined;
     if ("change" in parsed && parsed.enter && result.ok) {
       const record = deps.recordBranch ?? recordBranch;
       const recorded = await record(companion, parsed.change, result, deps.cwd ?? process.cwd());
       if ("failed" in recorded) result.warnings.push(...(recorded.failed ?? []));
-      // Read only for a Claude move, the one the note serves.
       const rtkSelected = () => (deps.rtkSelected ?? companionPolicySelectsRtk)(companion);
       enter = enterInstruction(deps.env ?? process.env, recorded, rtkSelected);
-      // A handed-off umbrella session stays where it is; its successor registers the branch.
       const handedOff = "handoff" in recorded && enter.action !== "tool";
       const move =
         "branch" in recorded && recorded.branch && !handedOff

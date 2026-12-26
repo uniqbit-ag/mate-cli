@@ -7,8 +7,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   // The shadcn CLI writes `@/` imports into src/components/ui.
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  // Bundle every runtime dependency into the server output except Mate Core, which the
-  // published package resolves by self-reference (design D2).
   ssr: { noExternal: true, external: ["@uniqbit/mate-core"] },
   build: { license: { fileName: "THIRD-PARTY-LICENSES.md" } },
   environments: {

@@ -28,7 +28,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return root;
 }
 
-/** Every `initializeCompanionHub` call in this suite must pass this — its default constructs `~/.mate/config.yaml`, polluting the real developer registry with ephemeral test paths. */
 function isolatedGlobalConfigStore(root: string): GlobalConfigStore {
   return new GlobalConfigStore(path.join(root, "global-config.yaml"));
 }
@@ -173,7 +172,6 @@ describe("companion hub lifecycle", () => {
     const root = await makeTempDir("hub-failed-clone-");
     const hub = path.join(root, "hub");
     await initializeCompanionHub(hub, isolatedGlobalConfigStore(root));
-    /** No `insteadOf`: both the SSH attempt and the HTTPS fallback fail. */
     const env = { ...makeSshStub(root).env("refused"), GIT_CONFIG_COUNT: "0" };
 
     await expect(
@@ -390,4 +388,15 @@ describe("companion hub lifecycle", () => {
     expect((await store.load()).allowedAgents).toEqual(["claude", "opencode", "pi", "agy"]);
     expect(setupConfigs[0]?.allowedAgents).toEqual(["claude", "opencode", "pi", "agy"]);
   });
+});
+
+test("adding to a hub without framework.yaml names hub init and writes nothing", async () => {
+  const root = await makeTempDir("hub-no-settings-");
+  const child = await writeCompanion(root);
+  const hub = path.join(root, "hub");
+  await fs.mkdir(hub);
+
+  await expect(addHubMember(hub, await discoverHubSource(child))).rejects.toThrow("mate hub init");
+
+  expect(await fs.readdir(hub)).toEqual([]);
 });

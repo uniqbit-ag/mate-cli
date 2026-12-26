@@ -93,7 +93,6 @@ function commitCompanion(fixture: Fixture, message: string): void {
   git(fixture.companion, "commit", "-qm", message);
 }
 
-/** Fetch without merging, so local refs know the upstream moved. */
 function fetchOnly(fixture: Fixture): void {
   git(fixture.companion, "fetch", "-q", "origin", "main");
 }
@@ -266,7 +265,6 @@ describe("the companion lock", () => {
 
     expect(outcome).toMatchObject({ status: "busy", changed: false });
     expect(unattendedSyncStalenessLines(outcome)).toEqual([]);
-    /** No fetch ran: the remote-tracking ref still names the old commit. */
     expect(git(fixture.companion, "rev-parse", "origin/main")).toBe(before);
     expect(
       readCompanionGitRecord(fixture.companion, fixture.home).unfinishedReason,
@@ -495,7 +493,6 @@ describe("the completion record", () => {
   test("an unfinished run leaves no completion for a later run to trust", async () => {
     const fixture = makeFixture();
     const now = new Date("2026-01-01T12:00:00.000Z");
-    /** Two sessions share one companion: one completes, the other loses on a lock. */
     recordCompanionSync(fixture.companion, now, fixture.home);
     recordCompanionSyncUnfinished(fixture.companion, "index.lock exists", fixture.home);
 
@@ -600,8 +597,6 @@ describe("the shared fork refusal", () => {
     const first = await cachedCompanionForkState(fixture.companion, { homeDir: fixture.home });
     expect(first?.forked).toBe(true);
 
-    // The verdict is now cached; a repaired companion still reads as forked
-    // until the interval elapses, which is what keeps repeated writes cheap.
     git(fixture.companion, "reset", "-q", "--hard", "origin/main");
     expect(
       (await cachedCompanionForkState(fixture.companion, { homeDir: fixture.home }))?.forked,

@@ -20,9 +20,7 @@ export interface DeliveryEnvironmentDeps {
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   workingRepoGit?: (repoPath: string) => WorkingRepoGit;
   loadLinkedRepositories?: (context: LaunchContext) => Promise<LinkedRepository[]>;
-  /** Reads an Umbrella Repository child's `origin`; raw config by default, as worktree planning reads it. */
   readChildOrigin?: OriginReader;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: LaunchContext) => Promise<boolean>;
 }
 
@@ -31,25 +29,16 @@ async function defaultLoadCapabilities(context: LaunchContext): Promise<Capabili
   return config.capabilities ?? [];
 }
 
-/** A companion without a workflow: a delivery command does nothing, silently, and exits 0. */
 export interface NoWorkflow {
   none: true;
 }
 
 const NO_WORKFLOW: NoWorkflow = { none: true };
 
-/**
- * A delivery command's answer for a companion without a workflow: nothing, or with `--json`
- * `{"ok":true,"workflow":null}`, so a skill parsing the output never reads silence as success.
- */
 export function reportNoWorkflow(json: boolean, emitOut: (line: string) => void): void {
   if (json) emitOut(JSON.stringify({ ok: true, workflow: null }));
 }
 
-/**
- * A command's answer when the capability it reads is not enabled: nothing, or with `--json`
- * `{"ok":true,"capability":"<name>","enabled":false}`, so silence never reads as success.
- */
 export function reportCapabilityDisabled(
   json: boolean,
   emitOut: (line: string) => void,
@@ -58,11 +47,6 @@ export function reportCapabilityDisabled(
   if (json) emitOut(JSON.stringify({ ok: true, capability, enabled: false }));
 }
 
-/**
- * The companion, the Working Repository with its remote identity, and the configured
- * protected-branch patterns. `error` explains why the command cannot run. {@link NoWorkflow} for a companion
- * without a workflow.
- */
 export async function resolveDeliveryEnvironment(
   deps: DeliveryEnvironmentDeps,
 ): Promise<DeliveryEnvironment | { error: string } | NoWorkflow> {
@@ -82,7 +66,6 @@ export async function resolveDeliveryEnvironment(
 
   const capabilities = await (deps.loadCapabilities ?? defaultLoadCapabilities)(context);
 
-  // An invalid declaration stops here: the built-in type would work on the wrong folders.
   let declared: Awaited<ReturnType<typeof loadSubmitPaths>>;
   try {
     declared = await loadSubmitPaths(context.companionPath);

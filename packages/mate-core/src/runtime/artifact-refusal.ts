@@ -1,11 +1,9 @@
-/** The artifact-write refusal both runtimes print, so either guard can import it. */
 import fs from "node:fs";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
 import { absoluteAsWritten, isWithin, physicalPath } from "./physical-path";
 
-/** Matched by consumers and tests; keep byte-identical. */
 export const ARTIFACT_REFUSAL_HEADLINE = "artifact writes must go to the companion framework path.";
 
 export interface ArtifactRefusalInput {
@@ -49,8 +47,6 @@ export function spellingsBelowRoot(target: string, repoRoot: string, root: strin
   const typed = path.normalize(repoRoot ? absoluteAsWritten(target, repoRoot) : target);
   if (!path.isAbsolute(typed)) return spellings;
 
-  // The typed spelling is lexical: a root reached through a link or in another letter case
-  // still anchors it, found as the nearest ancestor that resolves to `root`.
   for (let anchor = typed; ; anchor = path.dirname(anchor)) {
     if (anchor === root || physicalPath(anchor) === root) {
       const spelling = path.sep + path.relative(anchor, typed);
@@ -62,11 +58,6 @@ export function spellingsBelowRoot(target: string, repoRoot: string, root: strin
   return spellings;
 }
 
-/**
- * Product documentation: a `storybook`/`.storybook` folder, or a `docs` folder holding a
- * `package.json` (a docs site, not agent notes). The segment match is case-sensitive like
- * the markers; the `package.json` is looked up on disk under `root`.
- */
 function isProductDocumentation(root: string, spelling: string): boolean {
   const parts = spelling.split(path.sep).filter(Boolean);
   return parts.some((part, index) => {
@@ -122,7 +113,6 @@ function relativeInside(target: string, root: string): string | null {
   // The target arrives followed through links; the root is followed the same way, or a
   // repository reached through a link (macOS `/var` → `/private/var`) would read as outside.
   const physicalRoot = physicalPath(path.normalize(root));
-  // Only a whole `..` segment leaves the root; a `..`-named file under it stays inside.
   if (!isWithin(target, physicalRoot)) return null;
   return path.relative(physicalRoot, path.normalize(target));
 }

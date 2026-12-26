@@ -34,7 +34,6 @@ interface Fixture {
   globalStore: GlobalConfigStore;
 }
 
-/** `acme-companion` lists `acme` and `acme-two`; `acme-companion-two` exists but links nothing. */
 async function makeFixture(): Promise<Fixture> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "companion-list-")));
   tempRoots.push(root);
@@ -102,7 +101,6 @@ describe("listCompanionContext in a Working Repository", () => {
       "-m",
       "init",
     ]);
-    // Re-register so the entry records the clone's shared Git folder.
     await companionRootedStore(f.companion).registerRepository(
       { id: "acme-two", path: f.acmeTwo },
       { companionSource: "local" },

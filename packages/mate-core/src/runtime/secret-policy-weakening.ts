@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { foldCase, physicalPath } from "./physical-path";
 import { companionFrameworkConfigPath } from "./policy";
 import { parseSecretsConfig, type SecretPolicy } from "./secret-patterns";
+import { errnoCode } from "./errno";
 
 export interface SecretEdit {
   oldText: string;
@@ -61,7 +62,6 @@ export function isSecretPolicyFile(target: string, companionPath: string): boole
   );
 }
 
-/** Each edit must match once, or at least once when `all`; anything else cannot be replayed. */
 function replay(text: string, edits: SecretEdit[]) {
   let result = text;
   for (const edit of edits) {
@@ -78,7 +78,6 @@ function replay(text: string, edits: SecretEdit[]) {
   return result;
 }
 
-/** The file's text after the write, or null when it cannot be computed. */
 function resultingText(write: SecretPolicyWrite): string | null {
   if (!write.result) return write.content;
   if (write.result.kind === "unknown") return null;
@@ -86,7 +85,7 @@ function resultingText(write: SecretPolicyWrite): string | null {
   try {
     current = fs.readFileSync(write.path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return null;
+    if (errnoCode(error) !== "ENOENT") return null;
     current = "";
   }
   return replay(current, write.result.edits);

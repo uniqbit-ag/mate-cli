@@ -1,7 +1,10 @@
+import { lstatSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { Context } from "@opencode/plugin/promise/plugin";
+
+import { isWithin, physicalPath, realPathOrNull } from "../../src/runtime/physical-path";
 
 type CompanionSkill = {
   id: string;
@@ -16,11 +19,6 @@ function companionSkillPaths(companionPath: string): string[] {
     path.join(companionPath, ".agents", "skills"),
     path.join(companionPath, ".opencode", "skills"),
   ];
-}
-
-function isWithin(root: string, candidate: string): boolean {
-  const relative = path.relative(root, path.resolve(candidate));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function parseFrontmatter(content: string): { name?: string; description?: string } {
@@ -80,7 +78,6 @@ async function loadCompanionSkills(companionPath: string): Promise<CompanionSkil
           content,
         };
       } catch {
-        /** An unreadable companion skill must not prevent the session from loading. */
         return null;
       }
     }),
@@ -88,22 +85,50 @@ async function loadCompanionSkills(companionPath: string): Promise<CompanionSkil
   return skills.filter((skill) => skill !== null);
 }
 
+function deepestExistingLocation(target: string): string | null {
+  let remaining = target;
+  try {
+    while (true) {
+      const parent = path.dirname(remaining);
+      const entry = `${parent}${path.sep}${path.basename(remaining)}`;
+      if (lstatSync(entry, { throwIfNoEntry: false })) return realPathOrNull(entry);
+      if (parent === remaining) return null;
+      remaining = parent;
+    }
+  } catch {
+    return null;
+  }
+}
+
+type CompanionRoot = { physical: string; native: string | null };
+
+function isInCompanion(resource: string, root: CompanionRoot): boolean {
+  // OpenCode names a folder's contents as `<dir>/*`.
+  const target = path.basename(resource) === "*" ? path.dirname(resource) : resource;
+  if (!path.isAbsolute(target) || !isWithin(physicalPath(target), root.physical)) return false;
+  const location = deepestExistingLocation(target);
+  return location !== null && root.native !== null && isWithin(location, root.native);
+}
+
 /**
- * Grants the session access to the companion and registers its skills. The
- * permission hook only widens access for companion resources; every other
- * evaluation keeps OpenCode's own verdict.
+ * Grants the session access to the companion and registers its skills. The permission hook turns
+ * an `ask` for `external_directory` into `allow` only when every resource is inside the companion.
  */
 export async function registerCompanionAccess(api: Context, companionPath: string): Promise<void> {
-  const permissionRoot = path.resolve(companionPath);
+  const root: CompanionRoot = {
+    physical: physicalPath(companionPath),
+    native: realPathOrNull(companionPath),
+  };
 
   await api.permission.hook("evaluate", (event) => {
-    if (event.resources.some((resource) => isWithin(permissionRoot, resource))) {
-      event.effect = "allow";
-      delete event.message;
-    }
+    if (event.action !== "external_directory" || event.effect !== "ask") return;
+    if (event.resources.length === 0) return;
+    if (!event.resources.every((resource) => isInCompanion(resource, root))) return;
+    event.effect = "allow";
+    delete event.message;
   });
 
-  const skills = await loadCompanionSkills(permissionRoot);
+  const skills = await loadCompanionSkills(path.resolve(companionPath));
   if (skills.length === 0) return;
 
   await api.skill.transform((editor) => {

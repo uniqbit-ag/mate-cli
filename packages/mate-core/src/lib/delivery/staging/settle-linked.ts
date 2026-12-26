@@ -29,7 +29,6 @@ import {
 } from "./refs";
 import { defaultArtifactType, loadSubmitPaths } from "./registry";
 
-/** Bound on the pending-branch fetches and the push; the merge checks have their own. */
 const SETTLE_BUDGET_MS = 60_000;
 
 export interface SettleLinkedDeps extends Omit<FindLinkedMergesDeps, "onUnchecked"> {
@@ -57,9 +56,8 @@ const defaultGit = (cwd: string): CompanionGit =>
   companionGit(cwd, { prompt: "never", budgetMs: SETTLE_BUDGET_MS });
 
 /**
- * {@link settleLinked} for a companion `mate companion sync` resolved, with the Working
- * Repository at `repoPath` and the checkouts its registry links. Runs nothing for a companion
- * without a workflow.
+ * {@link settleLinked} with the Working Repository at `repoPath` and the checkouts the companion's
+ * registry links. Runs nothing for a companion without a workflow.
  */
 export async function settleLinkedAt(
   companionPath: string,
@@ -91,11 +89,9 @@ function failed(error: unknown): SettleLinkedResult {
 }
 
 /**
- * Settles the deliveries of submitted changes whose repositories are linked on this machine and
- * records each newly found Git merge in the change's Delivery Record on the pending branch: one
+ * Records each newly found Git merge in the change's Delivery Record on the pending branch: one
  * commit for all of them, pushed without force and rebuilt on a moved tip. Nothing is pushed
- * when no merge was found. Only checkouts the environment links are inspected; a record naming
- * any other repository is skipped. Never throws: a failure is the result's warning.
+ * when no merge was found. Never throws: a failure is the result's warning.
  */
 export async function settleLinked(
   environment: DeliveryEnvironment,
@@ -145,7 +141,6 @@ async function settle(
         for (const [name, merges] of found) {
           const folder = sourceDir(dir, type, name);
           let record = await readDeliveryRecord(folder).catch(() => null);
-          // Dropped, published, or resubmitted since: the record there decides.
           if (record?.state !== "submitted") continue;
           let changed = false;
           for (const { repository, branch, patch } of merges) {
@@ -161,7 +156,6 @@ async function settle(
         }
         return paths;
       },
-      // The last moment to stop: once claimed, the commit and push run to their end.
       beforeCommit: () => !deps.signal?.aborted && deps.claimPush?.() !== false,
     },
     { ...deps, git: gitFor, artifactType: type },

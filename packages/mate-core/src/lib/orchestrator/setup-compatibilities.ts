@@ -3,13 +3,7 @@ import {
   withoutRetiredCapabilities,
   withoutRetiredPackageManagers,
 } from "../../tools/setup/retired-capabilities";
-import type {
-  CapabilityConfig,
-  CliToolConfig,
-  FrameworkConfig,
-  GitModeProfile,
-  TicketFormat,
-} from "./types";
+import type { CapabilityConfig, CliToolConfig, FrameworkConfig, GitModeProfile } from "./types";
 
 export type GitModeSelection = GitModeProfile | "default";
 export const DEFAULT_GIT_MODE_SELECTION: GitModeSelection = "default";
@@ -37,56 +31,11 @@ const BUILTIN_GIT_MODE_COMPATIBILITIES: GitModeCompatibility[] = [
   },
 ];
 
-export interface TicketCompatibility {
-  id: TicketFormat;
-  label: string;
-  description: string;
-}
-
-const TICKET_COMPATIBILITIES: TicketCompatibility[] = [
-  {
-    id: "none",
-    label: "None",
-    description: "Changes record no ticket, and no skill asks for one.",
-  },
-  {
-    id: "jira",
-    label: "Jira",
-    description:
-      "Propose, apply, and archive ask for an optional Jira key (ABC-123), which goes into the Delivery Branch template (default workset/<KEY>-<workset-id>).",
-  },
-];
-
-export function listSetupTicketCompatibilities(): TicketCompatibility[] {
-  return [...TICKET_COMPATIBILITIES];
-}
-
 export interface SetupSelections {
   allowedAgents: string[];
   packageManagers: string[];
   capabilities: CapabilityConfig[];
   selectedGitMode: GitModeSelection;
-  /** The openspec capability's ticket setting; absent means `none`. */
-  selectedTicket?: TicketFormat;
-}
-
-/** The saved ticket setting; only `jira` counts as on. */
-function ticketSelectionOf(capabilities: readonly CapabilityConfig[]): TicketFormat {
-  return capabilities.find((capability) => capability.name === "openspec")?.ticket === "jira"
-    ? "jira"
-    : "none";
-}
-
-/** Writes `ticket: jira` on the openspec capability, or removes the key for `none`. */
-export function withTicketSetting(
-  capabilities: CapabilityConfig[],
-  ticket: TicketFormat,
-): CapabilityConfig[] {
-  return capabilities.map((capability) => {
-    if (capability.name !== "openspec") return capability;
-    const { ticket: _previous, ...settings } = capability;
-    return ticket === "jira" ? { ...settings, ticket } : settings;
-  });
 }
 
 interface SetupCompatibilityBase {
@@ -123,7 +72,6 @@ export type SetupCompatibility =
   | SetupPackageManagerCompatibility
   | SetupCapabilityCompatibility;
 
-/** One provider entry per managed Agent Runtime, in registry order. */
 const PROVIDER_COMPATIBILITIES: SetupProviderCompatibility[] = AGENT_RUNTIMES.flatMap((runtime) => {
   const setup: AgentRuntimeDefinition["setup"] =
     runtime.tier === "managed" ? runtime.setup : undefined;
@@ -159,7 +107,6 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     capability: { name: "openspec" },
     label: "OpenSpec",
     description: "Route OpenSpec commands to the companion root and enable planning workflows.",
-    // A built-in workflow a companion opts into; without it the companion has none.
     defaultSelected: false,
     cliTools: [{ name: "openspec", redirectCwd: "companionRoot" }],
   },
@@ -244,7 +191,6 @@ export function getSetupSelectionsFromConfig(config: FrameworkConfig): SetupSele
     ]),
     capabilities: withoutRetiredCapabilities(dedupeCapabilities(config.capabilities ?? [])),
     selectedGitMode: config.git ?? DEFAULT_GIT_MODE_SELECTION,
-    selectedTicket: ticketSelectionOf(config.capabilities ?? []),
   };
 }
 
@@ -258,11 +204,18 @@ export function keepCapabilitySettings(
 ): CapabilityConfig[] {
   const byName = new Map(saved.map((capability) => [capability.name, capability]));
   return selected.map((capability) => {
-    // `schemaProfile` is a removed setting; a re-save drops it.
     const { schemaProfile: _removed, ...settings } = (byName.get(capability.name) ??
       {}) as CapabilityConfig & { schemaProfile?: unknown };
     return { ...capability, ...settings };
   });
+}
+
+export function savedOpenspecLeftOut(
+  flagged: CapabilityConfig[],
+  saved: CapabilityConfig[],
+): CapabilityConfig | undefined {
+  if (flagged.some((capability) => capability.name === "openspec")) return undefined;
+  return saved.find((capability) => capability.name === "openspec");
 }
 
 export function dedupeCapabilities(capabilities: CapabilityConfig[]): CapabilityConfig[] {

@@ -11,17 +11,17 @@ import {
   describeUnknownAudience,
   effectivePluginEntries,
   readAudienceSelection,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
   resolveAudience,
 } from "./audiences";
 import { validateDeclaration } from "./declarations";
-import { admitLocalPlugin, readLoadableEntries } from "./local";
+import { admitLocalPlugin } from "./local";
 import { loadDynamicPlugin, type DynamicPluginLoadDeps } from "./loader";
+import { readLoadableEntriesWithUser } from "./user";
 import { frameworkConfigPath } from "../../../runtime/framework";
+import { errorMessage } from "../../../runtime/error-message";
 
-// Packages already registered or refused in this process; re-hydration (e.g.
-// right after an install inside the same run) only picks up plugins that failed to load.
-const hydratedPackages = new Set<string>();
+const packagesRegisteredOrRefusedThisProcess = new Set<string>();
 
 export interface HydratedPlugin {
   package: string;
@@ -42,29 +42,19 @@ export function dynamicPluginHydration(): DynamicPluginHydration | null {
 }
 
 export function resetDynamicPluginHydration(): void {
-  hydratedPackages.clear();
+  packagesRegisteredOrRefusedThisProcess.clear();
   hydration = null;
 }
 
 export interface HydrateDynamicPluginsDeps extends DynamicPluginLoadDeps {
   cwd?: string;
-  /** Explicit companion context; skips quiet resolution. */
   companionPath?: string;
   registry?: PluginRegistry;
   warn?: (message: string) => void;
-  /** `false` for `mate doctor`, which reports the plugins that fail to load itself. */
   reportsFailures?: boolean;
-  /** `false` for a frozen restore, which never reads `framework.local.yaml`. */
   includeLocal?: boolean;
 }
 
-/**
- * Quiet variant of companion resolution: never prompts, never errors, never
- * writes, so a command that refuses writes nothing (a new worktree's link
- * included). An ambiguous or absent companion means hydration is a no-op —
- * `ensureUnambiguousCompanion` later in `main()` stays the authoritative,
- * user-facing resolution.
- */
 async function resolveCompanionQuietly(
   cwd: string,
   env: Record<string, string | undefined>,
@@ -76,7 +66,6 @@ async function resolveCompanionQuietly(
   if (resolution.ambiguousMatches.length > 1) return null;
   if (resolution.match) return resolution.match.companionPath;
   try {
-    // Running inside a companion directory itself.
     await fs.access(frameworkConfigPath(cwd));
     return path.resolve(cwd);
   } catch {
@@ -84,11 +73,6 @@ async function resolveCompanionQuietly(
   }
 }
 
-/**
- * A framework declaration is the activation switch for a dynamic plugin.
- * Own-property override rather than a spread: class-instance plugins keep
- * their prototype members.
- */
 function activateDeclaredPlugin(plugin: Plugin): Plugin {
   plugin.isEnabled = () => true;
   return plugin;
@@ -97,8 +81,8 @@ function activateDeclaredPlugin(plugin: Plugin): Plugin {
 /**
  * Registers the companion's effective plugins (base plus the active
  * `MATE_AUDIENCE`) into the active registry — compiled-in plugins first
- * (they are already registered), declared order after, this machine's local
- * plugins last. Runs before cap-command detection on every invocation. No-op
+ * (they are already registered), declared order after, then this machine's
+ * local plugins, then the user's plugins when the companion is registered. Runs before cap-command detection on every invocation. No-op
  * without a companion or `plugins:` entries; all diagnostics go to stderr;
  * never throws.
  */
@@ -114,17 +98,17 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
     if (hydration?.companionPath !== resolved) hydration = { companionPath: resolved, plugins: [] };
     const record = hydration;
 
-    const raw = await readFrameworkRaw(companionPath);
+    const raw = await readFrameworkRawOrNull(companionPath);
     const audience = resolveAudience(raw, readAudienceSelection(env));
     if (!audience.ok) {
       warn(`${describeUnknownAudience(audience)}; applying the base configuration only`);
     }
     const active = audience.ok ? audience.active : null;
-    const { entries, problems } =
+    const { entries, problems, userProblems } =
       deps.includeLocal === false
-        ? { entries: effectivePluginEntries(raw, active), problems: [] }
-        : await readLoadableEntries(companionPath, raw, active);
-    for (const problem of problems) warn(problem.message);
+        ? { entries: effectivePluginEntries(raw, active), problems: [], userProblems: [] }
+        : await readLoadableEntriesWithUser(companionPath, raw, active);
+    for (const problem of [...problems, ...userProblems]) warn(problem.message);
     if (entries.length === 0) return;
 
     const registry = deps.registry ?? getActiveDistribution().registry;
@@ -135,7 +119,7 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
         if (error) warn(error);
         continue;
       }
-      if (hydratedPackages.has(declaration.package)) continue;
+      if (packagesRegisteredOrRefusedThisProcess.has(declaration.package)) continue;
 
       const result = await loadDynamicPlugin(companionPath, declaration, deps, origin);
       if (!result.ok) {
@@ -144,10 +128,10 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       }
 
       let plugin: Plugin | null = result.plugin;
-      if (origin.kind === "local") {
-        plugin = admitLocalPlugin(registry, plugin, declaration.package, warn);
+      if (origin.kind === "local" || origin.kind === "user") {
+        plugin = admitLocalPlugin(registry, plugin, declaration.package, warn, origin.kind);
         if (!plugin) {
-          hydratedPackages.add(declaration.package);
+          packagesRegisteredOrRefusedThisProcess.add(declaration.package);
           continue;
         }
       } else {
@@ -167,7 +151,7 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
         policy: declaration.policy ?? "optional",
         origin,
       });
-      hydratedPackages.add(declaration.package);
+      packagesRegisteredOrRefusedThisProcess.add(declaration.package);
       record.plugins.push({
         package: declaration.package,
         version: result.version,
@@ -175,8 +159,6 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       });
     }
   } catch (error) {
-    warn(
-      `dynamic plugin hydration failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    warn(`dynamic plugin hydration failed: ${errorMessage(error)}`);
   }
 }

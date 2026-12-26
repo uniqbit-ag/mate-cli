@@ -216,7 +216,6 @@ describe("session state", () => {
 });
 
 describe("sessions in an Umbrella Repository", () => {
-  /** A linked folder holding `api/` and `web/` checkouts; `.git` folders suffice for detection. */
   async function umbrellaFolder(folder: string): Promise<string> {
     await fs.mkdir(path.join(folder, ".mate", "config"), { recursive: true });
     await fs.writeFile(path.join(folder, ".mate", "config", "registry.yaml"), "companions: []\n");

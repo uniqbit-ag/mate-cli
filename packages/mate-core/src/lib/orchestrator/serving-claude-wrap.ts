@@ -13,7 +13,7 @@ export interface ServingClaudeWrap {
 
 /**
  * Reconciles the Claude wrap of the Checkout that serves `repository` when
- * that is another Checkout (design Decision 12), before `repository`'s own:
+ * that is another Checkout, before `repository`'s own:
  * an existing one always, a missing one only with `create`, which adopts the
  * serving Checkout when it has no link of its own. Null when `repository`
  * serves itself, or no wrap is there to reconcile. Runs under the caller's

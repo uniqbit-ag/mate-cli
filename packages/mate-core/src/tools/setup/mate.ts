@@ -27,10 +27,7 @@ export const MATE_SKILLS = [
   "mate-why",
 ] as const;
 
-/**
- * The Mate skills that run OpenSpec, deployed by the openspec capability; the same list as the
- * workflow's `OPENSPEC_STAGE_SKILLS`.
- */
+/** The Mate skills that run OpenSpec, deployed by the openspec capability. */
 export const MATE_OPENSPEC_SKILLS = [
   "mate-explore-change",
   "mate-propose-change",
@@ -53,10 +50,6 @@ export const MATE_OPENSPEC_OWNED_SKILL_NAMES: readonly string[] = [
   ...MATE_OPENSPEC_SKILLS,
   ...LEGACY_MATE_SKILLS,
 ];
-/**
- * Renamed without aliases: removed only when Mate wrote them (`metadata.author: mate`),
- * so a user-authored skill that happens to share a retired name is left alone.
- */
 const RETIRED_MATE_SKILLS = ["mate-artifact-publish", "mate-openspec-backfill"] as const;
 
 const MATE_SKILLS_SOURCE = path.join(import.meta.dirname, "../../templates/mate-skills");
@@ -177,8 +170,6 @@ To mark mermaid nodes, apply the theme classes \`added\`, \`changed\`, and \`rem
 
 The CLI chooses the delivery surface and never launches a browser. Deliver only through \`mate report --input\`, never a hand-written HTML file or server. For \`delivery.kind: studio\`, present its public \`url\` when supplied; otherwise tell the person to open Studio → Reports and name \`delivery.id\`. For \`temporary-file\`, present \`delivery.path\` as the HTML report locator. For \`runner-output\`, say the report was saved for the runner; no local path is returned. Do not present raw JSON receipts as the human-facing report. The report header retains an icon-only print control, named "Print / Save as PDF", that calls the browser's native print dialog. A final delivery failure exits nonzero and returns an error envelope with the validated document as fallback data; do not claim successful report delivery.
 
-Without \`--input\`, \`mate report\` returns a version 1 \`companion-usage\` JSON snapshot for technical callers, not a ReportDocument or HTML report. Human-facing usage belongs in Studio Usage.
-
 ## Guardrails
 
 - Never read secret-bearing files (\`.env*\` except \`.env.example\`, \`.env.sample\`, \`.env.template\`; keys, \`~/.ssh/\`, \`~/.aws/\`, \`~/.gnupg/\`), not even to check them.
@@ -202,12 +193,6 @@ async function deployMateSkillDir(src: string, dest: string): Promise<void> {
 
 const DEFAULT_MATE_SKILLS_BUCKET = "agents";
 
-/**
- * A skill's source lives under a provider bucket so its folder name always
- * matches its `name:` frontmatter: `<tool>/<skill>/` when that tool needs its
- * own behavior, falling back to `agents/<skill>/` — the shared default every
- * other tool uses.
- */
 async function resolveMateSkillSource(skill: string, tool: string): Promise<string> {
   const providerDir = path.join(MATE_SKILLS_SOURCE, tool, skill);
   try {
@@ -218,9 +203,7 @@ async function resolveMateSkillSource(skill: string, tool: string): Promise<stri
     try {
       await fs.access(sharedDir);
       return sharedDir;
-    } catch {
-      /* source is missing */
-    }
+    } catch {}
   }
   throw new Error(`mate skill source not found: ${skill}`);
 }
@@ -285,9 +268,7 @@ export async function teardownMateSkills(
   for (const skill of skills) {
     try {
       await removeRecorded(path.join(skillsDir, skill), "mate", recorder);
-    } catch {
-      /* not present */
-    }
+    } catch {}
   }
   await pruneEmptyAncestors(skillsDir, companionPath);
 }

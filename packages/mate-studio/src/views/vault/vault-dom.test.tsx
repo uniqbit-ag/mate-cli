@@ -3,13 +3,11 @@ import type { VaultView } from "@uniqbit/mate-core/studio";
 
 await import("../../../test/dom");
 
-/** Calls the page made, and what the fake server answers next. */
 const server = {
   saves: [] as { path: string; content: string; token?: string }[],
   saveResult: { kind: "saved", path: "acme/notes.md", token: "acme-token-2" } as unknown,
   children: [] as string[],
   previews: [] as string[],
-  /** Replaces the open file's rendered markdown. */
   markdown: null as unknown[] | null,
 };
 
@@ -35,7 +33,6 @@ mock.module("../../server/vault", () => ({
     };
   },
   getVaultMatches: async () => ({ shown: [], total: 0, generation: 3 }),
-  // The preview renders each line as a second-level heading, enough to see it follow the editor.
   previewVaultFile: async ({ data }: { data: { content: string } }) => {
     server.previews.push(data.content);
     return data.content.split("\n").map((line) => ({ t: "h2", c: [line.replace(/^#+ */, "")] }));
@@ -121,9 +118,7 @@ async function mount(initial: string) {
     }),
     component: function Vault() {
       const search = route.useSearch();
-      return (
-        <VaultLayout companion="0123456789" rootName="acme-companion" writable search={search} />
-      );
+      return <VaultLayout companion="0123456789" rootName="acme-companion" search={search} />;
     },
   });
   const app = router.createRouter({
@@ -182,6 +177,40 @@ describe("the vault in a browser", () => {
       } as never,
     ]);
     expect(app.state.location.search).not.toHaveProperty("mode");
+    unmount();
+  });
+
+  it("keeps text typed while a save runs as unsaved on the saved version", async () => {
+    let finish = (_result: unknown) => {};
+    server.saveResult = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const { doc, app, unmount } = await mount(
+      "/vault?companion=0123456789&path=acme/notes.md&mode=edit",
+    );
+    const editor = doc.querySelector<HTMLTextAreaElement>("#vault-editor")!;
+    const save = doc.querySelector<HTMLButtonElement>("#vault-save")!;
+    fireEvent.change(editor, { target: { value: "# First" } });
+    await act(async () => save.click());
+    fireEvent.change(editor, { target: { value: "# First and more" } });
+    const echo = { kind: "changed", content: "# First", token: "acme-token-2" };
+    await act(async () => FakeEventSource.last!.emit(echo));
+    await act(async () => finish({ kind: "saved", path: "acme/notes.md", token: "acme-token-2" }));
+    await act(async () => FakeEventSource.last!.emit(echo));
+    await waitFor(() => expect(save.disabled).toBe(false));
+
+    expect(app.state.location.search).toHaveProperty("mode", "edit");
+    expect(editor.value).toBe("# First and more");
+    expect(useVaultUi.getState().dirty).toBe(true);
+    expect(doc.querySelector("#vault-incoming")).toBeNull();
+    expect(doc.querySelector("#vault-status")!.textContent).toContain("still unsaved");
+    server.saveResult = { kind: "saved", path: "acme/notes.md", token: "acme-token-3" };
+    await act(async () => save.click());
+    await waitFor(() => expect(app.state.location.search).not.toHaveProperty("mode"));
+    expect(server.saves.map(({ content, token }) => [content, token])).toEqual([
+      ["# First", "acme-token"],
+      ["# First and more", "acme-token-2"],
+    ]);
     unmount();
   });
 

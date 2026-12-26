@@ -10,7 +10,7 @@ export type OptionRow = readonly [name: string, text: string, kind?: "repeatable
 export interface CommandHelp {
   /** The words after `mate`, such as `companion link`. */
   path: string;
-  /** Text in the list of the command's group; `description` without its full stop by default. */
+  /** Text in `mate help` and its group's list; `description` without its full stop by default. */
   summary?: string;
   syntax: readonly string[];
   description: string;

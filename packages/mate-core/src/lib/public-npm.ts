@@ -77,10 +77,6 @@ const ISOLATED_DIR_PREFIX = "mate-public-npm-";
 /** Makes the directory npm's `localPrefix`, so npm stops its upward project-config search there. */
 const EMPTY_PACKAGE_JSON = "{}\n";
 
-/**
- * Runs `run` in a fresh temporary directory that holds only an empty `package.json`, so a
- * package manager started there reads no project config from the caller's directory.
- */
 async function withIsolatedPackageDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
   const dir = await publicNpmDeps.mkdtemp(path.join(os.tmpdir(), ISOLATED_DIR_PREFIX));
   try {

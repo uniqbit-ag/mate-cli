@@ -21,7 +21,6 @@ import { CONTEXT_MODE_OPENCODE_GUIDANCE, createContextModePlugin } from "./conte
 
 const tempRoots: string[] = [];
 
-/** The installed copy a prepared machine-local workspace holds, at a given version. */
 async function writePreinstalledCopy(companionPath: string, version: string): Promise<string> {
   const root = path.join(
     companionPath,
@@ -262,7 +261,6 @@ describe("createContextModePlugin", () => {
   });
 
   test("preflight accepts a reference bound to a matching preinstalled copy", async () => {
-    /** The bound form that caused the launch preflight regression. */
     const ctx = await makeContext();
     const installed = await writePreinstalledCopy(ctx.companionPath, CONTEXT_MODE_VERSION);
     await fs.writeFile(
@@ -505,7 +503,6 @@ describe("createContextModePlugin", () => {
 describe("context-mode Claude preflight", () => {
   const REPAIR = "Repair it with `mate companion setup`.";
 
-  /** A complete installed package, as setup leaves it. */
   async function installPackage(companionPath: string, version = CONTEXT_MODE_VERSION) {
     const root = await writePreinstalledCopy(companionPath, version);
     for (const asset of [
@@ -529,7 +526,6 @@ describe("context-mode Claude preflight", () => {
       providerId: "claude",
       sessionKind,
     };
-    // The member asked for Context Mode, so a missing package is a launch problem.
     const plugin = createContextModePlugin({
       readMemberChoices: async () => ({ "context-mode": "accepted" }),
     });
@@ -537,7 +533,6 @@ describe("context-mode Claude preflight", () => {
     return { companionPath: ctx.companionPath, run };
   }
 
-  /** Runs `fn` with a `node` on PATH that reports `version`. */
   async function withNode<T>(version: string, fn: () => Promise<T>): Promise<T> {
     const bin = await fs.mkdtemp(path.join(os.tmpdir(), "mate-fake-node-"));
     tempRoots.push(bin);

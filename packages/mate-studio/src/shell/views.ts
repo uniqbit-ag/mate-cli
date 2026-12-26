@@ -1,6 +1,5 @@
 import type { StudioMode, StudioView } from "@uniqbit/mate-core/studio";
 
-/** The path each view is served at. */
 export const VIEW_PATHS: Record<StudioView, string> = {
   dashboard: "/",
   chat: "/chat",
@@ -12,12 +11,10 @@ export const VIEW_PATHS: Record<StudioView, string> = {
   vault: "/vault",
   specs: "/specs",
   reports: "/reports",
-  usage: "/usage",
   friction: "/friction",
   graph: "/graph",
 };
 
-/** A view's page title is its navigation label. */
 export const VIEW_TITLES: Record<StudioView, string> = {
   dashboard: "Overview",
   chat: "Chat",
@@ -29,7 +26,6 @@ export const VIEW_TITLES: Record<StudioView, string> = {
   vault: "Vault",
   specs: "Specs",
   reports: "Reports",
-  usage: "Usage",
   friction: "Friction",
   graph: "Graph",
 };
@@ -39,14 +35,12 @@ export const MODE_TITLES: Record<StudioMode, string> = {
   analysis: "Analysis",
 };
 
-/** The view a path serves, for guards that see only the location. */
 export function viewAt(pathname: string): StudioView | undefined {
   if (pathname.startsWith("/getting-started/")) return "getting-started";
   const entry = Object.entries(VIEW_PATHS).find(([, path]) => path === pathname);
   return entry?.[0] as StudioView | undefined;
 }
 
-/** One plain line under each view's title. */
 export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> = {
   engineering: {
     dashboard: "Changes in flight, grouped by what they need next.",
@@ -59,7 +53,6 @@ export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> =
     vault: "Every file in the Companion Repository.",
     specs: "Capabilities by Area, with their requirements.",
     reports: "Reports agents published for this companion.",
-    usage: "Token usage across this companion and every linked Working Repository.",
     friction: "Where Mate got in your agents' way, recorded on this machine.",
     graph: "Capabilities, Areas and repositories, and how they connect.",
   },
@@ -74,7 +67,6 @@ export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> =
     vault: "Every file in the Companion Repository.",
     specs: "Capabilities by Area, with their requirements.",
     reports: "Reports agents published for this companion.",
-    usage: "Token usage across this companion and every linked Working Repository.",
     friction: "Where Mate got in the agents' way, recorded on this machine.",
     graph: "Capabilities, Areas and repositories, and how they connect.",
   },

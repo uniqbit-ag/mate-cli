@@ -36,7 +36,6 @@ interface FrictionSnapshot {
   states: number;
 }
 
-/** The target's companions, one entry per real path, with their record counts. */
 function companionCounts(target: FrictionTarget): { companion: string; events: number }[] {
   const raw = new Map<string, number>();
   const companions =
@@ -77,7 +76,6 @@ function targetRecords(
   companion: string,
   homeDir?: string,
 ): { events: FrictionEvent[]; reports: FrictionReport[] } {
-  // chooseSnapshotCompanion picked a companion that holds a report target.
   if (target.kind === "report") return { events: [], reports: [target.report] };
   const inCompanion = companionFilter(companion);
   const events = target.events.filter((event) => inCompanion(event.companion));

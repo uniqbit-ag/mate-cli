@@ -15,7 +15,6 @@ beforeEach(() => {
 describe("the reviewed marks", () => {
   it("keeps a mark another tab wrote meanwhile", () => {
     useReviewUi.getState().hydrate();
-    // Another tab marks proposal.md after this tab loaded.
     localStorage.setItem(
       REVIEWED_KEY,
       JSON.stringify({ [reviewKey("c1", "a/proposal.md")]: { ...file("p1"), at: 1 } }),
@@ -37,7 +36,6 @@ describe("the reviewed marks", () => {
   it("drops the oldest marks when the web store is full", () => {
     const real = globalThis.localStorage;
     const items = new Map<string, string>();
-    // A web store that holds at most 160 characters per item.
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
       value: {

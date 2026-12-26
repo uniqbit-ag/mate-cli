@@ -1,5 +1,4 @@
 interface Options {
-  /** The Astro `base`, such as `/mate-cli`. */
   base: string;
 }
 

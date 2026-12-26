@@ -7,12 +7,6 @@ import { repoLocalFrameworkPath, repoLocalRegistryPath } from "../../runtime/rep
 import { YamlFileStore } from "./yaml-file-store";
 import type { CompanionSource, LinkedRepository } from "./types";
 
-/**
- * The repo-local registry's shape and its writers. Split from
- * `repo-local-registry.ts` so the Managed Projection's catalogue can declare
- * these writes without importing the module that calls the projection owner.
- */
-
 export interface RepoLocalCompanionPointer {
   path: string;
   repositoryId: string;
@@ -36,9 +30,7 @@ export async function writeRepoLocalFrameworkConfig(repoPath: string): Promise<b
   try {
     await fs.access(frameworkPath);
     return false;
-  } catch {
-    // fall through to create it
-  }
+  } catch {}
 
   await fs.mkdir(path.dirname(frameworkPath), { recursive: true });
   await fs.writeFile(frameworkPath, stringify({ type: "working" }), "utf8");
@@ -55,8 +47,6 @@ async function saveRepoLocalRegistry(repoPath: string, registry: RepoLocalRegist
   await store.save(registry);
 }
 
-// Field-explicit on purpose: also strips legacy per-repo policy fields
-// (profile/overrides) from entries read from or written to disk.
 export function normalizeLinkedRepository(repository: LinkedRepository): LinkedRepository {
   return {
     id: repository.id,

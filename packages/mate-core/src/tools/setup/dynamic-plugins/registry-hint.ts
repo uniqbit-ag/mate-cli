@@ -1,11 +1,3 @@
-/**
- * A generic, actionable hint printed on install failure — never guesses at
- * the actual registry URL/host. Private registries stay a plain, standard
- * npm operation: a one-time `npm config set --global`, or (since the shared
- * plugin workspace is a real npm project) a project-local, gitignored
- * `.npmrc` dropped directly in it — either is picked up by `npm install`
- * with nothing Mate-injected.
- */
 export function registryConfigHint(packageName: string): string {
   const scope = packageName.startsWith("@") ? packageName.split("/")[0] : undefined;
   return scope

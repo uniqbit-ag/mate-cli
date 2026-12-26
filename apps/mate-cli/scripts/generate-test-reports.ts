@@ -7,7 +7,6 @@ const coverageDir = path.join(process.cwd(), "coverage");
 const coverageLcovPath = path.join(coverageDir, "lcov.info");
 const coberturaPath = path.join(coverageDir, "cobertura-coverage.xml");
 const shouldGenerateJunit = process.argv.includes("--junit");
-/** Every run goes through the isolated-HOME runner; see test/run-isolated.ts. */
 const isolatedTest = path.join(import.meta.dirname, "..", "..", "..", "test", "run-isolated.ts");
 
 async function run(command: string[]) {

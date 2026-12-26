@@ -1,16 +1,18 @@
 import path from "node:path";
 
 import {
-  configuredProtectedPatterns,
+  configuredProtection,
+  configuredBranchTemplate,
   configuredTicketFormat,
   workingRepoGit,
+  type KindSetting,
   type TicketSetting,
   type WorkingRepoGit,
 } from "./branches";
 import { sameRepository } from "./record";
 import { parseRemote, repositoryPath, type RemoteRepo } from "./remote";
 import type { ArtifactType } from "./staging/artifact-type";
-import type { WorkflowPaths } from "../workflow/declaration";
+import { readWorkflow, type WorkflowPaths } from "../workflow/declaration";
 import type { SubmitType } from "./staging/registry";
 import type { FrameworkContext } from "../orchestrator/framework-context";
 import type { CapabilityConfig, LinkedRepository } from "../orchestrator/types";
@@ -20,6 +22,7 @@ import {
   type EntryCheckout,
   type OriginReader,
 } from "../orchestrator/umbrella-checkouts";
+import { slashPath } from "../../runtime/slash-path";
 
 export interface WorkingRepoInfo {
   path: string;
@@ -30,13 +33,15 @@ export interface WorkingRepoInfo {
   umbrellaChildren?: string[];
 }
 
-/** The companion, the Working Repository with its remote identity, and protected-branch patterns. */
 export interface DeliveryEnvironment {
   companionPath: string;
   workingRepo: WorkingRepoInfo | null;
   protectedPatterns: string[];
+  protectionDiagnostic?: string | null;
   /** The companion's ticket setting; absent means `none`. */
   ticket?: TicketSetting;
+  /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
+  branchKinds?: KindSetting;
   /**
    * Path of the repository's checkout linked on this machine: the Working Repository, a
    * Repository Link, or an Umbrella Repository child. The only way a repository is inspected.
@@ -71,7 +76,7 @@ export function typesOf(
 
 /** `dir` relative to the companion, with forward slashes. */
 export function companionRelative(environment: DeliveryEnvironment, dir: string): string {
-  return path.relative(environment.companionPath, dir).split(path.sep).join("/");
+  return slashPath(path.relative(environment.companionPath, dir));
 }
 
 export interface LinkedEnvironmentDeps {
@@ -79,7 +84,6 @@ export interface LinkedEnvironmentDeps {
   loadLinkedRepositories?: (context: FrameworkContext) => Promise<LinkedRepository[]>;
   /** Reads an Umbrella Repository child's `origin`; raw config by default, as worktree planning reads it. */
   readChildOrigin?: OriginReader;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: FrameworkContext) => Promise<boolean>;
 }
 
@@ -93,13 +97,11 @@ async function defaultLoadGitAutoMode(context: FrameworkContext): Promise<boolea
   return (await context.configStore.load()).git === "auto";
 }
 
-/** A linked repository's checkout with its parsed `origin` remote. */
 interface LinkedCheckout {
   remote: RemoteRepo;
   path: string;
 }
 
-/** The checkouts whose `origin` names a repository. */
 function withRemotes(checkouts: readonly EntryCheckout[]): LinkedCheckout[] {
   return checkouts.flatMap(({ path: checkout, remote }) =>
     remote ? [{ remote, path: checkout }] : [],
@@ -120,7 +122,6 @@ export async function linkedDeliveryEnvironment(
   const openGit = deps.workingRepoGit ?? workingRepoGit;
   const readOrigin = (checkout: string) => openGit(checkout).remoteUrl();
   let workingRepo: WorkingRepoInfo | null = null;
-  // An Umbrella Repository has no `origin` of its own; its children name the repositories.
   const ownChildren = repoPath
     ? withRemotes(await umbrellaChildrenOf(repoPath, deps.readChildOrigin))
     : [];
@@ -139,14 +140,11 @@ export async function linkedDeliveryEnvironment(
   }
 
   let linkedRemotes: Promise<LinkedCheckout[]> | undefined;
-  // Read once, and only when a repository other than the Working Repository is looked up.
   const linked = (): Promise<LinkedCheckout[]> =>
     (linkedRemotes ??= (async () => {
-      // An unreadable registry only loses links; the Working Repository remains.
       const repositories = await (deps.loadLinkedRepositories ?? defaultLoadLinkedRepositories)(
         context,
       ).catch(() => []);
-      // The Working Repository's own entry is skipped; an umbrella's children are in `ownChildren`.
       const checkouts = await Promise.all(
         repositories
           .filter((repository) => repository.path !== repoPath)
@@ -165,11 +163,16 @@ export async function linkedDeliveryEnvironment(
     () => false,
   );
 
+  const workflow = readWorkflow(context.companionPath);
+  const branchTemplate = configuredBranchTemplate(capabilities, workflow);
+  const protection = configuredProtection(capabilities, workflow);
   return {
     companionPath: context.companionPath,
     workingRepo,
-    protectedPatterns: configuredProtectedPatterns(capabilities),
-    ticket: configuredTicketFormat(capabilities),
+    protectedPatterns: protection.patterns,
+    protectionDiagnostic: protection.diagnostic,
+    ticket: configuredTicketFormat(capabilities, workflow),
+    branchKinds: branchTemplate,
     checkoutOf,
     gitAutoMode,
   };

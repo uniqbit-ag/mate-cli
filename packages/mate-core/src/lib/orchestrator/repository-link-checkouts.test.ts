@@ -115,10 +115,6 @@ describe("findRepoLocalLinkedRepository in Checkouts", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The companion registry keeps one entry per clone
-// ---------------------------------------------------------------------------
-
 async function companion(root: string): Promise<string> {
   const companionPath = path.join(root, "companion");
   await fs.mkdir(path.join(companionPath, ".mate", "config"), { recursive: true });
@@ -136,7 +132,6 @@ async function readRegistry(companionPath: string): Promise<LinkedRepository[]> 
   return parsed.repos;
 }
 
-/** An unrelated folder to register, so a write runs without touching the clone. */
 async function unrelated(root: string): Promise<LinkedRepository> {
   const other = path.join(root, "other");
   await fs.mkdir(other, { recursive: true });
@@ -466,10 +461,6 @@ describe("backfillCompanionRegistration with Checkouts", () => {
     expect((await fs.stat(companionRegistryPath(companionPath))).mtimeMs).toBe(filled.mtimeMs);
   });
 });
-
-// ---------------------------------------------------------------------------
-// The companion scan matches by clone
-// ---------------------------------------------------------------------------
 
 async function resolverFor(root: string, companions: string[]): Promise<CompanionResolver> {
   const store = new GlobalConfigStore(path.join(root, "config.yaml"));

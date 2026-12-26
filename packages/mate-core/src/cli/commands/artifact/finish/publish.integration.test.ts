@@ -16,11 +16,14 @@ import {
 } from "../../../../../test/staging-fixture";
 import { publishSubmitted } from "../../../../lib/delivery/staging/publish";
 import { submitGroups } from "../../../../lib/delivery/staging/submit";
-import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
+import {
+  companionContext,
+  type LaunchContext,
+} from "../../../../lib/orchestrator/framework-context";
+import { runArtifactSubmitCommand } from "../delivery/submit";
 import { runArtifactPublishCommand, type PublishCommandDeps } from "./command";
 import type { FinishResult } from "./engine";
 
-/** Each case runs the real OpenSpec CLI and Git several times. */
 const TIMEOUT = 120_000;
 const fixtures: StagingFixture[] = [];
 
@@ -73,7 +76,6 @@ async function submit(
 const mainHead = (fixture: StagingFixture): string =>
   git(fixture.remote, "rev-parse", "main").trim();
 
-/** A main checkout of `acme/product`, linked to `companion`. */
 function productCheckout(fixture: StagingFixture, companion: string): string {
   const bare = path.join(fixture.root, "origins", "product.git");
   git(fixture.root, "clone", "-q", "--bare", initRepo(path.join(fixture.root, "source")), bare);
@@ -90,6 +92,314 @@ function productCheckout(fixture: StagingFixture, companion: string): string {
   );
   return main;
 }
+
+function linkedProduct(fixture: StagingFixture): string {
+  const product = initRepo(path.join(fixture.root, "product"));
+  git(product, "remote", "add", "origin", "https://git.acme.test/acme/product.git");
+  return product;
+}
+
+function mergeBranches(product: string, ...branches: string[]): void {
+  for (const branch of branches) {
+    git(product, "switch", "-q", "-c", branch);
+    git(product, "commit", "-q", "--allow-empty", "-m", `feat: ${branch}`);
+    git(product, "switch", "-q", "main");
+    git(product, "merge", "-q", "--no-ff", "-m", `Merge ${branch}`, branch);
+  }
+  for (const branch of ["main", ...branches]) {
+    git(product, "update-ref", `refs/remotes/origin/${branch}`, branch);
+  }
+}
+
+const LOGIN_BRANCH = "workset/acme-login";
+const LOGIN_GROUP = `acme_product/${LOGIN_BRANCH}`;
+const inboxFiles = (fixture: StagingFixture): string[] =>
+  git(fixture.remote, "ls-tree", "-r", "--name-only", "mate/inbox").trim().split("\n");
+const inboxRecord = (fixture: StagingFixture, change: string): string | null =>
+  showAt(fixture.remote, "mate/inbox", `openspec/changes/${change}/delivery.yaml`);
+
+describe.skipIf(!REAL_OPENSPEC)("settling a group whose inbox holds only change folders", () => {
+  async function submittedLogin(merged = false) {
+    const fixture = await setup();
+    const companion = fixture.clone("acme-companion");
+    await submit(fixture, companion, "acme-login", {
+      branch: LOGIN_BRANCH,
+      merged,
+      deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
+    });
+    expect(inboxFiles(fixture).filter((file) => file.startsWith(".mate/"))).toEqual([]);
+    const product = linkedProduct(fixture);
+    const out: string[] = [];
+    const publishDeps = deps(fixture, companion, out);
+    publishDeps.settleLinked = async () => ({ recorded: [], warning: null });
+    publishDeps.deliveryEnvironment = {
+      loadLinkedRepositories: async () => [{ id: "product", path: product }],
+      loadGitAutoMode: async () => false,
+    };
+    return { fixture, companion, product, publishDeps, out };
+  }
+
+  const publishedRecord = (fixture: StagingFixture, result: FinishResult): string | null =>
+    showAt(fixture.remote, "main", `openspec/changes/archive/${result.anchorName}/delivery.yaml`);
+
+  test(
+    "--refresh records a merge Git finds and publishes",
+    async () => {
+      const { fixture, product, publishDeps, out } = await submittedLogin();
+      mergeBranches(product, LOGIN_BRANCH);
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--refresh", "--json"], publishDeps);
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+      expect(publishedRecord(fixture, result)).toMatch(/state: merged\n\s+source: git/);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--refresh publishes a merge recorded before",
+    async () => {
+      const { fixture, publishDeps, out } = await submittedLogin(true);
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--refresh", "--json"], publishDeps);
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+      expect(publishedRecord(fixture, result)).toMatch(/state: merged\n\s+source: user/);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--confirm-merged records the answer and publishes",
+    async () => {
+      const { fixture, publishDeps, out } = await submittedLogin();
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--confirm-merged", "--json"], publishDeps);
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+      expect(publishedRecord(fixture, result)).toMatch(/state: merged\n\s+source: user/);
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    ["--confirm-open", "open"],
+    ["--confirm-dropped", "closed-unmerged"],
+  ])(
+    "%s records the answer in the inbox and holds the group",
+    async (flag, state) => {
+      const { fixture, publishDeps, out } = await submittedLogin();
+      const before = mainHead(fixture);
+
+      await runArtifactPublishCommand([LOGIN_GROUP, flag, "--json"], publishDeps);
+
+      expect(JSON.parse(out[0]!)).toMatchObject({ status: "held", reason: "unmerged" });
+      expect(inboxRecord(fixture, "acme-login")).toMatch(
+        new RegExp(`state: ${state}\\n\\s+source: user`),
+      );
+      expect(mainHead(fixture)).toBe(before);
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    {
+      name: "scoped to several children",
+      children: ["product", "tools"],
+      scoped: ["acme/product", "acme/tools"],
+      named: "the change is scoped to its children acme/product, acme/tools",
+    },
+    {
+      name: "scoped to no child",
+      children: ["lib", "tools"],
+      scoped: ["acme/product"],
+      named: "the change is scoped to none of its children (acme/lib, acme/tools)",
+    },
+  ])(
+    "in an Umbrella Repository, --confirm-merged for a change $name asks for --repository",
+    async ({ children, scoped, named }) => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      const change = proposeLocally(fixture, companion, "acme-login", {
+        branch: LOGIN_BRANCH,
+        state: "submitted",
+        deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
+      });
+      for (const repository of scoped.slice(1)) {
+        const proposal = path.join(change, "proposal.md");
+        const scope = "  - repository: acme/product\n    area: packages/web\n";
+        const text = fs.readFileSync(proposal, "utf8");
+        expect(text).toContain(scope);
+        fs.writeFileSync(
+          proposal,
+          text.replace(scope, `${scope}  - repository: ${repository}\n    area: .\n`),
+        );
+        fs.appendFileSync(
+          path.join(change, "delivery.yaml"),
+          `  - repository: ${repository}\n    branch: ${LOGIN_BRANCH}\n`,
+        );
+      }
+      await submitGroups(companion, ["acme-login"], {
+        tmpRoot: fixture.root,
+        stateHome: path.join(fixture.root, "home"),
+      });
+      const umbrella = path.join(fixture.root, "umbrella");
+      fs.mkdirSync(umbrella);
+      for (const child of children) {
+        const checkout = initRepo(path.join(umbrella, child));
+        git(checkout, "remote", "add", "origin", `https://git.acme.test/acme/${child}.git`);
+      }
+      const out: string[] = [];
+      const publishDeps = deps(fixture, companion, out);
+      const resolveContext = publishDeps.resolveContext!;
+      publishDeps.resolveContext = async (cwd) => ({
+        ...(await resolveContext(cwd)),
+        repository: { id: "umbrella", path: umbrella },
+      });
+      publishDeps.deliveryEnvironment = {
+        loadLinkedRepositories: async () => [],
+        loadGitAutoMode: async () => false,
+      };
+      const refs = git(fixture.remote, "show-ref");
+
+      await runArtifactPublishCommand([LOGIN_GROUP, "--confirm-merged", "--json"], publishDeps);
+
+      const refused = JSON.parse(out[0]!) as FinishResult;
+      expect(refused.status).toBe("error");
+      expect(refused.message).toBe(
+        `mate: the Working Repository ${umbrella} is an Umbrella Repository and ${named}; pass --repository <org/repo>.`,
+      );
+      expect(process.exitCode).toBe(1);
+      expect(git(fixture.remote, "show-ref")).toBe(refs);
+
+      await runArtifactPublishCommand(
+        [
+          LOGIN_GROUP,
+          "--confirm-merged",
+          ...scoped.flatMap((name) => ["--repository", name]),
+          "--json",
+        ],
+        publishDeps,
+      );
+
+      const result = JSON.parse(out[1]!) as FinishResult;
+      expect(result.status).toBe("ok");
+      expect(
+        publishedRecord(fixture, result)?.match(/state: merged\n\s+source: user/g),
+      ).toHaveLength(scoped.length);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--confirm-merged for a change without a delivery branch says how to record one",
+    async () => {
+      const { fixture, companion, publishDeps, out } = await submittedLogin();
+      const change = proposeLocally(fixture, companion, "acme-unlinked", {
+        state: "submitted",
+        deltas: { widget: requirement("ADDED", "Widget waits", "The widget SHALL wait.") },
+      });
+      fs.writeFileSync(
+        path.join(change, "delivery.yaml"),
+        "version: 1\nchange: acme-unlinked\nstate: submitted\ndeliveries: []\n",
+      );
+      await submitGroups(companion, ["acme-unlinked"], {
+        tmpRoot: fixture.root,
+        stateHome: path.join(fixture.root, "home"),
+      });
+      const refs = git(fixture.remote, "show-ref");
+
+      await runArtifactPublishCommand(
+        ["change/acme-unlinked", "--confirm-merged", "--json"],
+        publishDeps,
+      );
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("acme-unlinked has no single delivery branch to confirm");
+      const remedy = "mate artifact submit acme-unlinked --repository <org/repo> --branch <branch>";
+      expect(result.message).toContain(remedy);
+      expect(process.exitCode).toBe(1);
+      expect(git(fixture.remote, "show-ref")).toBe(refs);
+
+      const branch = "workset/acme-unlinked";
+      await runArtifactSubmitCommand(
+        remedy
+          .replace("<org/repo>", "acme/product")
+          .replace("<branch>", branch)
+          .split(" ")
+          .slice(3),
+        {
+          ensureUnambiguousCompanion: async () => undefined,
+          resolveContext: publishDeps.resolveContext,
+          loadCapabilities: publishDeps.loadCapabilities,
+          ...publishDeps.deliveryEnvironment,
+          runOpenSpec: fixture.runOpenSpec,
+          tmpRoot: fixture.root,
+          stateHome: path.join(fixture.root, "home"),
+          stdout: () => {},
+          stderr: () => {},
+        },
+      );
+      await runArtifactPublishCommand(
+        [`acme_product/${branch}`, "--confirm-merged", "--json"],
+        publishDeps,
+      );
+
+      expect(JSON.parse(out[1]!)).toMatchObject({ status: "ok", commit: mainHead(fixture) });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "--refresh settles a dependency's group in the same run",
+    async () => {
+      const { fixture, companion, product, publishDeps, out } = await submittedLogin();
+      await submit(fixture, companion, "acme-search", {
+        branch: "workset/acme-search",
+        dependsOn: ["acme-login"],
+        deltas: { widget: requirement("ADDED", "Widget searches", "The widget SHALL search.") },
+      });
+      mergeBranches(product, LOGIN_BRANCH, "workset/acme-search");
+
+      await runArtifactPublishCommand(
+        ["acme_product/workset/acme-search", "--refresh", "--json"],
+        publishDeps,
+      );
+
+      const result = JSON.parse(out[0]!) as FinishResult;
+      expect(result.status).toBe("ok");
+      expect(result.dependencies?.map(({ group, status }) => [group, status])).toEqual([
+        [LOGIN_GROUP, "ok"],
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  test.each(["--refresh", "--confirm-merged"])(
+    "a companion without its own settings stops %s before anything is written",
+    async (flag) => {
+      const { fixture, companion, publishDeps } = await submittedLogin();
+      const settings = path.join(companion, ".mate", "config", "framework.yaml");
+      fs.rmSync(settings);
+      delete publishDeps.loadCapabilities;
+      delete publishDeps.settleLinked;
+      publishDeps.resolveContext = async () => companionContext(companion) as LaunchContext;
+      const refs = git(fixture.remote, "show-ref");
+
+      await expect(
+        runArtifactPublishCommand([LOGIN_GROUP, flag, "--json"], publishDeps),
+      ).rejects.toThrow(`${settings} is missing`);
+
+      expect(fs.existsSync(settings)).toBe(false);
+      expect(git(fixture.remote, "show-ref")).toBe(refs);
+    },
+    TIMEOUT,
+  );
+});
 
 describe.skipIf(!REAL_OPENSPEC)("mate artifact publish against a companion remote", () => {
   test(
@@ -215,7 +525,6 @@ describe.skipIf(!REAL_OPENSPEC)("mate artifact publish against a companion remot
       const publish = publishDeps.publishSubmitted!;
       publishDeps.publishSubmitted = async (...args) => {
         const publication = await publish(...args);
-        // A checkout that did not take the publication, its change folder gone.
         git(companion, "reset", "-q", "--hard", behind);
         fs.rmSync(path.join(companion, "openspec", "changes", "acme-login"), {
           recursive: true,

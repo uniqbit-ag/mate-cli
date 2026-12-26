@@ -9,11 +9,9 @@ import { sameRepository, type DeliveryRecord } from "../record";
 export { repositorySegment };
 
 export interface DeliveryGroupName {
-  /** Delivery Group, e.g. `acme_widgets/workset/acme-login`. */
   group: string;
   /** The repository the group is named after; absent for `change/<change>`. */
   repository?: string;
-  /** Set when the record names different branches for different repositories. */
   warning?: string;
 }
 

@@ -88,9 +88,6 @@ function deps(overrides: Partial<CompanionPayloadDeps> = {}): CompanionPayloadDe
     linkedRepositoryCatalog: async () => ({
       identities: [],
       aliases: new Map(),
-      kinds: new Map(),
-      keys: new Map(),
-      problem: null,
     }),
     ticketFormat: async () => "none",
     ...overrides,
@@ -110,7 +107,6 @@ function workset(
     changes,
     stage,
     createdAt: "2026-10-29T10:00:00Z",
-    extra: {},
   };
 }
 
@@ -359,9 +355,6 @@ describe("assembleCompanionPayload", () => {
         linkedRepositoryCatalog: async () => ({
           identities: ["acme-org/acme"],
           aliases: new Map([["acme", "acme-org/acme"]]),
-          kinds: new Map(),
-          keys: new Map(),
-          problem: null,
         }),
       }),
     );
@@ -613,7 +606,6 @@ describe("the Delivery Path in the payload", () => {
     return root;
   }
 
-  /** The payload of `root`, whose planning home is the companion itself. */
   async function payloadOf(root: string) {
     const payload = await assembleCompanionPayload(
       root,
@@ -726,7 +718,6 @@ stages:
         steps: [{ skill: "acme-security-review" }],
         entry: "acme-security-review",
       });
-      // A declared skill the companion does not hold is a warning, not a problem.
       expect(payload.warnings.join("\n")).toContain("acme-security-review is not in");
     } finally {
       await fs.rm(root, { recursive: true, force: true });
@@ -787,7 +778,6 @@ stages:
       });
       expect(changes[1]).toMatchObject({ name: "add-docs", dropped: true });
       expect(changes[1]).not.toHaveProperty("steps");
-      // Built-in changes have a plan.
       expect(changes.some((change) => "planned" in change)).toBe(false);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
@@ -821,7 +811,6 @@ stages:
         path.join(dir, "delivery.yaml"),
         "version: 1\nchange: acme-glossary\nstages:\n  draft: [acme-draft]\ndeliveries: []\n",
       );
-      // `add-checkout` and `add-docs` are what `openspec list` names: not submit's type.
       await fs.mkdir(path.join(root, "openspec", "changes", "add-checkout"), { recursive: true });
 
       const { changes } = await payloadOf(root);
@@ -846,7 +835,6 @@ stages:
 });
 
 describe("named paths in the payload", () => {
-  /** A companion with the named path `bugfix` and the change `add-checkout` recording `recorded`. */
   async function payloadWith(root: string, recorded: string) {
     const config = path.join(root, ".mate", "config");
     await fs.mkdir(path.join(config, "workflows"), { recursive: true });
@@ -936,9 +924,6 @@ describe("Worksets in the payload", () => {
         linkedRepositoryCatalog: async () => ({
           identities: ["acme/web"],
           aliases: new Map(),
-          kinds: new Map([["acme/web", "linked" as const]]),
-          keys: new Map([["acme/web", "git.acme.test/acme"]]),
-          problem: null,
         }),
         ticketFormat: async () => "jira",
       }),
@@ -957,7 +942,6 @@ describe("Worksets in the payload", () => {
       { path: ".mate/scratchpad/acme-bad.yaml", reason: "is not a mapping" },
     ]);
     expect(payload.linkedRepositories).toEqual(["acme/web"]);
-    expect(payload.repositoryKeys).toEqual({ "acme/web": "git.acme.test/acme" });
   });
 
   test("Worksets reuse the change list and archives the payload collected", async () => {
@@ -986,6 +970,56 @@ describe("Worksets in the payload", () => {
     );
     if ("error" in payload) throw new Error(payload.error.reason);
     expect(calls).toEqual({ list: 1, status: 1, archives: 1 });
+  });
+
+  test("declared work is placed by its Path Position, not read as an OpenSpec change", async () => {
+    const root = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-declared-")),
+    );
+    const write = async (file: string, text: string) => {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), text);
+    };
+    try {
+      await write(".mate/config/framework.yaml", 'engines:\n  mate: ">=1.0.2-canary.11"\n');
+      await write(
+        ".mate/config/workflow.yaml",
+        "version: 1\nartifacts:\n  research:\n    change: research/{name}/\n    archive: notes/research/{id}/\n    delivery: none\n    reviews: { brief: brief.md }\n    publish:\n      apply: { builtin: archive-only }\n",
+      );
+      await write(
+        ".mate/config/workflows/research.yaml",
+        "version: 1\nstages:\n  - id: research\n    steps: [{ skill: acme-research }]\n  - id: review\n    review: [brief]\n  - id: answer\n    steps: [{ skill: acme-answer }]\n  - id: submit\n    artifact: research\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+      );
+      await write("research/acme-question/brief.md", "# Brief\n");
+      await write("research/acme-question/delivery-path.yaml", "path: research\n");
+      await write(
+        "research/acme-question/delivery.yaml",
+        "version: 1\nchange: acme-question\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
+      );
+      const payload = await assembleCompanionPayload(
+        root,
+        deps({
+          readAllChangeStatus: async () => ({ ok: true, value: { changes: [] } }),
+          readWorksets: async () => ({
+            worksets: [workset("acme-a", ["acme-question"])],
+            problems: [],
+          }),
+          archiveAnchors: async () => [],
+        }),
+      );
+      if ("error" in payload) throw new Error(payload.error.reason);
+      expect(payload.changes.map((change) => change.name)).toContain("acme-question");
+      expect(
+        payload.worksets.map(({ id, stage, stageLabel, problems }) => [
+          id,
+          stage,
+          stageLabel,
+          problems,
+        ]),
+      ).toEqual([["acme-a", "human-review", "Review brief", []]]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 
   test("an unreadable worksets directory degrades to a warning", async () => {

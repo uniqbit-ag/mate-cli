@@ -1,14 +1,9 @@
-/**
- * Sidebar icons: a codicon plus a theme color, so one meaning has one shape and
- * color in every view. Colors are theme tokens, so they follow the user's theme.
- */
 export interface Icon {
   id: string;
   color?: string;
 }
 
 export const ICONS = {
-  /** Workset groups: a library of changes, not a branch or a folder on disk. */
   workset: { id: "folder-library", color: "charts.purple" },
   branch: { id: "git-branch", color: "charts.blue" },
   defaultBranch: { id: "source-control" },
@@ -20,7 +15,6 @@ export const ICONS = {
   sessionParked: { id: "debug-pause", color: "descriptionForeground" },
 
   worktree: { id: "folder" },
-  /** A Workset's worktree: the Workset's color, a branch's shape. */
   worksetWorktree: { id: "git-branch", color: "charts.purple" },
 
   changeDone: { id: "pass-filled", color: "charts.green" },

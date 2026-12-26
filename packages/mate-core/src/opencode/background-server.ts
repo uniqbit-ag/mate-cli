@@ -7,12 +7,6 @@ import {
   removeServerRecordOf,
 } from "../runtime/opencode-server-record";
 
-/**
- * The plugin's share of a Mate OpenCode server (`MATE_OPENCODE_SERVER=1`):
- * keep the server password out of every shell, and stop the server after an
- * hour without a running step. Inert in any other OpenCode process.
- */
-
 const IDLE_MS = 60 * 60 * 1000;
 const CHECK_MS = 60 * 1000;
 
@@ -48,7 +42,6 @@ interface StepEvent {
   data?: { sessionID?: string; finish?: string };
 }
 
-/** One per process: plugins set up per location, the server stops as a whole. */
 class IdleStop {
   private readonly running = new Set<string>();
   private lastStep: number;
@@ -95,7 +88,6 @@ class IdleStop {
 
 let idleStop: IdleStop | undefined;
 
-/** Test seam: forget the process-wide idle state. */
 export function resetMateServer(): void {
   idleStop = undefined;
 }
@@ -106,6 +98,15 @@ export interface MateServerLocation {
   dispose: () => void;
 }
 
+async function removeServerPasswords(
+  api: Context,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  if (!runsInMateServer(env)) return;
+  dropPasswords(env);
+  await api.shell.hook("create.before", (event) => dropPasswords(event.env));
+}
+
 /** Undefined outside a Mate OpenCode server. */
 export async function registerMateServer(
   api: Context,
@@ -113,8 +114,7 @@ export async function registerMateServer(
   deps: MateServerDeps = defaultDeps,
 ): Promise<MateServerLocation | undefined> {
   if (!runsInMateServer(env)) return undefined;
-  dropPasswords(env);
-  await api.shell.hook("create.before", (event) => dropPasswords(event.env));
+  await removeServerPasswords(api, env);
 
   idleStop ??= new IdleStop(deps);
   const idle = idleStop;
@@ -127,9 +127,7 @@ export async function registerMateServer(
       for await (const event of api.event.subscribe({ signal: controller.signal })) {
         idle.observe(event as StepEvent);
       }
-    } catch {
-      /* subscription closed: the location is shutting down */
-    }
+    } catch {}
   })();
 
   return {

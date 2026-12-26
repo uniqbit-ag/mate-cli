@@ -1,5 +1,3 @@
-/** Reads the operator's `claude` arguments as tokens, for where Mate's appended prompt goes. */
-
 export const APPEND_PROMPT_FLAG = "--append-system-prompt";
 
 function flagArgs(args: readonly string[]): readonly string[] {

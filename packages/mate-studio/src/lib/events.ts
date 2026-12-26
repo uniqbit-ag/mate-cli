@@ -7,7 +7,6 @@ import { usePageUi } from "../stores/page-ui";
 import { useVaultUi } from "../stores/vault-ui";
 import { afterEvent } from "./studio-queries";
 
-/** Follows the companion's event stream for as long as the page shows it. */
 export function useStudioEvents(digest: string | undefined): void {
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -23,7 +22,6 @@ export function useStudioEvents(digest: string | undefined): void {
         return;
       }
       if (event.type === "vault-tree") useVaultUi.getState().setGeneration(event.generation);
-      // A report published while another view is shown is announced, as before the move.
       if (event.type === "reports" && !location.pathname.startsWith("/reports")) {
         usePageUi.getState().announceReport({ id: event.id, title: event.title });
       }

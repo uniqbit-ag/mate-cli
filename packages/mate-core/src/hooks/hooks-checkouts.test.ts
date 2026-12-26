@@ -13,8 +13,6 @@ import { hookFolder } from "./hook-io";
 import { runSessionStartHook, type SessionPrepareHookDeps } from "./session-prepare";
 import { evaluate } from "./validate-artifact-path";
 
-/** Hooks in the Checkouts of one clone (share-repository-link-across-worktrees, design Decision 10). */
-
 const roots: string[] = [];
 
 afterEach(() => {
@@ -28,7 +26,6 @@ function wrapMainForClaude(clone: ProjectedClone): void {
   );
 }
 
-/** The repository each instruction read names, the `$MATE_REPO_PATH` the instructions carry. */
 function instructionRepositories(): { read: InstructionReader; paths: string[] } {
   const paths: string[] = [];
   return {

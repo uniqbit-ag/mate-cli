@@ -1,8 +1,3 @@
-/**
- * Plugin API contract a dynamic plugin implements and receives. A leaf with
- * type-only imports, so `@uniqbit/mate-core/plugin-api` typechecks in strict
- * consumer projects without reaching host runtime modules.
- */
 import type { CapabilityPlugin, Plugin } from "../plugin";
 
 /** Host API version this core constructs. Grows only on breaking changes. */
@@ -19,7 +14,6 @@ export const PLUGIN_API_VERSION = 1;
  */
 export interface PluginHost {
   apiVersion: typeof PLUGIN_API_VERSION;
-  /** Identity of the running distribution. */
   distribution: { name: string; version: string };
   /**
    * Verifies the named capability is enabled for the active companion,

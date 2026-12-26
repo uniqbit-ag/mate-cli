@@ -1,4 +1,4 @@
-import { commandGroup, JSON_OPTION } from "./shared";
+import { commandGroup, JSON_OPTION, LINKED_COMPANION_OPTION } from "./shared";
 import type { CommandHelp } from "./types";
 
 export const workingCommands: readonly CommandHelp[] = [
@@ -17,8 +17,9 @@ export const workingCommands: readonly CommandHelp[] = [
       ["--enter", "Record the branch and say how to enter; needs --change"],
       ["--take-branch", "Move the branch out of the main checkout; needs --change"],
       ["--ticket <KEY>", "Put a Jira key into the branch name"],
+      ["--kind <kind>", "Put this kind into the branch name"],
       ["--no-install", "Skip the dependency install"],
-      ["--companion <path>", "Use this linked companion, when the repository has several"],
+      LINKED_COMPANION_OPTION,
       JSON_OPTION,
     ],
   },
@@ -27,10 +28,7 @@ export const workingCommands: readonly CommandHelp[] = [
     summary: "Remove the worktrees of finished Worksets",
     syntax: ["working worktree prune [options]"],
     description: "Remove the worktrees of finished Worksets. Worktrees with open work stay.",
-    options: [
-      ["--companion <path>", "Use this linked companion, when the repository has several"],
-      JSON_OPTION,
-    ],
+    options: [LINKED_COMPANION_OPTION, JSON_OPTION],
   },
   {
     path: "working link",

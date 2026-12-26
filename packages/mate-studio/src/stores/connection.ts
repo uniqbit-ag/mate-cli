@@ -6,7 +6,6 @@ import {
 } from "@uniqbit/mate-core/studio";
 import { create } from "zustand";
 
-/** The page's connection state, for Studio's own components. */
 export const useConnectionState = create<{ state: StudioConnectionState }>(() => ({
   state: "online",
 }));
@@ -22,7 +21,6 @@ interface Timers {
 export interface ConnectionMonitorOptions {
   queryClient: QueryClient;
   probe?: () => Promise<StudioConnectionState>;
-  /** Fires `online` and `visibilitychange`; the browser's window outside tests. */
   target?: Pick<Window, "addEventListener" | "removeEventListener">;
   isVisible?: () => boolean;
   timers?: Timers;
@@ -71,7 +69,6 @@ export function createConnectionMonitor({
     useConnectionState.setState({ state: next });
     if (next === "online") void queryClient.invalidateQueries();
     for (const listener of listeners) {
-      // A plugin view's listener that throws must not keep the state from the others.
       try {
         listener(next);
       } catch (error) {
@@ -108,7 +105,6 @@ export function createConnectionMonitor({
   return {
     state: () => useConnectionState.getState().state,
     suspect() {
-      // A scheduled retry already owns probing; more failures must not undo the backoff.
       if (retry !== null) return;
       now();
     },

@@ -1,10 +1,3 @@
-/**
- * `@mate:<path>` names a file or folder in the mate Companion Repository.
- * `mate claude` hands over the companion ($MATE_ARTIFACT_PATH) and its secret policy
- * ($MATE_POLICY_JSON); a plain `claude` session asks `mate session context` instead.
- * Without a companion and a readable policy, the mod offers no rows and attaches nothing.
- */
-
 import type { EngineInterface, FsEntry, Register } from "claude-code";
 import {
   NO_COMPANION,
@@ -33,16 +26,11 @@ import {
   toEntries,
 } from "./companion";
 
-/** How long the menu reuses Mate's answer, and a companion's file list is kept. */
 const REFRESH_MS = 30_000;
 const CONTEXT_TIMEOUT_MS = 5_000;
-/** Most companion matches for a search, after the engine's own rows. */
 const ROWS = 15;
-/** Top-level folders offered after a bare `@`. */
 const BARE_ROWS = 4;
-/** Most files and folders the walk visits when git cannot list them. */
 const WALK_LIMIT = 20_000;
-/** Most names a folder mention lists. */
 const FOLDER_LIMIT = 200;
 const SKIPPED = new Set([".git", "node_modules"]);
 
@@ -52,12 +40,10 @@ let parsed: { json: string | undefined; result: ReturnType<typeof parsePolicy> }
 let asked: { sessionRoot: string; answer: Promise<Context>; at: number } | undefined;
 let listed: { root: string; policyJson: string; entries: Entry[]; at: number } | undefined;
 
-/** A clock that went back counts as stale. */
 function isFresh(at: number, now: number): boolean {
   return now >= at && now - at < REFRESH_MS;
 }
 
-/** `path`'s real location, links followed, or undefined when nothing is there. */
 async function realPath($: EngineInterface, path: string) {
   const stat = await $.fs.stat(path, { resolve: true }).catch(() => undefined);
   return stat === undefined ? undefined : { kind: stat.kind, path: stat.realPath ?? path };
@@ -69,10 +55,6 @@ async function realFolder($: EngineInterface, path: string): Promise<string | un
   return found?.kind === "dir" ? found.path : undefined;
 }
 
-/**
- * A launch is authoritative: a path that names no folder or a missing policy
- * is a failure, never a reason to ask Mate.
- */
 async function launchContext($: EngineInterface): Promise<Context | undefined> {
   const path = await $.env.get("MATE_ARTIFACT_PATH");
   if (path === undefined) return undefined;
@@ -92,7 +74,6 @@ function errorText(error: unknown): string {
   return String(error);
 }
 
-/** Runs from the launcher's folder, never the session's (see `launcherFolder`). */
 async function askMate($: EngineInterface, sessionRoot: string): Promise<Context> {
   const home = (await $.env.get("HOME")) ?? (await $.env.get("USERPROFILE"));
   if (!home) return { reason: `no home folder is set to find mate's launcher in, ${UPDATE_MATE}` };
@@ -119,7 +100,6 @@ async function askMate($: EngineInterface, sessionRoot: string): Promise<Context
   }
   const answer = parseContext(stdout);
   if ("reason" in answer) return answer;
-  /** Mate exits 0 on every answer it stands by; a failure after printing one voids it. */
   if (exitCode !== 0) {
     return {
       reason: `\`mate session context\` named a companion but exited with status ${exitCode}, so its answer is not used. \`mate doctor\` checks the installation`,
@@ -129,12 +109,6 @@ async function askMate($: EngineInterface, sessionRoot: string): Promise<Context
   return root === undefined ? { reason: NO_COMPANION } : { ...answer, root };
 }
 
-/**
- * Shares Mate's answer, pending or not, for REFRESH_MS, failures included, so a
- * slow or missing Mate costs one run per window, not per keystroke. A failure
- * that arrives after the asking lookup was cancelled may be the cancel's own,
- * so it is not kept.
- */
 async function menuContext($: EngineInterface, signal: AbortSignal): Promise<Context> {
   const launch = await launchContext($);
   if (launch !== undefined) return launch;
@@ -156,12 +130,10 @@ async function menuContext($: EngineInterface, signal: AbortSignal): Promise<Con
   return answer;
 }
 
-/** A sent mention asks Mate afresh, never reusing the menu's answer. */
 async function mentionContext($: EngineInterface): Promise<Context> {
   return (await launchContext($)) ?? askMate($, await $.session.root());
 }
 
-/** Links count as files, as in git. */
 async function walk($: EngineInterface, root: string, signal: AbortSignal): Promise<string[]> {
   const files: string[] = [];
   const folders = [""];
@@ -183,10 +155,8 @@ async function walk($: EngineInterface, root: string, signal: AbortSignal): Prom
 }
 
 /**
- * The companion's files, from git so gitignored files stay out (deleted ones
- * too), else from a folder walk. git lists nothing for a companion that is no
- * repository of its own inside one that ignores it, so an empty list is walked
- * too. Throws when the dispatch was abandoned, so a cut-short list is never kept.
+ * git lists nothing for a companion that is no repository of its own inside one
+ * that ignores it, so an empty list is walked too.
  */
 async function listFiles($: EngineInterface, root: string, signal: AbortSignal): Promise<string[]> {
   try {
@@ -198,19 +168,17 @@ async function listFiles($: EngineInterface, root: string, signal: AbortSignal):
     ]);
     if (present.exitCode === 0) {
       const files = present.stdout.split("\0");
-      if (present.isStdoutTruncated) files.pop(); // cut mid-path
+      if (present.isStdoutTruncated) files.pop();
       const gone = new Set(deleted.exitCode === 0 ? deleted.stdout.split("\0") : []);
       const paths = files.filter((file) => file !== "" && !gone.has(file));
       if (paths.length > 0) return paths;
     }
   } catch {
     signal.throwIfAborted();
-    /** git could not run (not installed, timed out): walk below. */
   }
   return walk($, root, signal);
 }
 
-/** The companion's rows to rank, kept for REFRESH_MS per companion and policy. */
 async function entriesOf(
   $: EngineInterface,
   context: SessionContext,
@@ -226,11 +194,6 @@ async function entriesOf(
   return entries;
 }
 
-/**
- * Whether the menu may offer an entry, as a mention would attach it: it is
- * still a file or folder, it leads to no place outside the companion, and its
- * real location is no secret file or folder. The listed path was checked already.
- */
 async function isOfferable(
   $: EngineInterface,
   root: string,
@@ -247,7 +210,6 @@ async function isOfferable(
   return secretMatch(policy, realRel, target.kind === "dir") === undefined;
 }
 
-/** The first `limit` of the ranked entries the menu may offer, checked a batch at a time. */
 async function offerable(
   $: EngineInterface,
   root: string,
@@ -293,7 +255,6 @@ function under(rel: string, name: string): string {
   return rel === "" ? name : `${rel}/${name}`;
 }
 
-/** What a mention attaches instead of a file: a note for Claude. */
 function note(text: string) {
   return { type: null, context: [text] };
 }
@@ -333,7 +294,6 @@ export const register: Register = (on) => {
         `${shown} was not attached: ${path} is a link to ${target.realPath}, outside the mate companion repo.`,
       );
     }
-    /** Both the path named and where it leads count; folders above the companion never match. */
     const secretOf = (namedRel: string, landedRel: string, isDir: boolean) =>
       secretMatch(policy, namedRel, isDir) ?? secretMatch(policy, landedRel, isDir);
     if (target.kind === "dir") {
@@ -343,10 +303,8 @@ export const register: Register = (on) => {
           `${shown} was not attached: mate keeps secret folders (\`${secretFolder}\`) away from Claude.`,
         );
       }
-      /** List where the checks looked: a link repointed since would list another folder. */
       const landedFolder = target.realPath;
       const children = await $.fs.list(landedFolder);
-      /** A linked entry is judged where it leads, as a mention of it would be. */
       const judged = await Promise.all(
         children.map(async (child: FsEntry) => {
           if (child.name === ".git") return undefined;
@@ -381,7 +339,6 @@ export const register: Register = (on) => {
       );
     }
 
-    /** Read where the checks looked, not through the link, which could change. */
     const read = await next({ ...e, path: target.realPath });
     if (read.deny !== undefined) return read;
     return {

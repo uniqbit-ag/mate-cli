@@ -21,10 +21,6 @@ interface SidePanelProps {
   children: ReactNode;
 }
 
-/**
- * The one slide-over panel (design D3): an item's detail floats over the page from the right,
- * walks its list with Previous, Next and the arrow keys, and returns focus to its opener.
- */
 export function SidePanel({
   items,
   current,
@@ -44,7 +40,6 @@ export function SidePanel({
   const previous = index > 0 ? items[index - 1] : undefined;
   const next = index >= 0 && index < items.length - 1 ? items[index + 1] : undefined;
 
-  // The last element focused outside the panel is where focus returns on close.
   useEffect(() => {
     const remember = (event: FocusEvent) => {
       const target = event.target as HTMLElement | null;
@@ -137,7 +132,6 @@ export function SidePanel({
   );
 }
 
-/** The panel's lead: what the item is, then its name. */
 export function PanelHead({
   kicker,
   title,
@@ -164,7 +158,6 @@ export function PanelHead({
   );
 }
 
-/** One section of the panel, under a short heading. */
 export function PanelSection({
   title,
   aside,

@@ -12,7 +12,9 @@ import {
 } from "../../../../../test/research-type";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import { launchAmbiguityDeps } from "../../shared/companion-selection";
+import { writeWorkflowBranch } from "../../../../../test/workflow-branch";
 import { runArtifactLinkCommand, type LinkCommandDeps, type LinkResult } from "./link";
+import { writeCompanionSettings } from "../../../../../test/companion-settings";
 
 const REPO = "acme/acme-app";
 
@@ -32,7 +34,6 @@ function repoGit(overrides: Partial<WorkingRepoGit> = {}): WorkingRepoGit {
   };
 }
 
-/** Replaces the global `fetch` with one that records every request; restored after each test. */
 function recordRequests(): string[] {
   const calls: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request) => {
@@ -81,6 +82,7 @@ async function readRaw(change: string): Promise<string> {
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "artifact-link-"));
+  await writeCompanionSettings(companion);
   for (const change of ["x", "a", "b"]) {
     await fs.mkdir(path.join(companion, "openspec", "changes", change), { recursive: true });
   }
@@ -146,7 +148,6 @@ describe("mate artifact link", () => {
     expect(await readRaw("x").catch(() => null)).toBeNull();
     expect(await isolated(["a", "b"], bg)).toEqual([true, true]);
 
-    // The VS Code extension launches with `--settings` that turn isolation off.
     const inPlace = JSON.stringify({ worktree: { bgIsolation: "none" } });
     await writeJob({ respawnFlags: ["--bg", "--settings", inPlace] });
     expect(await isolated(["x"], bg)).toEqual([false]);
@@ -163,7 +164,6 @@ describe("mate artifact link", () => {
       `id: acme-login\nrepositories: [${REPO}]\nchanges: [x]\n`,
     );
     const [read] = await run(["x"]);
-    // The recorded branch stays the Workset's Delivery Branch.
     expect(read.defaultBranch).toBe("workset/x");
     expect(read.record.deliveries[0].branch).toBe("workset/x");
     expect(await readRaw("x")).toContain("workset/x");
@@ -184,6 +184,13 @@ describe("mate artifact link", () => {
       expect(await readRaw("x")).not.toContain("ticket");
     });
 
+    test("an underscore key names the branch", async () => {
+      const [result] = await run(["x", "--ticket", "ACME_X-123"], jira);
+      expect(result).toMatchObject({
+        record: { deliveries: [{ repository: REPO, branch: "workset/ACME_X-123-x" }] },
+      });
+    });
+
     test("is refused together with --branch or --not-applicable", async () => {
       await run(["x", "--branch", "workset/ABC-123-x", "--ticket", "ABC-123"], jira);
       expect(err.join()).toContain("excludes --branch and --not-applicable");
@@ -198,9 +205,22 @@ describe("mate artifact link", () => {
       await expect(readRaw("x")).rejects.toThrow();
     });
 
+    test("the workflow's branch.ticket turns tickets on without the openspec capability's", async () => {
+      writeWorkflowBranch(companion, { ticket: "jira" });
+      const [result] = await run(["x", "--ticket", "ABC-123"]);
+      expect(result).toMatchObject({ ticketFormat: "jira", defaultBranch: "workset/ABC-123-x" });
+    });
+
+    test("an underscore before the hyphen names both key forms and writes nothing", async () => {
+      await run(["x", "--ticket", "ACME_-123"], jira);
+      expect(err.join()).toContain("ABC-123 or ABC_X-123");
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+    });
+
     test("is refused while tickets are off", async () => {
       await run(["x", "--ticket", "ABC-123"]);
-      expect(err.join()).toContain("ticket: jira");
+      expect(err.join()).toContain("branch.ticket: jira");
       expect(process.exitCode).toBe(1);
       await expect(readRaw("x")).rejects.toThrow();
     });
@@ -226,6 +246,85 @@ describe("mate artifact link", () => {
       });
       expect(candidate.ticketCandidate).toBe("ABC-9");
       await expect(readRaw("a")).rejects.toThrow();
+    });
+  });
+
+  describe("changeTicket", () => {
+    const proposal = () => path.join(companion, "openspec", "changes", "x", "proposal.md");
+
+    beforeEach(() => fs.writeFile(proposal(), "---\nticket: ABC-123\n---\n\n## Why\n"));
+
+    test("is the change's own key and names no branch", async () => {
+      const [result] = await run(["x"], {
+        loadCapabilities: async () => [{ name: "openspec", ticket: "jira" }],
+        workingRepoGit: () => repoGit({ currentBranch: async () => "main" }),
+      });
+      expect(result).toMatchObject({
+        changeTicket: "ABC-123",
+        ticketCandidate: null,
+        defaultBranch: "workset/x",
+      });
+    });
+
+    test("is null while tickets are off", async () => {
+      const [result] = await run(["x"]);
+      expect(result.changeTicket).toBeNull();
+    });
+  });
+
+  describe("--kind", () => {
+    const kinded = { loadCapabilities: async () => [{ name: "openspec" }] };
+
+    beforeEach(async () => {
+      await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: openspec\n",
+      );
+      writeWorkflowBranch(companion, {
+        template: "{kind}/{ticket}-{workset}",
+        kinds: ["feature", "bugfix"],
+      });
+    });
+
+    test("records the branch the kind names and reports the kinds", async () => {
+      const [result] = await run(["x", "--kind", "bugfix"], kinded);
+      expect(result).toMatchObject({
+        kinds: ["feature", "bugfix"],
+        defaultBranch: "bugfix/x",
+        record: { deliveries: [{ repository: REPO, branch: "bugfix/x" }] },
+      });
+      expect(await readRaw("x")).not.toContain("kind");
+    });
+
+    test("a kind is matched without case", async () => {
+      const [result] = await run(["x", "--kind", "Bugfix"], kinded);
+      expect(result).toMatchObject({ defaultBranch: "bugfix/x" });
+    });
+
+    test("an unlisted kind names the kinds and writes nothing", async () => {
+      await run(["x", "--kind", "chore"], kinded);
+      expect(err.join()).toContain(
+        "unknown kind chore; the branch template's kinds are feature, bugfix.",
+      );
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+    });
+
+    test("is refused without {kind} in the template, which reports no kinds", async () => {
+      await fs.rm(path.join(companion, ".mate", "config", "workflow.yaml"));
+      await run(["x", "--kind", "bugfix"]);
+      expect(err.join()).toContain("the branch template has no {kind}");
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+      const [result] = await run(["x"]);
+      expect(result.kinds).toEqual([]);
+    });
+
+    test("is refused together with --branch", async () => {
+      await run(["x", "--branch", "bugfix/x", "--kind", "bugfix"], kinded);
+      expect(err.join()).toContain("--kind names the resolved branch");
+      expect(process.exitCode).toBe(1);
     });
   });
 
@@ -265,6 +364,17 @@ describe("mate artifact link", () => {
     }
     const [result] = await run(["x", "--branch", "main", "--direct"]);
     expect(result.record.deliveries[0]).toEqual({ repository: REPO, branch: "main", direct: true });
+  });
+
+  test("the workflow's protected patterns apply in place of the capability's", async () => {
+    writeWorkflowBranch(companion, { protected: ["stable/*"] });
+    await run(["x", "--branch", "stable/2"]);
+    expect(process.exitCode).toBe(1);
+    expect(err[0]).toContain("protectedBranches on the openspec capability is ignored");
+    expect(err[1]).toContain("--direct");
+    process.exitCode = 0;
+    const [result] = await run(["x", "--branch", "release/2"]);
+    expect(result.record.deliveries).toEqual([{ repository: REPO, branch: "release/2" }]);
   });
 
   test("--direct records a direct delivery on an unprotected branch", async () => {
@@ -340,7 +450,6 @@ describe("mate artifact link", () => {
   test("an unlinked repository needs an answer and sends no request", async () => {
     const calls = recordRequests();
     await run(["x", "--branch", "change/x"]);
-    // `/repo` is no checkout here, so nothing is linked to settle the delivery in.
     const [result] = await run(["x", "--refresh"]);
     expect(result.outcomes[0]).toMatchObject({ needsAnswer: true, answerReason: "no-checkout" });
     expect(calls).toEqual([]);
@@ -543,7 +652,7 @@ test("an unknown change names the other Linked Companion that holds it", async (
     expect(process.exitCode).toBe(1);
     expect(out).toEqual([]);
     expect(err).toEqual([
-      `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+      `mate: no active or archived change named "acme-change".\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
     ]);
   }
 });
@@ -610,6 +719,7 @@ stages:
       ["--branch", "workset/acme-auth-options"],
       ["--branch", "main", "--direct"],
       ["--pr", "https://github.com/acme/acme/pull/1"],
+      ["--kind", "bugfix"],
     ]) {
       process.exitCode = 0;
       expect(await run(["acme-auth-options", ...argv])).toEqual([]);

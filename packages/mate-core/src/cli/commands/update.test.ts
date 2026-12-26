@@ -43,7 +43,6 @@ function captureLogs(): { chunks: string[]; restore: () => void } {
   };
 }
 
-/** Plain progress lines and prompt markers, in the order they happened. */
 let transcript: string[] = [];
 
 beforeEach(() => {

@@ -2,10 +2,6 @@ import { pathPosition, type StudioChange, type Workflow } from "@uniqbit/mate-co
 
 import { builtinWorkflow } from "./builtin-workflow";
 
-/**
- * `change` with the position the payload gives it on `workflow`, from its validation, tasks and
- * recorded steps.
- */
 export function positioned(
   change: StudioChange,
   workflow: Workflow = builtinWorkflow(),

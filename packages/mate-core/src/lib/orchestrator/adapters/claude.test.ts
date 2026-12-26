@@ -91,7 +91,6 @@ function prepared(
   };
 }
 
-/** The values that follow each `--plugin-dir`, in order. */
 function pluginDirs(args: string[]): string[] {
   return args.filter((_, index) => args[index - 1] === "--plugin-dir");
 }
@@ -344,7 +343,6 @@ describe("Companion Instructions at launch", () => {
     return { adapter, launch, companionPath };
   }
 
-  /** The wrap's session hook delivers them; a copy in the prompt would double on a resume through plain `claude`. */
   test.each([[["--print"]], [["--resume"]], [["--continue"]], [["-r", "abc"]]])(
     "a launch with a repository leaves them to the wrap's session hook and passes no snapshot flag, for %p",
     async (passthrough) => {

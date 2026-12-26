@@ -43,7 +43,6 @@ export type WorkflowStep = DeliveryStage & {
   phase: WorkflowPhaseId;
 };
 
-/** One step of the stage map: a single stage, one review stage's reviews, or optional peers. */
 export type WorkflowMapNode =
   | { kind: "stage"; step: WorkflowStep }
   | { kind: "group"; group: "human" | "optional"; steps: WorkflowStep[] };
@@ -51,7 +50,6 @@ export type WorkflowMapNode =
 export interface WorkflowPath {
   schema: string;
   label: string;
-  /** Short tab caption, e.g. `full planning`. */
   tagline: string;
   description: string;
   steps: WorkflowStep[];
@@ -67,12 +65,10 @@ export interface WorkflowPlanOptions {
   workflow?: Workflow | null;
 }
 
-/** The graph node of a review stage: `reviews` for the default one. */
 export function reviewNode(group: string): string {
   return group === "review" ? "reviews" : `reviews-${group}`;
 }
 
-/** The graph node a stage of the path is drawn in. */
 export function nodeOf(step: DeliveryStage): string {
   return step.kind === "human" ? reviewNode(step.group) : step.id;
 }
@@ -127,6 +123,10 @@ const STAGE_TEXT: Record<SkillStageId, { what: string; why: string }> = {
   },
 };
 
+function holdsMateStageSkill(stage: SkillStage): stage is SkillStage & { id: SkillStageId } {
+  return stage.steps.some((entry) => entry.own) && stage.id in STAGE_TEXT;
+}
+
 function reviewText(
   artifact: string,
   topology: WorkflowTopology | null | undefined,
@@ -142,7 +142,6 @@ function reviewText(
   };
 }
 
-/** What the panel says about a stage the companion added. */
 function declaredText(stage: SkillStage, file: string): { what: string; why: string } {
   return {
     what: `Runs ${stage.steps.map((step) => step.skill).join(", then ")}.`,
@@ -158,7 +157,6 @@ function promptFor(stage: DeliveryStage, schema: string): string | null {
   return `/${stage.skill}${schemaNote} for ${CHANGE_PLACEHOLDER}`;
 }
 
-/** The prompt without its placeholders, ready to be completed after pasting. */
 function copyPromptFor(prompt: string | null): string | null {
   if (!prompt) return prompt;
   return prompt.replace(` ${CHANGE_PLACEHOLDER}`, "").replace(` ${IDEA_PLACEHOLDER}`, "");
@@ -173,14 +171,12 @@ function clarifyAlternatives(available: (skill: string) => boolean): WorkflowAlt
   }));
 }
 
-/** Mate stage skills that run an OpenSpec workflow. */
 const OPENSPEC_SKILLS: ReadonlySet<string> = new Set([
   "mate-explore-change",
   "mate-propose-change",
   "mate-apply-change",
 ]);
 
-/** A stage runs OpenSpec while its chain holds such a skill, or submits the built-in type. */
 function runsOpenSpec(stage: SkillStage, workflow: Workflow): boolean {
   if (stage.id === "submit") return workflow.submitArtifact === BUILTIN_ARTIFACT_TYPE;
   return stage.steps.some((step) => OPENSPEC_SKILLS.has(step.skill));
@@ -225,11 +221,8 @@ export const PHASE_LABELS: Record<WorkflowPhaseId, string> = {
 
 const SHIP_STAGES: ReadonlySet<string> = new Set(["submit", "publish"]);
 
-/**
- * Phases follow position: Plan before the last review, Review the reviews, Build from the
- * first skill stage after the last review to the stage before `submit`, Ship `submit` and
- * `publish`. A path without reviews builds from `apply`.
- */
+const NEW_SESSION_STAGES: ReadonlySet<string> = new Set(["apply"]);
+
 function phasesOf(stages: readonly DeliveryStage[]): WorkflowPhaseId[] {
   const lastReview = stages.findLastIndex((stage) => stage.kind === "human");
   const buildFrom =
@@ -241,13 +234,11 @@ function phasesOf(stages: readonly DeliveryStage[]): WorkflowPhaseId[] {
   });
 }
 
-/** The run a step joins: its review stage, or the optional peers around it. */
 function groupOf(step: WorkflowStep): string | null {
   if (step.kind === "human") return `human:${step.group}`;
   return step.optional ? "optional" : null;
 }
 
-/** A review stage is always one group; optional runs group only when they hold peers. */
 function mapOf(steps: readonly WorkflowStep[]): WorkflowMapNode[] {
   const runs: { group: "human" | "optional" | null; key: string | null; steps: WorkflowStep[] }[] =
     [];
@@ -287,9 +278,8 @@ export function buildPath(
     const text =
       stage.kind === "human"
         ? reviewText(stage.artifact, options.topology, schema)
-        : // A stage keeps its text while its chain holds its Mate stage skill; any other names its steps.
-          stage.steps.some((entry) => entry.own) && stage.id in STAGE_TEXT
-          ? STAGE_TEXT[stage.id as SkillStageId]
+        : holdsMateStageSkill(stage)
+          ? STAGE_TEXT[stage.id]
           : declaredText(stage, workflow.file ?? WORKFLOW_FILE);
     const prompt = promptFor(stage, schema);
     const step: WorkflowStep = {
@@ -301,7 +291,6 @@ export function buildPath(
       copyPrompt: copyPromptFor(prompt),
       phase: phases[index]!,
     };
-    // The clarify modes are alternatives to the Mate skill, not to a declared chain.
     if (stage.id === "clarify-intent" && stage.skill === CLARIFY_MODES[0]) {
       step.alternatives = clarifyAlternatives(available);
     }
@@ -311,8 +300,7 @@ export function buildPath(
       );
       if (missing) step.missingSkill = missing;
     }
-    // A new session starts at apply; the optional peers after it reuse its context.
-    if (stage.id === "apply") step.sessionBreakBefore = true;
+    if (NEW_SESSION_STAGES.has(stage.id)) step.sessionBreakBefore = true;
     return step;
   });
 
@@ -336,7 +324,6 @@ function schemaArtifacts(
 
 /** The Delivery Path Studio shows: a path per schema Mate ships, or the served schema's alone. */
 export function workflowPlan(options: WorkflowPlanOptions = {}): WorkflowPlan {
-  // A served legacy alias (`mate-v1`) feeds the path of the schema it names.
   const topology = options.topology && {
     ...options.topology,
     schemaName: canonicalSchema(options.topology.schemaName),

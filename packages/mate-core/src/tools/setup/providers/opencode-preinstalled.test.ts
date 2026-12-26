@@ -38,7 +38,6 @@ function makeCtx(companionPath: string): SetupContext {
   };
 }
 
-/** The declaration the context-mode Capability contributes for OpenCode. */
 function contextModeContribution(enabled = true): CapabilityContributionInput {
   return {
     pluginId: "context-mode",
@@ -71,7 +70,6 @@ async function installCopy(companionPath: string, version: string): Promise<stri
   return dir;
 }
 
-/** Preparation's marker: the only sign the distribution supplied this workspace. */
 async function markSupplied(companionPath: string): Promise<void> {
   await fs.mkdir(getLocalWorkspaceDir(companionPath), { recursive: true });
   await fs.writeFile(
@@ -113,7 +111,6 @@ describe("binding a declared plugin reference to a preinstalled package", () => 
 
   test("a package-manager cache entry is not a binding", async () => {
     const companionPath = await makeCompanion();
-    /** Present in a download cache, absent from the local workspace. */
     const cacheDir = path.join(
       companionPath,
       ".cache",

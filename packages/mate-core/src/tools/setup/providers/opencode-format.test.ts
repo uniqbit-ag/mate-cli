@@ -14,6 +14,7 @@ import {
   updateOpenCodeMcpServer,
   writeOpenCodeConfig,
 } from "./opencode-format";
+import { applySetupCompatibilities } from "../../setup";
 
 const tempRoots: string[] = [];
 
@@ -274,5 +275,33 @@ describe("updateOpenCodeMcpServer", () => {
     await updateOpenCodeMcpServer(configPath, "tokensave", null);
 
     await expect(fs.access(configPath)).rejects.toThrow();
+  });
+});
+
+describe("a setup pass over the companion OpenCode config", () => {
+  test.each([
+    { context7: { type: "local", command: ["context7-mcp"], disabled: false }, removed: true },
+    {
+      context7: { type: "local", command: ["bunx", "@upstash/context7-mcp"], disabled: false },
+      removed: false,
+    },
+  ])("removes only the context7 server Mate wrote: %j", async ({ context7, removed }) => {
+    const companionPath = await makeTempDir();
+    const configPath = path.join(companionPath, ".opencode", "opencode.json");
+    const acmeDocs = { type: "local", command: ["acme-docs", "serve"], disabled: false };
+    await writeOpenCodeConfig(configPath, {
+      mcp: { servers: { context7, "acme-docs": acmeDocs } },
+    });
+
+    await applySetupCompatibilities(
+      companionPath,
+      { type: "companion", allowedAgents: ["opencode"], packageManagers: [], capabilities: [] },
+      "sync",
+    );
+
+    const { config } = await readOpenCodeConfig(configPath);
+    const servers = (config.mcp as { servers?: Record<string, unknown> } | undefined)?.servers;
+    expect(servers?.["acme-docs"]).toEqual(acmeDocs);
+    expect(servers?.context7).toEqual(removed ? undefined : context7);
   });
 });

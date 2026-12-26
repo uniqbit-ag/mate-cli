@@ -30,9 +30,6 @@ async function skillNamesAt(companionPath: string, runtimeDir: string): Promise<
     .toSorted();
 }
 
-/**
- * Reports every skill directory in each Agent Runtime and the shared Agents tree.
- */
 export async function collectSkillInventory(companionPath: string): Promise<StudioSkillInventory> {
   const [claude, opencode, agents] = await Promise.all([
     skillNamesAt(companionPath, SKILL_DIRS.claude),

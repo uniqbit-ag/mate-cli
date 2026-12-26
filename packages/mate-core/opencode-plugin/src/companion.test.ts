@@ -117,7 +117,6 @@ describe("OpenCode companion registration", () => {
         expect(shell.env.MATE_VERSION).toBe("0.14.0-test");
         expect(shell.env.MATE_NAME).toBe("mate");
         expect(shell.env.PATH).toBe("/package/wrappers/bin:/usr/bin");
-        /** The guidance payload is session-scoped and must not leak into shells. */
         expect(shell.env.MATE_GUIDANCE_JSON).toBe("");
 
         const [prompt] = await system("base");
@@ -336,7 +335,6 @@ more content
 });
 
 describe("wrapper path without a launch environment", () => {
-  /** HOME is the test's own: the run's shared one holds the runtime directory other files use. */
   const launchEnv = (home: string, companion: string, repo: string) => ({
     HOME: home,
     MATE_ARTIFACT_PATH: companion,

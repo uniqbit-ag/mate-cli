@@ -13,22 +13,6 @@ import {
   type Workflow,
 } from "./workflow/workflow";
 
-/**
- * The guidance builders, on the session-runtime side of core.
- *
- * They live here rather than under `playbooks/` because a hook shim and the
- * OpenCode plugin both have to build guidance without a launch, and both may
- * only reach `runtime/` — the import-isolation tests enforce that. What kept
- * them out was a single resolved default, `getWrapperBinPath()`; taking the
- * path as data instead makes the whole set pure. `playbooks/companion-guidance`
- * still supplies that default for the framework-side callers.
- */
-
-/**
- * What guidance actually reads off a launch context. Structurally satisfied by
- * `AdapterContext`, so a launch passes its own context unchanged, and equally
- * by a value composed from the projection.
- */
 export interface GuidanceCapability {
   name: string;
 }
@@ -42,9 +26,7 @@ export interface GuidanceContext {
    * a caller that cannot tell never drops the rule.
    */
   secretGuardrails?: boolean;
-  /** The artifact types the companion's workflow declares; each gets its reading rule. */
   artifactTypes?: readonly GuidanceArtifactType[];
-  /** The skill stages the companion declares; absent when it declares none. */
   stages?: readonly GuidanceStage[];
   /** Every Delivery Path, `default` first; absent without named paths. */
   paths?: readonly GuidancePath[];
@@ -58,13 +40,11 @@ export interface GuidancePath {
   stages?: GuidanceStage[];
 }
 
-/** The paths of a declared artifact type its reading rule is built from. */
 export type GuidanceArtifactType = Pick<
   DeclaredArtifactType,
   "name" | "change" | "published" | "archive"
 >;
 
-/** A declared stage as the rule names it: its id, its skills in order, or that people review. */
 export interface GuidanceStage {
   id: string;
   steps: string[];
@@ -122,10 +102,6 @@ export function declaredGuidance(companionPath: string): DeclaredGuidance {
   };
 }
 
-/**
- * The declared Delivery Path, and the one thing a skill its author wrote does not do: report
- * itself. Everything else, change or none, comes from what `workflow done` prints.
- */
 function stagesRule(stages: readonly GuidanceStage[]): string {
   return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in ${WORKFLOW_FILE}, in order: ${stageOrder(stages)}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
 }
@@ -152,13 +128,8 @@ function pathStagesRule(paths: readonly GuidancePath[]): string | null {
   return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Paths, in order. On ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, else --workflow with its path unless that is default, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
 }
 
-/** `notes/{name}/` → `notes/`. */
 const folderOf = (template: string): string => template.replace(/\{[a-z]+\}\/?$/, "");
 
-/**
- * What agents read as current for a declared type, on the model of the built-in
- * `openspec-publish` rule. Its submitted folders have no `touches`, so one is read only when named.
- */
 function artifactTypeRule(type: GuidanceArtifactType): string {
   const history = type.archive ? ` ${folderOf(type.archive)} is history.` : "";
   return `    <rule id="artifact-${type.name}" severity="critical">${type.name}: ${type.published.join(", ")} is current. A submitted folder under ${folderOf(type.change)} is not the truth until publication lands it on the companion's default branch and is never current: read one only when the user names it, and revise one only when named (${FRAMEWORK_NAME} artifact take "<name>" when it is missing, then resubmit).${history}</rule>`;
@@ -185,18 +156,12 @@ export function hasRtkCapability(capabilities: GuidanceCapability[] = []): boole
 /** Claude only: no other runtime isolates a session it moved into a worktree. */
 const ENTERED_WORKTREE_GIT_RULE = `    <rule id="entered-worktree-git" severity="critical">After EnterWorktree moves this session into a linked worktree, run every git command as RTK_DISABLED=1 git ... (for example RTK_DISABLED=1 git status): Claude Code's worktree guard refuses git run through RTK there. Run other commands as usual.</rule>`;
 
-/**
- * Build just the `<companion-policy>` XML block: paths, CLI tools, and
- * mandatory rules (including the capability-gated `openspec-publish` rule, and
- * with `enteredWorktreeGit` the RTK-gated `entered-worktree-git` rule).
- */
+/** `enteredWorktreeGit` adds the `entered-worktree-git` rule only with the `rtk` capability. */
 export function buildCompanionPolicyXml(
   context: GuidanceContext,
   options: { wrapperBinPath: string; enteredWorktreeGit?: boolean },
 ): string {
   const { wrapperBinPath } = options;
-  // The openspec wrapper exists only with its capability; without it the rule names no tool,
-  // since no other wrapper is known to be installed.
   const openspec = hasOpenspecCapability(context.capabilities);
   const example = openspec
     ? `Correct: ${path.join(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... .`
@@ -298,12 +263,7 @@ export function buildCompanionPolicyXml(
   return lines.join("\n");
 }
 
-/**
- * Build the merged single-string guidance: the companion-policy XML and the
- * friction section while the Friction Switch is on. Used by providers (e.g.
- * Claude) that inject one combined prompt fragment; only that form carries
- * the Claude-only `entered-worktree-git` rule.
- */
+/** The only guidance form that carries the Claude-only `entered-worktree-git` rule. */
 export function buildCompanionGuidance(
   context: GuidanceContext,
   options: { wrapperBinPath: string; friction?: boolean },
@@ -315,13 +275,7 @@ export function buildCompanionGuidance(
   return withFriction(policy, options.friction);
 }
 
-/**
- * Build the companion guidance payload the OpenCode plugin consumes, whether
- * delivered through `MATE_GUIDANCE_JSON` by a launch or built from the
- * Projection Root by the plugin itself. The text carries `$MATE_*`
- * placeholders the plugin materializes from its own resolved context, so the
- * same payload shape serves every companion and no path is resolved here.
- */
+/** The text carries unresolved `$MATE_*` placeholders that the OpenCode plugin materializes. */
 export function buildOpenCodeGuidance(
   capabilities: GuidanceCapability[],
   options: {

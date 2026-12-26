@@ -59,7 +59,6 @@ describe("refreshFromTemplate", () => {
     const root = await makeTempDir("mate-refresh-replace-");
     const templatePath = await writeTemplate(root);
     const filePath = path.join(root, "CLAUDE.md");
-    // Existing file with old MATE blocks + custom content
     await fs.writeFile(
       filePath,
       `${GUIDANCE_START}\nOld guidance\n${GUIDANCE_END}\n\n<!-- MATE:GRAPHIFY:START -->\nOld graphify\n<!-- MATE:GRAPHIFY:END -->\n\n# Custom section\nCustom content here\n`,

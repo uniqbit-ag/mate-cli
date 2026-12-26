@@ -1,6 +1,5 @@
 import { TERMINAL_SOCKET_ROUTE } from "@uniqbit/mate-core/studio";
 
-/** The terminal WebSocket on Studio's own origin; output arrives as binary frames. */
 export function openTerminalSocket(): WebSocket {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${scheme}//${location.host}${TERMINAL_SOCKET_ROUTE}`);

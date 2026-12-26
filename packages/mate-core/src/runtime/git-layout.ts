@@ -2,25 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * A Checkout's Git layout, read from files alone: no `git` process, no
- * inherited `GIT_*` variables, callable from synchronous code. Every path is
- * real, so callers may compare them directly.
- *
- * Known limits: a worktree of a `--separate-git-dir` clone finds that clone's
- * checkout only through `core.worktree`, since no other file records it; and
- * only the shared `config` is read, not its `include`s or `config.worktree`.
- */
-
-/**
  * `main`: `.git` is a folder. `linked`: a worktree whose Git folder names a
  * shared one through `commondir`. `own`: `.git` points to a Git folder that
  * names no shared one, as a submodule's or a `--separate-git-dir` clone's.
  */
 export type GitLayoutKind = "main" | "linked" | "own";
 
+/** Every path is real, so callers may compare them directly. */
 export interface GitLayout {
   kind: GitLayoutKind;
-  /** The Checkout's own Git folder. */
   gitDir: string;
   /** The folder all Checkouts of the clone share; Git reads `info/exclude` only here. */
   commonDir: string;
@@ -42,7 +32,6 @@ function readText(filePath: string): string | null {
   }
 }
 
-/** `stat`, or null for a path that is missing or runs through a file (`ENOTDIR`). */
 function statOf(candidate: string): fs.Stats | null {
   try {
     return fs.statSync(candidate);
@@ -55,13 +44,11 @@ export function isDirectory(candidate: string): boolean {
   return statOf(candidate)?.isDirectory() ?? false;
 }
 
-/** The folder a `.git` file names, resolved against the file's own folder. */
 function gitFileTarget(dotGit: string): string | null {
   const match = readText(dotGit)?.match(/^gitdir:\s*(.+?)\s*$/m);
   return match ? path.resolve(path.dirname(dotGit), match[1]) : null;
 }
 
-/** A one-line file whose path value is resolved against `base`. */
 function readPathFile(filePath: string, base: string): string | null {
   const value = readText(filePath)?.trim();
   return value ? path.resolve(base, value) : null;
@@ -96,7 +83,6 @@ export function checkoutRootOf(directory: string): string | null {
   }
 }
 
-/** True when `worktree` is a linked worktree of the clone `checkout` belongs to. */
 export function isLinkedWorktreeOf(worktree: string, checkout: string): boolean {
   const own = readGitLayout(worktree);
   const main = readGitLayout(checkout);
@@ -105,7 +91,6 @@ export function isLinkedWorktreeOf(worktree: string, checkout: string): boolean 
 
 const CONFIG_ESCAPES: Record<string, string> = { n: "\n", t: "\t" };
 
-/** A config value without its comment, quotes and escapes, as Git reads it. */
 function configValue(raw: string): string {
   let value = "";
   let quoted = false;
@@ -126,10 +111,6 @@ function configValue(raw: string): string {
   return value.trim();
 }
 
-/**
- * One section's values from a Git config file, the last value of a key winning: `[name]`,
- * or `[name "subsection"]` when `subsection` is given. Section names ignore case; subsections do not.
- */
 function configSection(commonDir: string, name: string, subsection?: string): Map<string, string> {
   const values = new Map<string, string>();
   let inSection = false;
@@ -144,13 +125,11 @@ function configSection(commonDir: string, name: string, subsection?: string): Ma
     }
     const entry = inSection ? /^([A-Za-z][\w-]*)\s*(?:=(.*)|[#;].*)?$/.exec(line) : null;
     if (!entry) continue;
-    /** A key with no `=` is a true boolean. */
     values.set(entry[1].toLowerCase(), entry[2] === undefined ? "true" : configValue(entry[2]));
   }
   return values;
 }
 
-/** `[core]` values; enough for `bare` and `worktree`. */
 function coreConfig(commonDir: string): Map<string, string> {
   return configSection(commonDir, "core");
 }
@@ -160,7 +139,6 @@ export function originUrlOf(layout: GitLayout): string | null {
   return configSection(layout.commonDir, "remote", "origin").get("url") || null;
 }
 
-/** Git's spellings of true: `true`, `yes`, `on`, any non-zero number. */
 function configTrue(value: string | undefined): boolean {
   if (value === undefined) return false;
   const lower = value.toLowerCase();
@@ -168,10 +146,6 @@ function configTrue(value: string | undefined): boolean {
   return /^-?\d+$/.test(lower) && Number(lower) !== 0;
 }
 
-/**
- * The worktree whose `.git` is the shared folder itself, else `core.worktree`;
- * none for a bare repository.
- */
 function mainWorktree(
   commonDir: string,
   core: Map<string, string> = coreConfig(commonDir),
@@ -246,7 +220,6 @@ export function otherCheckouts(checkoutPath: string): string[] {
   );
 }
 
-/** A Checkout root and its layout. */
 export interface CheckoutRoot {
   root: string;
   layout: GitLayout;
@@ -268,7 +241,6 @@ export function checkoutAt(folder: string): CheckoutRoot | null {
   }
 }
 
-/** A linked worktree as its clone lists it. */
 export interface LinkedWorktree {
   recordName: string;
   path: string;
@@ -276,7 +248,6 @@ export interface LinkedWorktree {
   live: boolean;
 }
 
-/** The Checkouts that share one Git folder. */
 export interface Clone {
   commonDir: string;
   bare: boolean;
@@ -304,7 +275,6 @@ export function cloneAt(commonDir: string): Clone | null {
   };
 }
 
-/** The main worktree of the clone at `commonDir`, without listing its worktrees. */
 export function mainWorktreeOf(commonDir: string): string | null {
   const dir = realPath(commonDir);
   return isGitFolder(dir) ? mainWorktree(dir) : null;
@@ -346,26 +316,20 @@ export function checkoutCommonDir(root: string): string | null {
   return realPath(path.dirname(dotGit)) === realPath(root) ? layout.commonDir : null;
 }
 
-/** Two Checkout roots of one clone, compared by the real path of their shared Git folder. */
 export function sameClone(a: string, b: string): boolean {
   const first = checkoutCommonDir(a);
   return first !== null && first === checkoutCommonDir(b);
 }
 
 /**
- * The Checkout a session for `repositoryPath` serves from `folder` (design
- * Decision 11): the root of the Checkout holding `folder` when that is another
- * live Checkout of the same clone, else `repositoryPath`.
+ * The Checkout a session for `repositoryPath` serves from `folder`: the root of the Checkout
+ * holding `folder` when that is another live Checkout of the same clone, else `repositoryPath`.
  */
 export function checkoutServedFrom(repositoryPath: string, folder: string): string {
   const root = checkoutAt(folder)?.root;
   return root && namesOtherCheckout(root, repositoryPath) ? root : repositoryPath;
 }
 
-/**
- * `named` is another live Checkout of `root`'s clone, as when a `.mate/` folder
- * was copied from it: such a link or projection belongs to `named`, not `root`.
- */
 export function namesOtherCheckout(root: string, named: string): boolean {
   const self = realPath(root);
   const other = realPath(named);

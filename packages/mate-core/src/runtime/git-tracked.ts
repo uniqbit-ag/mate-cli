@@ -5,11 +5,6 @@ import { promisify } from "node:util";
 
 import { gitEnvironment } from "./companion-git";
 
-/**
- * Whether Git tracks a repo-relative path in a Working Repository. Any
- * `ls-files` failure, a non-Git checkout included, reads as untracked.
- */
-
 const execFileAsync = promisify(execFile);
 
 /** On a case-insensitive file system a tracked case variant opens as the same file. */
@@ -38,6 +33,7 @@ function lsFiles(repoPath: string, ...relativePaths: string[]) {
   };
 }
 
+/** Any `ls-files` failure, a non-Git checkout included, reads as untracked. */
 export async function gitTracks(repoPath: string, relativePath: string): Promise<boolean> {
   try {
     const { args, options } = lsFiles(repoPath, relativePath);
@@ -59,7 +55,6 @@ export async function gitTrackedUnder(repoPath: string, paths: string[]): Promis
   }
 }
 
-/** For session-start readers that cannot await. */
 export function gitTracksSync(repoPath: string, relativePath: string): boolean {
   try {
     const { args, options } = lsFiles(repoPath, relativePath);

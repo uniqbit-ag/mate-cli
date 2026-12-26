@@ -49,9 +49,8 @@ describe("toSshUrl", () => {
   });
 
   test("drops embedded credentials", () => {
-    expect(toSshUrl("https://user:token@git.example.test/acme/acme.git")).toBe(
-      "git@git.example.test:acme/acme.git",
-    );
+    const urlWithToken = "https://user:token@git.example.test/acme/acme.git"; // secretlint-disable-line
+    expect(toSshUrl(urlWithToken)).toBe("git@git.example.test:acme/acme.git");
   });
 
   test("leaves SSH, file, and local paths alone", () => {
@@ -267,7 +266,6 @@ describe("companionGit transport", () => {
     advanceRemote(h, "remote\n");
     fs.writeFileSync(path.join(h.work, "notes.md"), "local\n");
     git(h.work, "commit", "-qam", "local");
-    /** Without the HTTP(S) rewrite a fallback would fail to resolve the host instead. */
     const env = { ...h.env("ok"), GIT_CONFIG_COUNT: "0" };
 
     const result = await companionGit(h.work, { prompt: "never", env }, noTerminal).push([

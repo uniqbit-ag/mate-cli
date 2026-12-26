@@ -1,6 +1,5 @@
 import { guideTree, type MdNode } from "@uniqbit/mate-core/studio";
 
-/** Published docs; linked pages Studio doesn't bundle open there. */
 const DOCS_SITE = "https://uniqbit-ag.github.io/mate-cli";
 
 const GUIDE_ROUTES = {
@@ -23,7 +22,6 @@ function visit(nodes: MdNode[], run: (node: Exclude<MdNode, string>) => void): v
   }
 }
 
-/** Pure compilation; no filesystem or network access in an installed release. */
 export function compileGuides(
   sources: Record<string, { source: string; path: string; title: string }>,
 ): Record<string, Guide> {

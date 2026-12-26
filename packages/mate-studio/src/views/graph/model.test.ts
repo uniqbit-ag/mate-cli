@@ -72,7 +72,6 @@ describe("lookups", () => {
     expect(searchNodes(wire, "packages/").map((node) => node.id)).toEqual([
       "area:acme/web#packages/acme",
     ]);
-    // An exact label wins, then capabilities, Areas and repositories.
     expect(searchNodes(wire, "acme/web").map((node) => node.kind)).toEqual(["repository", "area"]);
     expect(searchNodes(wire, "  ")).toEqual([]);
   });

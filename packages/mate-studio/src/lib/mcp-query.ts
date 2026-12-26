@@ -9,11 +9,9 @@ export const mcpManagerQuery = (companion: string) =>
   queryOptions({
     queryKey: [companion, SCOPE] as const,
     queryFn: () => getMcpManager({ data: { companion } }),
-    // An invalid framework.yaml stays invalid; the view reports it at once and offers Retry.
     retry: false,
   });
 
-/** What core derives from unsaved state, or its validation error; held briefly per state. */
 export const mcpPreviewQuery = (companion: string, next: McpManagerState) =>
   queryOptions({
     queryKey: [companion, SCOPE, "preview", next] as const,

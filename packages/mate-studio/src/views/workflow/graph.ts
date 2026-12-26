@@ -6,7 +6,6 @@ import {
   type WorkflowStep,
 } from "./steps";
 
-/** Slot on the graph grid: a column per sequential position, a row per stacked peer. */
 interface GraphSlot {
   column: number;
   row: number;
@@ -16,7 +15,6 @@ interface GraphSlot {
 type ColumnNode =
   | { id: "start"; kind: "start" }
   | { id: string; kind: "stage"; step: WorkflowStep }
-  /** `reviews` for the default review stage; see {@link nodeOf}. */
   | { id: string; kind: "review-group"; steps: WorkflowStep[] };
 
 export type WorkflowGraphNode = GraphSlot & ColumnNode;
@@ -76,7 +74,6 @@ function columnsOf(path: WorkflowPath): Column[] {
     }
     return { nodes: entry.steps.map(stageNode), optional: true, phase: entry.steps[0].phase };
   });
-  // The start marker anchors the bypass of a leading optional run and opens the cycle.
   columns.unshift({
     nodes: [{ id: "start", kind: "start" }],
     optional: false,
@@ -130,7 +127,6 @@ function bandsOf(columns: readonly Column[]): WorkflowGraphBand[] {
   return bands;
 }
 
-/** Changes submit before they publish, so everything up to Submit change repeats per change. */
 function cycleOf(columns: readonly Column[]): WorkflowGraph["cycle"] {
   const submit = columns.findIndex((column) => column.nodes.some((node) => node.id === "submit"));
   return submit === -1 ? null : { from: 0, to: submit + 1 };
@@ -177,7 +173,6 @@ const round = (value: number): number => Math.round(value * 1e4) / 1e4;
 
 const percent = (part: number, whole: number): string => `${round((part / whole) * 100)}%`;
 
-/** An SVG `x y` pair: across is horizontal, along runs down. */
 const pair = ({ along, across }: GraphPoint): string => `${round(across)} ${round(along)}`;
 
 function endpoints(graph: WorkflowGraph, edge: WorkflowGraphEdge): [GraphPoint, GraphPoint] {
@@ -200,7 +195,6 @@ export function edgePath(graph: WorkflowGraph, edge: WorkflowGraphEdge): string 
   return `M ${pair(a)} C ${pair({ along: middle, across: a.across })}, ${pair({ along: middle, across: b.across })}, ${pair(b)}`;
 }
 
-/** Midpoint of an edge's curve, where a new-session mark sits. */
 export function edgeMidpoint(graph: WorkflowGraph, edge: WorkflowGraphEdge): GraphPoint {
   const [a, b] = endpoints(graph, edge);
   const along = (a.along + b.along) / 2;

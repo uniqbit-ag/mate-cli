@@ -2,24 +2,10 @@ import fs from "node:fs";
 
 import { parse } from "yaml";
 
-/**
- * The appliance's configuration surface.
- *
- * Every setting is readable from an environment variable and from a file, and
- * the environment wins where both are present — the environment is the more
- * specific act. A value that is present but unusable stops startup naming the
- * setting and the value, because a container that quietly serves on a port
- * nobody asked for is worse than one that does not start.
- *
- * The file exists for the values an operator would rather not put in a process
- * listing — the agent's credentials above all.
- */
-
 export const CONFIG_FILE_ENV = "MATE_APPLIANCE_CONFIG";
 export const DEFAULT_CONFIG_FILE = "/etc/mate/appliance.yaml";
 
 export interface GitLocation {
-  /** The remote to clone from. */
   url: string;
   /** The directory name under the companions directory. Defaults to the repository name. */
   directory: string;
@@ -41,8 +27,6 @@ export interface ApplianceConfig {
   audience: string | null;
   studioPort: number;
   studioHost: string;
-  studioWritable: boolean;
-  /** Effective: off whenever the write path is off. */
   studioTerminal: boolean;
   studioDetachMinutes: number;
   /** Never printed; reaches Studio through its environment only. */
@@ -64,19 +48,19 @@ export interface ApplianceConfig {
   removed: string[];
 }
 
-/** Settings the container dropped; still recognised so a stale one is named. */
 export const REMOVED_SETTINGS = [
   "MATE_AGENT_PORT",
   "MATE_AGENT_HOST",
   "MATE_ALLOWED_PLUGINS",
+  "MATE_STUDIO_WRITABLE",
 ] as const;
 const REMOVED_KEYS: Record<(typeof REMOVED_SETTINGS)[number], string> = {
   MATE_AGENT_PORT: "agentPort",
   MATE_AGENT_HOST: "agentHost",
   MATE_ALLOWED_PLUGINS: "allowedPlugins",
+  MATE_STUDIO_WRITABLE: "studioWritable",
 };
 
-/** Mirrors Studio's own minimum for a pinned token. */
 const MIN_TOKEN_LENGTH = 32;
 
 export class ConfigError extends Error {
@@ -91,20 +75,14 @@ export class ConfigError extends Error {
 }
 
 interface Setting {
-  /** The environment variable an operator sets. */
   env: string;
   /** The key under which the same setting appears in the configuration file. */
   key: string;
   meaning: string;
-  /** Rendered in the documented table; null where the setting has no default. */
   default: string | null;
   required: boolean;
 }
 
-/**
- * The single table the deployment page documents and the entrypoint reads.
- * A setting absent here is a setting the container does not have.
- */
 export const SETTINGS: Setting[] = [
   {
     env: "MATE_COMPANIONS_DIR",
@@ -152,17 +130,9 @@ export const SETTINGS: Setting[] = [
     required: false,
   },
   {
-    env: "MATE_STUDIO_WRITABLE",
-    key: "studioWritable",
-    meaning: "Whether Studio's save path is reachable.",
-    default: "true",
-    required: false,
-  },
-  {
     env: "MATE_STUDIO_TERMINAL",
     key: "studioTerminal",
-    meaning:
-      "Whether Studio offers the agent terminal. It needs the save path: with `MATE_STUDIO_WRITABLE` off, the terminal is off too.",
+    meaning: "Whether Studio offers the agent terminal.",
     default: "true",
     required: false,
   },
@@ -274,7 +244,6 @@ export function readConfigFile(file: string): FileConfig {
   try {
     raw = fs.readFileSync(file, "utf8");
   } catch {
-    // No file is the ordinary case: everything has an environment variable.
     return {};
   }
   let parsed: unknown;
@@ -296,8 +265,6 @@ function rawValue(
   file: FileConfig,
 ): { source: "env" | "file"; value: unknown } | null {
   const fromEnv = env[setting.env];
-  // The environment wins, and an explicitly empty variable is still a value:
-  // it is how an operator clears a setting the file supplies.
   if (fromEnv !== undefined) return { source: "env", value: fromEnv };
   if (setting.key !== "" && file[setting.key] !== undefined) {
     return { source: "file", value: file[setting.key] };
@@ -318,11 +285,14 @@ function port(setting: Setting, raw: unknown, fallback: number): number {
   return value;
 }
 
+function isOn(raw: unknown): boolean {
+  return ["true", "yes", "1", "on"].includes(String(raw).trim().toLowerCase());
+}
+
 function bool(setting: Setting, raw: unknown, fallback: boolean): boolean {
   if (raw === null || raw === undefined || raw === "") return fallback;
-  if (typeof raw === "boolean") return raw;
+  if (isOn(raw)) return true;
   const input = String(raw).trim().toLowerCase();
-  if (["true", "yes", "1", "on"].includes(input)) return true;
   if (["false", "no", "0", "off"].includes(input)) return false;
   throw new ConfigError(setting.env, String(raw), "must be true or false");
 }
@@ -339,7 +309,6 @@ function optionalText(raw: unknown): string | null {
   return value === "" ? null : value;
 }
 
-/** Mirrors the audience-name rule `mate` validates a companion's `audiences:` keys against. */
 const AUDIENCE_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
 function audienceName(setting: Setting, raw: unknown): string | null {
@@ -355,7 +324,6 @@ function audienceName(setting: Setting, raw: unknown): string | null {
   return value;
 }
 
-/** `https://host/acme.git` → `acme`. */
 export function directoryForUrl(url: string): string {
   const trimmed = url.replace(/\/+$/, "");
   const last = trimmed.split(/[/:]/).pop() ?? "";
@@ -424,7 +392,6 @@ function token(setting: Setting, raw: unknown): string | null {
   const value = optionalText(raw);
   if (value === null) return null;
   if (value.length < MIN_TOKEN_LENGTH) {
-    /** The value itself is never echoed. */
     throw new ConfigError(
       setting.env,
       "<hidden>",
@@ -452,9 +419,7 @@ function publicOrigin(setting: Setting, raw: unknown): string | null {
   let parsed: URL | null = null;
   try {
     parsed = new URL(value);
-  } catch {
-    /** Reported below. */
-  }
+  } catch {}
   if (
     !parsed ||
     (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
@@ -500,7 +465,6 @@ function credentials(setting: Setting, raw: unknown): Record<string, string> {
 
 const REGISTRY_SCOPE = /^@[a-z0-9][a-z0-9._~-]*$/;
 
-/** Validates `<scope>=<url>` plus its token; the token is never echoed. */
 function pluginRegistry(
   registry: Setting,
   rawRegistry: unknown,
@@ -515,9 +479,7 @@ function pluginRegistry(
   let parsed: URL | null = null;
   try {
     parsed = new URL(registryUrl);
-  } catch {
-    /** Reported below. */
-  }
+  } catch {}
   if (
     !REGISTRY_SCOPE.test(scope) ||
     !parsed ||
@@ -544,6 +506,18 @@ function pluginRegistry(
   return { scope, url: parsed.href.endsWith("/") ? parsed.href : `${parsed.href}/`, token: secret };
 }
 
+function refuseReadOnlyStudio(env: NodeJS.ProcessEnv, file: FileConfig): void {
+  const name = "MATE_STUDIO_WRITABLE";
+  const key = REMOVED_KEYS[name];
+  const raw = env[name] ?? file[key];
+  if (raw === null || raw === undefined || raw === "" || isOn(raw)) return;
+  throw new ConfigError(
+    env[name] === undefined ? `${key} in the configuration file` : name,
+    String(raw),
+    "Studio has no read-only mode any more and can always save. Remove this setting to start, and set MATE_STUDIO_TERMINAL to false to keep the agent terminal off",
+  );
+}
+
 function settingFor(env: string): Setting {
   const found = SETTINGS.find((candidate) => candidate.env === env);
   if (!found) throw new Error(`no such setting: ${env}`);
@@ -558,7 +532,7 @@ export function resolveConfig(
   const file = readFile(configFile);
 
   const read = (name: string): unknown => rawValue(settingFor(name), env, file)?.value ?? null;
-  const writable = bool(settingFor("MATE_STUDIO_WRITABLE"), read("MATE_STUDIO_WRITABLE"), true);
+  refuseReadOnlyStudio(env, file);
 
   return {
     companionsDir: text(read("MATE_COMPANIONS_DIR"), "/companions"),
@@ -567,9 +541,7 @@ export function resolveConfig(
     audience: audienceName(settingFor("MATE_AUDIENCE"), read("MATE_AUDIENCE")),
     studioPort: port(settingFor("MATE_STUDIO_PORT"), read("MATE_STUDIO_PORT"), 4097),
     studioHost: text(read("MATE_STUDIO_HOST"), "0.0.0.0"),
-    studioWritable: writable,
-    studioTerminal:
-      writable && bool(settingFor("MATE_STUDIO_TERMINAL"), read("MATE_STUDIO_TERMINAL"), true),
+    studioTerminal: bool(settingFor("MATE_STUDIO_TERMINAL"), read("MATE_STUDIO_TERMINAL"), true),
     studioDetachMinutes: positiveInteger(
       settingFor("MATE_STUDIO_DETACH_MINUTES"),
       read("MATE_STUDIO_DETACH_MINUTES"),

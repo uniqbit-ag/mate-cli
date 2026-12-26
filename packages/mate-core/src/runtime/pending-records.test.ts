@@ -152,7 +152,6 @@ describe("pendingSubmittedChanges", () => {
       { name: "acme-theirs", author: { name: "Acme Dev", email: "dev@acme.example" } },
     ]);
     git(companion, "config", "user.email", "me@acme.example");
-    // Dropped, then submitted again by someone else.
     git(companion, "checkout", "-q", "--detach", "refs/remotes/origin/mate/inbox");
     git(companion, "rm", "-q", "-r", "openspec/changes/acme-theirs");
     git(companion, "commit", "-q", "-m", "drop acme-theirs");

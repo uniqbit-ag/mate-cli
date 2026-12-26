@@ -19,7 +19,6 @@ import {
 const acme = "0123456789";
 const acmeTwo = "9876543210";
 
-/** Every held query of both companions, all fresh. */
 function seeded() {
   const queryClient = new QueryClient();
   const held = (companion: string): Record<string, QueryKey> => ({

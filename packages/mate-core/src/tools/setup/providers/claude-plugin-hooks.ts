@@ -6,23 +6,6 @@ import { PROJECTED_FLAG } from "../../../runtime/projected-flag";
 import { runtimeClaudePluginRoot } from "../../../runtime/runtime-directory";
 import { hookGroupKey, type ClaudeHookGroup } from "./claude-format";
 
-/**
- * The bundled Claude plugin's hook wiring, read as a value. A managed launch
- * loads it with `--plugin-dir`; an Unmanaged Session loads no plugin dir at
- * all, so the working-target settings document has to carry it instead.
- *
- * A managed session loads the Working Repository's settings as its `local`
- * source *alongside* the plugin, so every group carried over runs twice there;
- * a plain session may load both too, through `--plugin-dir`. The guard is
- * input-pure, the guidance hook yields under a launch environment, and the
- * banner, prepare and SubagentStart instruction copies carried here hold
- * `PROJECTED_FLAG`, so one copy of each acts.
- *
- * The wiring is read from the installed plugin, but every command names
- * `<mate home>/runtime/claude-plugin`, so a reinstall or Node switch does not
- * strand a wrapped repository.
- */
-
 const GUARD_HOOK_SHIM = "validate-artifact-path.mjs";
 const RTK_WORKTREE_GIT_HOOK_SHIM = "rtk-worktree-git.mjs";
 const GUIDANCE_HOOK_SHIM = "session-guidance.mjs";
@@ -45,9 +28,7 @@ function readPluginHookWiring(pluginRoot: string): PluginHookWiring {
       fs.readFileSync(path.join(pluginRoot, "hooks", "hooks.json"), "utf8"),
     ) as unknown;
     if (parsed && typeof parsed === "object") return parsed as PluginHookWiring;
-  } catch {
-    /* an installation missing its plugin assets contributes no hooks */
-  }
+  } catch {}
   return {};
 }
 
@@ -88,34 +69,21 @@ export function mateGuardHookGroups(
   return groupsFor("PreToolUse", GUARD_HOOK_SHIM, commandRoot);
 }
 
-/**
- * The RTK git deny `PreToolUse` group, resolved the same way. Both copies
- * deny the same call with the same reason, so loading both changes nothing.
- */
+/** The RTK git deny `PreToolUse` group, resolved the same way. */
 export function mateRtkWorktreeGitHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): ClaudeHookGroup[] {
   return groupsFor("PreToolUse", RTK_WORKTREE_GIT_HOOK_SHIM, commandRoot);
 }
 
-/**
- * The guidance hook's `SessionStart` groups, resolved the same way. This is the
- * channel that replaces `--append-system-prompt` where no launch supplies one:
- * a settings document can declare a hook, and there is no settings key for the
- * flag.
- */
+/** The guidance hook's `SessionStart` groups, resolved the same way. */
 export function mateGuidanceHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): ClaudeHookGroup[] {
   return groupsFor("SessionStart", GUIDANCE_HOOK_SHIM, commandRoot);
 }
 
-/**
- * The banner's `SessionStart` group, resolved the same way and carrying
- * `PROJECTED_FLAG`. Without the marker the carried command would be
- * byte-identical to the plugin's, and a managed session — which loads both —
- * would print the banner twice.
- */
+/** The banner's `SessionStart` group, resolved the same way and carrying `PROJECTED_FLAG`. */
 export function mateBannerHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): ClaudeHookGroup[] {
@@ -126,12 +94,7 @@ function withProjectedFlag(groups: ClaudeHookGroup[]): ClaudeHookGroup[] {
   return groups.map((group) => mapCommands(group, (command) => `${command} ${PROJECTED_FLAG}`));
 }
 
-/**
- * The `SubagentStart` instruction group, resolved the same way and carrying
- * `PROJECTED_FLAG`: a session that loads both this copy and the plugin's,
- * through a launch or `--plugin-dir`, would otherwise deliver the instructions
- * twice.
- */
+/** The `SubagentStart` instruction group, resolved the same way and carrying `PROJECTED_FLAG`. */
 export function mateInstructionHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): ClaudeHookGroup[] {
@@ -139,11 +102,9 @@ export function mateInstructionHookGroups(
 }
 
 /**
- * The session-prepare `SessionStart` group, resolved the same way. Its declared
- * `timeout` sits above the shim's own bound, so Claude Code never kills a
- * prepare the shim has not given up on. It carries `PROJECTED_FLAG`: this copy
- * alone prepares, which it skips under a launch environment, and then delivers
- * the main thread's instructions; the plugin's copy stays inert.
+ * The session-prepare `SessionStart` group, resolved the same way and carrying `PROJECTED_FLAG`.
+ * Its `timeout` sits above the shim's own bound, so Claude Code never kills a prepare the shim
+ * has not given up on.
  */
 export function mateSessionPrepareHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
@@ -151,11 +112,7 @@ export function mateSessionPrepareHookGroups(
   return withProjectedFlag(groupsFor("SessionStart", PREPARE_HOOK_SHIM, commandRoot));
 }
 
-/**
- * The session registry's `SessionEnd` and `Notification` groups, resolved the
- * same way and carrying `PROJECTED_FLAG`: this copy records, and the plugin's
- * copy records only where no wrap copy runs.
- */
+/** The session registry's `SessionEnd` group, resolved the same way and carrying `PROJECTED_FLAG`. */
 export function mateSessionEndHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): ClaudeHookGroup[] {
@@ -168,10 +125,7 @@ export function mateAttentionHookGroups(
   return withProjectedFlag(groupsFor("Notification", ATTENTION_HOOK_SHIM, commandRoot));
 }
 
-/**
- * The turn hook's groups by event, resolved the same way and carrying `PROJECTED_FLAG`: this
- * copy checks a plain session's turns and yields under a launch, where the plugin's copy does.
- */
+/** The turn hook's groups by event, resolved the same way and carrying `PROJECTED_FLAG`. */
 export function mateTurnHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): Record<string, ClaudeHookGroup[]> {
@@ -199,7 +153,6 @@ function mateOwnHookGroups(commandRoot: string): ClaudeHookGroup[] {
 
 const ownGroupKeys = new Map<string, ReadonlySet<string>>();
 
-/** Memoized per plugin-root pair; hooks are short-lived, so a refresh mid-process is not tracked. */
 function mateOwnHookGroupKeys(runtimeRoot: string, installRoot: string): ReadonlySet<string> {
   const memoKey = `${runtimeRoot}\0${installRoot}`;
   let keys = ownGroupKeys.get(memoKey);
@@ -213,12 +166,10 @@ function mateOwnHookGroupKeys(runtimeRoot: string, installRoot: string): Readonl
 }
 
 /**
- * Whether a hook group is one the working target placed. It matches a managed
- * marker, so the entry that strips managed groups from a Working Repository has
- * to be told to leave these alone. Both the runtime-link form and the
- * install-path form an older release wrote are recognized.
+ * Whether a hook group is one the working target placed. Both the runtime-link
+ * form and the install-path form an older release wrote are recognized.
  */
-export function isMateGuardHookGroup(group: ClaudeHookGroup): boolean {
+export function isMateOwnedHookGroup(group: ClaudeHookGroup): boolean {
   return mateOwnHookGroupKeys(runtimeClaudePluginRoot(), getClaudePluginRoot()).has(
     hookGroupKey(group),
   );

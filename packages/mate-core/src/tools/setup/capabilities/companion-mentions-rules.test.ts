@@ -1,8 +1,3 @@
-/**
- * The mod evaluates the secret rules mate compiles; these tests hold the two
- * to one answer. mate-core is imported here, in tests only: the mod itself
- * never imports it.
- */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,7 +21,10 @@ import {
   type SecretPolicy,
 } from "../../../runtime";
 
+import { MANAGED_ROOTS } from "../../../lib/orchestrator/companion-git-sync";
+
 import {
+  MANAGED,
   parseContext,
   parsePolicy,
   secretMatch,
@@ -86,7 +84,6 @@ describe("the mod and mate agree on secret files", () => {
       const parsed = parsePolicy(policyDocument({ allowedAgents: ["claude"], secrets: policy }));
       if ("error" in parsed) throw new Error(parsed.error);
       for (const path of paths) {
-        /** The mod is handed `/`-separated paths, in which a `\\` is part of a name. */
         const mod = secretMatch(parsed.policy, path) !== undefined;
         const mate = policy.guardrails && isSecretFile(path, policy, { windows: false });
         expect({ path, secret: mod }).toEqual({ path, secret: mate });
@@ -121,7 +118,6 @@ afterEach(() => {
   for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** A wrapped repository whose companion's `framework.yaml` holds `config`. */
 function wrappedRepo(config: string): { repoRoot: string; companionPath: string } {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mentions-context-")));
   tempRoots.push(root);
@@ -183,4 +179,8 @@ describe("the mod reads what mate session context prints", () => {
     const context = parseContext(printed);
     expect("reason" in context && context.reason).toContain("no mate companion");
   });
+});
+
+test("the mention plugin ranks last the folders mate syncs into every companion", () => {
+  expect(MANAGED).toEqual(MANAGED_ROOTS.map((root) => `${root}/`));
 });

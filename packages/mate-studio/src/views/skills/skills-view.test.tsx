@@ -74,7 +74,6 @@ describe("Skills", () => {
       at('data-skill="mate-archive-change"'),
     );
     expect(markup).toMatch(/data-skill="mate-apply-change"[\s\S]*?Apply change/);
-    // Its group already says it is used by other skills; the row does not repeat it.
     expect(markup).toMatch(/data-skill="mate-grilling"><span[^>]*>mate-grilling<\/span><\/button>/);
     expect(at(">Other skills</h2>")).toBeGreaterThan(at(">Used by other skills</h2>"));
   });

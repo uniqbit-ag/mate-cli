@@ -25,7 +25,6 @@ const shopApi = spec("acme-search", ["acme/shop", "packages/api"], ["acme/shop",
 const loose = spec("acme-legacy");
 const SPECS = [shopWeb, blogWeb, shopApi, loose];
 
-/** A section's capabilities, in order. */
 const listed = (groups: ReturnType<typeof groupSpecs>) =>
   groups.map((group) => [
     group.repository,
@@ -65,7 +64,6 @@ describe("Specs", () => {
     expect(markup).toMatch(
       /<h3[^>]*><span class="font-mono">acme<\/span><\/h3><span[^>]*>1<\/span>/,
     );
-    // No sequence numbers before an Area.
     expect(markup).not.toMatch(/>0?1\.? *<\/span><span class="font-mono">acme/);
     expect(markup).toContain("3 requirements");
     expect(markup).toContain("2 issues");
@@ -360,7 +358,6 @@ describe("Specs actions", () => {
     const show = findAction("show-me")!;
     const specs = [spec("acme-login", ["acme/shop", "acme"])];
 
-    /** The spec's panel, opened from its row. */
     async function openSpec(actions: SpecActionOffer[], capability = "acme-login") {
       const root = router.createRootRoute();
       const route = router.createRoute({

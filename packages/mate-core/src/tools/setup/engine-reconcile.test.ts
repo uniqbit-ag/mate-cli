@@ -90,7 +90,6 @@ async function runPlan(companionPath: string, plugins: (ProviderPlugin | Capabil
   return executeSetupInstallationPlan(ctx, plugins, plan);
 }
 
-/** A Capability shipping a Claude plugin folder, written where Claude would load it. */
 async function pluginFolderCapability(
   id: string,
   root: string,

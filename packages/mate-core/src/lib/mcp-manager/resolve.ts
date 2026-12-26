@@ -6,7 +6,7 @@ import {
   parseHeaderRef,
   type ResolvedMcpServer,
 } from "./types";
-import { isRecord } from "./validate";
+import { isRecord } from "../../runtime/is-record";
 
 function members(section: McpManagerConfig, groups: string[] | undefined): string[] {
   return (groups ?? []).flatMap((group) => section.groups?.[group] ?? []);

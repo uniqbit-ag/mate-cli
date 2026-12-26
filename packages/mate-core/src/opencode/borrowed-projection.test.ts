@@ -8,8 +8,6 @@ import { projectedClone } from "../../test/projected-clone";
 import { readContext, readStalenessLines } from "./companion-policy";
 import { resolveOpenCodeGuidance } from "./projected-guidance";
 
-/** Plain `opencode` in an untouched worktree stays out of scope (share-repository-link-across-worktrees, design Decision 9). */
-
 const roots: string[] = [];
 
 afterEach(() => {

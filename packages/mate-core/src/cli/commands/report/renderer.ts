@@ -1,10 +1,8 @@
-import { reportDataToDocument } from "./adapter";
 import { validateReportDocument } from "./contract";
 import { highlightInline, highlightStyleBlock } from "./highlight";
 import { escapeHTML, renderMarkdownSubset } from "./markdown";
 import { DARK_PALETTE, LIGHT_PALETTE, paletteCss, type ReportPalette } from "./palette";
 import type {
-  ReportData,
   ReportDiagramSection,
   ReportDiffSection,
   ReportDocument,
@@ -17,10 +15,6 @@ import type {
   ReportValue,
 } from "./types";
 
-/**
- * Pinned and integrity-checked, so a CDN cannot serve other code. Offline, the
- * script fails to load and each diagram stays readable as its escaped source.
- */
 export const MERMAID_RUNTIME_URL =
   "https://cdn.jsdelivr.net/npm/mermaid@12.0.0/dist/mermaid.min.js";
 const MERMAID_RUNTIME_INTEGRITY =
@@ -30,13 +24,11 @@ const MERMAID_RUNTIME_ID = "mermaid-runtime";
 
 const CODE_BLOCK_SELECTOR = "pre.report-code";
 
-/** A report with more sections than this carries an index linking to each one. */
 const INDEX_THRESHOLD = 4;
 
 const carriesMermaid = (sections: ReportSection[]): boolean =>
   sections.some((section) => section.type === "diagram" && section.mermaid !== undefined);
 
-/** Diagrams, diffs, and Markdown text can all carry highlighted code. */
 const carriesCode = (sections: ReportSection[]): boolean =>
   sections.some(
     (section) =>
@@ -44,16 +36,6 @@ const carriesCode = (sections: ReportSection[]): boolean =>
       section.type === "diff" ||
       (section.type === "text" && section.format === "markdown"),
   );
-
-type RenderInput = ReportDocument | ReportData;
-
-function isReportDocument(input: RenderInput): input is ReportDocument {
-  return "version" in input;
-}
-
-function normalize(input: RenderInput): ReportDocument {
-  return validateReportDocument(isReportDocument(input) ? input : reportDataToDocument(input));
-}
 
 function valueToString(value: ReportValue): string {
   if (value === null) return "N/A";
@@ -114,7 +96,6 @@ export function inferTone(item: ReportStatus): ReportStatusTone {
   return "neutral";
 }
 
-/** Period, generation time, context, then metadata, as one line of parts. */
 function headerParts(data: ReportDocument): string[] {
   return [
     ...(data.period ? [data.period] : []),
@@ -134,13 +115,6 @@ function renderTable(headers: string[], rows: string[][]): string {
     `| ${row.map((value, index) => value.padEnd(widths[index])).join(" | ")} |`;
   const divider = `| ${widths.map((width) => "-".repeat(width)).join(" | ")} |`;
   return [renderRow(headers), divider, ...rows.map(renderRow)].join("\n");
-}
-
-function emptyTableMessage(title: string): string {
-  const normalized = title.toLowerCase();
-  return normalized === "spending" || normalized === "savings"
-    ? `No ${normalized} data available.`
-    : "No data available.";
 }
 
 const withDetail = (value: string, detail: string | undefined): string =>
@@ -177,7 +151,7 @@ function sectionMarkdown(section: ReportSection): string {
             section.columns,
             section.rows.map((row) => row.map(valueToString)),
           )
-        : emptyTableMessage(section.title);
+        : "No data available.";
     case "statuses":
       return markdownList(
         section.items.map(
@@ -204,8 +178,8 @@ function fence(language: string, content: string): string {
   return `\`\`\`${language}\n${content}\n\`\`\``;
 }
 
-export function renderMarkdown(input: RenderInput): string {
-  const data = normalize(input);
+export function renderMarkdown(input: ReportDocument): string {
+  const data = validateReportDocument(input);
   const parts: string[] = [`# ${data.title}`, headerParts(data).join(" · ")];
   if (data.summary.length) parts.push(`## Summary\n\n${markdownMetrics(data.summary)}`);
   for (const section of data.sections) {
@@ -214,16 +188,14 @@ export function renderMarkdown(input: RenderInput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
-export function renderJSON(input: RenderInput): string {
-  if (!isReportDocument(input)) return JSON.stringify(input, null, 2);
-  return JSON.stringify(normalize(input), null, 2);
+export function renderJSON(input: ReportDocument): string {
+  return JSON.stringify(validateReportDocument(input), null, 2);
 }
 
 function emptyHTML(message: string): string {
   return `<p class="empty">${escapeHTML(message)}</p>`;
 }
 
-/** Every non-empty cell is a number, or a numeric-looking string such as `$12.50` or `1.2M`. */
 const NUMERIC_TEXT = /^[-+]?[$€£]?\d[\d,.]*\s?[KMBT%]?(?:\/[a-z]+)?$/i;
 const PLACEHOLDER_TEXT = new Set(["", "N/A", "n/a", "-", "—"]);
 
@@ -418,14 +390,9 @@ function renderHTMLDiff(section: ReportDiffSection): string {
     .join("");
 }
 
-/** A `classDef`, `style`, or `linkStyle` line that paints with a fixed colour. */
 const FIXED_COLOUR_LINE = /^\s*(?:classDef|style|linkStyle)\s.*\b(?:fill|stroke|color)\s*:/;
 
-/**
- * The dark copy drops fixed colours: a light fill authored for a white page would
- * otherwise sit under the dark scheme's light text and hide every label.
- */
-function darkMermaidSource(source: string): string {
+function withoutFixedColours(source: string): string {
   return source
     .split("\n")
     .filter((line) => !FIXED_COLOUR_LINE.test(line))
@@ -436,7 +403,7 @@ function renderHTMLDiagram(section: ReportDiagramSection): string {
   if (section.mermaid === undefined) {
     return `<pre class="report-code report-diagram-text">${escapeHTML(section.text)}</pre>`;
   }
-  const dark = darkMermaidSource(section.mermaid);
+  const dark = withoutFixedColours(section.mermaid);
   const darkAttribute = dark === section.mermaid ? "" : ` data-dark-source="${escapeHTML(dark)}"`;
   return `<div class="report-diagram"><pre class="mermaid"${darkAttribute}>${escapeHTML(section.mermaid)}</pre></div>`;
 }
@@ -453,7 +420,7 @@ function renderHTMLSectionBody(section: ReportSection): string {
     case "table":
       return section.rows.length
         ? renderHTMLTable(section.columns, section.rows)
-        : emptyHTML(emptyTableMessage(section.title));
+        : emptyHTML("No data available.");
     case "statuses":
       return section.items.length
         ? renderHTMLStatuses(section.items)
@@ -481,14 +448,12 @@ function renderHTMLIndex(sections: ReportSection[]): string {
   return `\n    <nav class="report-index interactive-only" aria-label="Sections"><ol>${links}</ol></nav>`;
 }
 
-/** The kit's symbol: the Ink bar follows the text colour, the three blocks the accent. */
 const MATE_SYMBOL = `<svg class="report-symbol" viewBox="0 0 256 256" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M36 16H144V240H36A20 20 0 0 1 16 220V36A20 20 0 0 1 36 16Z"/><path class="report-symbol-accent" d="M160 16H220A20 20 0 0 1 240 36V80H160Z M160 96H240V160H160Z M160 176H240V220A20 20 0 0 1 220 240H160Z"/></svg>`;
 
 const PRINT_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>`;
 
 const PRINT_LABEL = "Print / Save as PDF";
 
-/** Mermaid theme variables for one report palette; notes stay neutral, not mermaid yellow. */
 function mermaidThemeVariables(palette: ReportPalette, darkMode: boolean): Record<string, unknown> {
   return {
     darkMode,
@@ -510,7 +475,6 @@ function mermaidThemeVariables(palette: ReportPalette, darkMode: boolean): Recor
 
 const NODE_SHAPES = ["rect", "polygon", "circle", "ellipse", "path"];
 
-/** Node classes an author can apply with `class` or `:::` instead of fixing a colour. */
 function mermaidClassCss(palette: ReportPalette): string {
   const classes: [name: string, fill: string, stroke: string][] = [
     ["added", palette.addBg, palette.ok],
@@ -525,12 +489,6 @@ function mermaidClassCss(palette: ReportPalette): string {
     .join(" ");
 }
 
-/**
- * Draws every diagram twice, in the light and the dark palette, one diagram at a time.
- * CSS then shows the copy for the active scheme and always the light copy in print, so
- * neither a scheme switch nor printing has to wait for a redraw. A diagram that fails
- * to render keeps showing its escaped source.
- */
 const MERMAID_INIT = `(() => {
     const mermaid = window.mermaid;
     if (!mermaid) return;
@@ -573,23 +531,13 @@ const MERMAID_INIT = `(() => {
     })();
   })();`;
 
-/**
- * Runs before the styles apply: `?scheme=light` or `?scheme=dark` pins the colour scheme
- * through `data-scheme` on `<html>`; any other value leaves the browser preference in charge.
- */
 const SCHEME_SCRIPT = `(function () {
     var scheme = new URLSearchParams(location.search).get("scheme");
     if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
   })();`;
 
-export function renderHTML(input: RenderInput): string {
-  const data = normalize(input);
-  const legacy = isReportDocument(input) ? undefined : input;
-
-  const repositoryAttributes = legacy
-    ? ` data-working-repository="${escapeHTML(legacy.workingRepoPath)}" data-companion-repository="${escapeHTML(legacy.companionRepoPath)}"`
-    : "";
-
+export function renderHTML(input: ReportDocument): string {
+  const data = validateReportDocument(input);
   const meta = headerParts(data)
     .map((part) => `<span>${escapeHTML(part)}</span>`)
     .join("");
@@ -617,7 +565,7 @@ export function renderHTML(input: RenderInput): string {
   </style>${codeStyles}
 </head>
 <body>
-  <main class="report" data-report-version="${data.version}"${repositoryAttributes}>
+  <main class="report" data-report-version="${data.version}">
     <header class="report-header">
       <div class="report-heading">
         ${MATE_SYMBOL}

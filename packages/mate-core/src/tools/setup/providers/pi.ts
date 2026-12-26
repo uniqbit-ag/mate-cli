@@ -5,7 +5,6 @@ import {
   teardownAgentsMdGuidance,
 } from "./agents-md-guidance";
 
-/** pi reads the companion `AGENTS.md`, so mate's guidance block lives there. */
 export function createPiPlugin(): ProviderPlugin {
   return {
     id: "pi",

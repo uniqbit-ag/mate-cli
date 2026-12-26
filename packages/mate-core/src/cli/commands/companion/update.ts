@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import semver from "semver";
+
 import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
@@ -9,7 +11,7 @@ import {
   type StartupProgressController,
 } from "../../../lib/components/startup-progress";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
-import { writeEngineFloor } from "../../../lib/orchestrator/engine-floor";
+import { readEngineRange, writeEngineFloor } from "../../../lib/orchestrator/engine-floor";
 import {
   refreshWorkingClaudeLinks,
   type LinkRefreshResult,
@@ -37,6 +39,7 @@ import { defaultGitOps, type GitOps } from "../artifact/finish/git";
 import { resolveCompanionPath } from "./tui";
 import { errorMessage } from "../../../runtime/error-message";
 import { frameworkConfigPath } from "../../../runtime/framework";
+import { errnoCode } from "../../../runtime/errno";
 
 /** Snapshot marker for a changed path that no longer exists on disk. */
 export const DELETED = "<deleted>";
@@ -79,9 +82,15 @@ async function snapshotPath(companionPath: string, relativePath: string): Promis
     await hashTree(absolute, hash, ".");
     return hash.digest("hex");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return DELETED;
+    if (errnoCode(error) === "ENOENT") return DELETED;
     throw error;
   }
+}
+
+export interface SyncedCompanion {
+  companionPath: string;
+  config: FrameworkConfig;
+  report: ManagedOutputReport;
 }
 
 export interface CompanionUpdateDeps {
@@ -89,14 +98,15 @@ export interface CompanionUpdateDeps {
   resolveProjectedCompanionPath: (cwd: string) => string | undefined;
   getCurrentVersion: () => string;
   fetchLatestVersion: () => Promise<string>;
+  readEngineRange: (companionPath: string) => Promise<string | undefined>;
   loadConfig: (companionPath: string) => Promise<FrameworkConfig>;
   syncCompanionFiles: (
     companionPath: string,
     config: FrameworkConfig,
     options: CompanionSyncOptions,
-  ) => Promise<ManagedOutputReport>;
+  ) => Promise<SyncedCompanion>;
   /** Removes the Mate skill copies the managed `.gitignore` lists from the index; returns their paths. */
-  untrackSkillCopies: (companionPath: string, config: FrameworkConfig) => Promise<string[]>;
+  untrackSkillCopies: (synced: SyncedCompanion) => Promise<string[]>;
   /** Returns true when the file was rewritten. */
   writeEngineFloor: (companionPath: string, range: string) => Promise<boolean>;
   /** Re-links the companion's Claude skills and commands into its wrapped Working Repositories. */
@@ -119,12 +129,14 @@ export const companionUpdateDeps: CompanionUpdateDeps = {
     resolveCompanionRuntime(process.env, cwd).context.companionPath || undefined,
   getCurrentVersion,
   fetchLatestVersion,
+  readEngineRange,
   loadConfig: (companionPath) => new ConfigStore(frameworkConfigPath(companionPath)).load(),
-  /** The Claude plugin folders it gathers are for a launch; an update ignores them. */
   async syncCompanionFiles(companionPath, config, options) {
-    return (await syncCompanionFiles(companionPath, config, undefined, options)).managedOutput;
+    const { managedOutput } = await syncCompanionFiles(companionPath, config, undefined, options);
+    return { companionPath, config, report: managedOutput };
   },
-  untrackSkillCopies: untrackManagedSkillCopies,
+  untrackSkillCopies: ({ companionPath, config }) =>
+    untrackManagedSkillCopies(companionPath, config),
   writeEngineFloor,
   refreshWorkingClaudeLinks,
   hasSkillsLock: (companionPath) =>
@@ -159,8 +171,20 @@ export async function snapshotChangedPaths(
   return before;
 }
 
+type PreexistingPathOutcome = "kept" | "written" | "overwritten" | "conflict";
+
+function preexistingPathOutcome(
+  owner: ManagedOutputOwner | undefined,
+  unchanged: boolean,
+  isUntrackedSkillCopy: boolean,
+): PreexistingPathOutcome {
+  if (owner === "mate") return unchanged ? "written" : "overwritten";
+  if (owner === "openspec" || isUntrackedSkillCopy) return "written";
+  return unchanged ? "kept" : "conflict";
+}
+
 /**
- * Paths the update wrote, and the subset that already carried local edits (design D4).
+ * Paths the update wrote, and the subset that already carried local edits.
  * `untracked` skill copies are Mate output: committed as deletions, never a conflict.
  */
 export async function diffChangedPaths(
@@ -184,16 +208,11 @@ export async function diffChangedPaths(
     }),
   );
   for (const { changed, owner, unchanged } of preexisting) {
-    if (removals.has(changed)) {
-      written.push(changed);
-      if (owner === "mate" && !unchanged) overwritten.push(changed);
-      continue;
-    }
-    // Reported output is committed even when a local edit preceded the sync.
-    if (!owner && unchanged) continue;
+    const outcome = preexistingPathOutcome(owner, unchanged, removals.has(changed));
+    if (outcome === "kept") continue;
     written.push(changed);
-    if (owner === "openspec" || (owner === "mate" && unchanged)) continue;
-    (owner === "mate" ? overwritten : conflict).push(changed);
+    if (outcome === "overwritten") overwritten.push(changed);
+    if (outcome === "conflict") conflict.push(changed);
   }
   return {
     written: written.toSorted(),
@@ -212,7 +231,6 @@ function listPaths(paths: string[]): string {
   return paths.map((changed) => `  ${changed}`).join("\n");
 }
 
-/** Version precondition; returns the running version when the update may proceed. */
 async function checkVersion(progress: StartupProgressController): Promise<string | undefined> {
   const current = companionUpdateDeps.getCurrentVersion();
   if (isCanaryVersion(current)) {
@@ -246,6 +264,41 @@ async function checkVersion(progress: StartupProgressController): Promise<string
     return undefined;
   }
   return current;
+}
+
+/** Whether `range` excludes `version` and admits a newer one. */
+function requiresNewer(range: string, version: string): boolean {
+  return (
+    semver.validRange(range) !== null &&
+    !semver.satisfies(version, range) &&
+    !semver.gtr(version, range)
+  );
+}
+
+/** `part` without the versions below `version`, which it admits. */
+function raisedPart(part: string, version: string): string {
+  const comparators = new semver.Range(part).set.find((set) =>
+    set.every((comparator) => comparator.test(version)),
+  )!;
+  const pinned = comparators.some(({ operator, value }) => operator === "" && value !== "");
+  if (pinned) return version;
+  const upper = comparators.filter(({ operator }) => operator.startsWith("<"));
+  return [`>=${version}`, ...upper.map(({ value }) => value)].join(" ");
+}
+
+/** The range that replaces `range`: `>=version`, except that a gap before a later `||` part stays excluded. */
+function updatedEngineRange(range: string | undefined, version: string): string {
+  const floor = `>=${version}`;
+  if (range === undefined || semver.validRange(range) === null) return floor;
+  const parts = range
+    .split("||")
+    .map((part) => part.trim())
+    .filter((part) => !semver.gtr(version, part));
+  if (parts.every((part) => semver.satisfies(version, part))) return floor;
+  const raised = parts.map((part) =>
+    semver.satisfies(version, part) ? raisedPart(part, version) : part,
+  );
+  return raised.includes(floor) ? floor : raised.join(" || ");
 }
 
 async function commitAndPush(
@@ -296,6 +349,7 @@ async function commitAndPush(
  * @description Regenerates the companion's Mate-managed files and skills with
  * the newest stable Mate, raises `engines.mate` to match, and offers to commit
  * and push exactly the files the update wrote.
+ * @remarks Exits 1 and writes nothing when `engines.mate` excludes the running version and admits a newer one.
  */
 export async function runCompanionUpdateCommand(argv: string[]): Promise<void> {
   const yes = readOptions("companion update", argv).has("--yes");
@@ -338,30 +392,47 @@ async function updateCompanion(
   }
 
   let config: FrameworkConfig;
+  try {
+    const loaded = await progress.step("config", "Reading companion config", async () => {
+      const range = await companionUpdateDeps.readEngineRange(companionPath);
+      if (range !== undefined && requiresNewer(range, version)) return { required: range };
+      return { config: await companionUpdateDeps.loadConfig(companionPath) };
+    });
+    if (loaded.config === undefined) {
+      progress.stop();
+      print.error(
+        [
+          `this companion requires ${FRAMEWORK_NAME} ${loaded.required}, but the newest stable version is ${version}.`,
+          `  Update the companion once a stable ${FRAMEWORK_NAME} meets or passes that range; nothing was changed.`,
+        ].join("\n"),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    config = loaded.config;
+  } catch (error) {
+    progress.stop();
+    print.error(`could not read the companion config: ${errorMessage(error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
   let report: ManagedOutputReport;
   let untracked: string[];
   try {
-    ({ config, report, untracked } = await progress.step(
-      "sync",
-      "Syncing companion files",
-      async () => {
-        const loaded = await companionUpdateDeps.loadConfig(companionPath);
-        // Only this command and setup regenerate OpenSpec output; launches leave it alone.
-        const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, loaded, {
-          regenerateOpenSpec: true,
-        });
-        // After the sync wrote the managed `.gitignore`; a declined commit leaves the removals staged.
-        const removed = await companionUpdateDeps.untrackSkillCopies(companionPath, loaded);
-        return { config: loaded, report: synced, untracked: removed };
-      },
-    ));
+    ({ report, untracked } = await progress.step("sync", "Syncing companion files", async () => {
+      const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, config, {
+        regenerateOpenSpec: true,
+      });
+      const removed = await companionUpdateDeps.untrackSkillCopies(synced);
+      return { report: synced.report, untracked: removed };
+    }));
   } catch (error) {
     progress.stop();
     print.error(`companion file synchronization failed: ${errorMessage(error)}`);
     process.exitCode = 1;
     return;
   }
-  // The reports, the skills refresh and the commit confirm below own the terminal.
   progress.stop();
 
   if (await companionUpdateDeps.hasSkillsLock(companionPath)) {
@@ -372,11 +443,11 @@ async function updateCompanion(
     }
   }
 
-  // Working Repositories are outside the companion, so their links never join its commit.
   reportLinkRefresh(await companionUpdateDeps.refreshWorkingClaudeLinks(companionPath, config));
 
   try {
-    await companionUpdateDeps.writeEngineFloor(companionPath, `>=${version}`);
+    const range = await companionUpdateDeps.readEngineRange(companionPath);
+    await companionUpdateDeps.writeEngineFloor(companionPath, updatedEngineRange(range, version));
   } catch (error) {
     print.error(`could not set engines.${FRAMEWORK_NAME}: ${errorMessage(error)}`);
     process.exitCode = 1;

@@ -29,8 +29,6 @@ describe("collectManagedGitignoreEntries with declared plugins", () => {
     expect(entries.some((entry) => entry.includes("plugins.lock.yaml"))).toBe(false);
     expect(entries.some((entry) => entry.includes("package.json"))).toBe(false);
     expect(entries.some((entry) => entry.includes("package-lock.json"))).toBe(false);
-    // The workspace's node_modules is covered by the baseline node_modules/
-    // rule below, not a plugin-specific entry.
     expect(entries.some((entry) => entry.includes("dependencies/plugins"))).toBe(false);
   });
 

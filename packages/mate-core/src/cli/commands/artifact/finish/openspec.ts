@@ -43,11 +43,13 @@ async function pathExists(candidate: string): Promise<boolean> {
   }
 }
 
-/**
- * The publication commit's exact scope. The active-change path is included only when it
- * is gone from disk — that absence IS the deletion archiving produced. A path that still
- * exists belongs to a same-name change started after archiving, which is unrelated work.
- */
+async function archivingRemovedActiveChange(
+  companionPath: string,
+  activeRelative: string,
+): Promise<boolean> {
+  return !(await pathExists(path.join(companionPath, activeRelative)));
+}
+
 async function commitPathsForArchive(
   companionPath: string,
   name: string,
@@ -55,22 +57,21 @@ async function commitPathsForArchive(
 ): Promise<string[]> {
   const archiveRelative = `${ARCHIVE_RELATIVE_DIR}/${anchorName}`;
   const activeRelative = `${CHANGES_RELATIVE_DIR}/${name}`;
-  // Changes without delta specs still commit their active deletion and archive.
   const canonicalSpecs = await deltaSpecs(path.join(companionPath, archiveRelative));
   return [
-    ...((await pathExists(path.join(companionPath, activeRelative))) ? [] : [activeRelative]),
+    ...((await archivingRemovedActiveChange(companionPath, activeRelative))
+      ? [activeRelative]
+      : []),
     archiveRelative,
     ...canonicalSpecs.map((spec) => spec.canonical),
   ];
 }
 
-/** Why an archive's delivery keeps it unpublished, or null when it may be published. */
 async function deliveryHold(companionPath: string, anchorName: string): Promise<string | null> {
   const delivery = await readDeliveryState(path.join(archiveDirOf(companionPath), anchorName));
   if (delivery.error) return `mate: refusing to publish ${anchorName}: ${delivery.error}`;
   if (isPublishable(delivery.status)) return null;
   const waiting = delivery.unsettled.length > 0 ? ` (${delivery.unsettled.join(", ")})` : "";
-  // The dated anchor, since a bare name resolves to an active change or the newest archive.
   const [missing] = delivery.missing;
   const remedy = missing
     ? `Its scopes name ${delivery.missing.join(", ")} without a delivery; record each with \`mate artifact link ${anchorName} --repository ${missing} --branch <branch>\` or \`--not-applicable <reason>\`, then publish.`
@@ -78,11 +79,7 @@ async function deliveryHold(companionPath: string, anchorName: string): Promise<
   return `mate: ${anchorName} is held back: its delivery is ${delivery.status}${waiting}. ${remedy}`;
 }
 
-/**
- * Per-run memo of each archive's canonical specs, delivery hold, and the pending archives.
- * None changes the answer while a run publishes: a published archive was not held, so it
- * never held another back. `publish --all` thus reads each archive and Git status once.
- */
+/** Per-run memo of each archive's canonical specs, delivery hold, and the pending archives. */
 export interface PublicationHoldCache {
   specs: Map<string, Promise<string[]>>;
   holds: Map<string, Promise<string | null>>;
@@ -104,8 +101,7 @@ function memo<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promis
 
 /**
  * The merge gate, whoever asks: an archive whose delivery is not settled stays unpublished,
- * and so does one sharing a canonical spec with a pending held-back archive, since its
- * commit would carry that archive's unmerged requirements along. Null when publishable.
+ * and so does one sharing a canonical spec with a pending held-back archive. Null when publishable.
  */
 export async function publicationHold(
   companionPath: string,
@@ -163,25 +159,16 @@ async function resolved(
   };
 }
 
-/** Spec ids named individually before the remainder collapses into a count. */
 const SPEC_LABEL_LIMIT = 3;
 
-/** `openspec/specs/<id>/...` -> `<id>`: the capability directory is the spec's identity. */
 function specId(candidate: string): string {
   return candidate.slice(`${SPECS_RELATIVE_DIR}/`.length).split("/")[0];
 }
 
-/** Unique ids in path order, so anchor and subject always name the same specs. */
 function specIds(paths: string[]): string[] {
   return [...new Set(paths.map(specId))];
 }
 
-/**
- * The spec ids a publication ships, as `<a>+<b>+<c>+<n>-more`. A dated anchor alone
- * says when a publication ran but never what it shipped; naming the specs makes the anchor
- * readable, and the cap keeps a wide sync from growing an unbounded name. Empty for an
- * empty publication, which then anchors on its date.
- */
 function specLabel(paths: string[]): string {
   const ids = specIds(paths);
   const named = ids.slice(0, SPEC_LABEL_LIMIT);
@@ -189,7 +176,6 @@ function specLabel(paths: string[]): string {
   return [...named, ...(remaining > 0 ? [`${remaining}-more`] : [])].join("+");
 }
 
-/** Commit subject for a spec publication; it belongs to no change, so it names specs, never an anchor. */
 function specCommitSubject(paths: string[]): string {
   const ids = specIds(paths);
   const named = ids.slice(0, SPEC_LABEL_LIMIT);
@@ -199,7 +185,6 @@ function specCommitSubject(paths: string[]): string {
   return `chore(openspec): sync canonical specs (${listed})`;
 }
 
-/** Working-tree reads a spec publication needs; nothing here mutates the repository. */
 export type SpecDriftGit = Pick<GitOps, "changedPaths" | "changedPathKinds">;
 
 export type DriftResolution = { ok: true; paths: string[] } | { ok: false; message: string };
@@ -208,8 +193,7 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** Local calendar date as `YYYY-MM-DD`. */
-function calendarDate(now: Date): string {
+function localCalendarDate(now: Date): string {
   return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
 }
 
@@ -261,13 +245,8 @@ export async function resolveDriftedSpecs(
 }
 
 /**
- * The spec publication finisher. Its target is already resolved by
- * {@link resolveDriftedSpecs}, because an empty drift set is a clean no-op rather than a
- * refusal and the engine's resolve step can only succeed or fail.
- *
- * This is the one publication unit that computes its own anchor: it has no archive
- * directory to read one from. The anchor is the calendar date plus the {@link specLabel}
- * of the specs it ships; it names the publication in results and creates no tag.
+ * Publishes `paths` as {@link resolveDriftedSpecs} resolved them. The anchor is the local
+ * calendar date plus up to three spec ids, as `<date>-<a>+<b>+<c>+<n>-more`; no tag is created.
  */
 export function openspecSpecsFinisher(
   paths: string[],
@@ -281,7 +260,7 @@ export function openspecSpecsFinisher(
     },
     async resolve() {
       const label = specLabel(paths);
-      const anchorName = `${calendarDate(now())}${label === "" ? "" : `-${label}`}`;
+      const anchorName = `${localCalendarDate(now())}${label === "" ? "" : `-${label}`}`;
       const publication: Produced = {
         anchorName,
         commitPaths: paths,
@@ -293,17 +272,6 @@ export function openspecSpecsFinisher(
   };
 }
 
-/**
- * The openspec artifact finisher: resolution of an already-archived change
- * and a commit scoped to `openspec/`. Validation and
- * completeness belong to `openspec archive`, which performs both and is the only step
- * that can — an archived change is neither validatable nor listed as active.
- *
- * Resolution reads the dated `openspec/changes/archive/` directory names openspec
- * actually created, so a change publication's anchor is never a computed date and archived
- * prose is never read. Spec publications are the documented exception: having no archive
- * directory to read a date from, {@link openspecSpecsFinisher} computes one.
- */
 export function openspecFinisher(contextOrPath: FinishContext | string): ArtifactFinisher {
   const context: FinishContext =
     typeof contextOrPath === "string"
@@ -318,7 +286,6 @@ export function openspecFinisher(contextOrPath: FinishContext | string): Artifac
       return hasOpenspecCapability(capabilities);
     },
     async resolve(target) {
-      /** A path-like target names no archive; refuse before touching the filesystem. */
       if (!isChangeName(target)) {
         return {
           ok: false,
@@ -327,7 +294,6 @@ export function openspecFinisher(contextOrPath: FinishContext | string): Artifac
       }
       const anchor = parseAnchor(target);
 
-      /** A dated anchor names exactly one directory; no name matching can widen it. */
       if (anchor) {
         if (!(await pathIsDirectory(path.join(archiveDirOf(companionPath), target)))) {
           return {
@@ -349,7 +315,6 @@ export function openspecFinisher(contextOrPath: FinishContext | string): Artifac
             : `mate: no submitted or archived change matches "${target}". Submit it first with \`mate artifact submit ${target}\`, or pass a dated archive anchor.`,
         };
       }
-      /** Two archives, no tiebreaker: picking one would publish an anchor nobody chose. */
       if (matches.length > 1) {
         return {
           ok: false,

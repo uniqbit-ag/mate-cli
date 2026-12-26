@@ -16,7 +16,6 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-/** Every launch variable cleared: `hasLaunchEnvironment` counts any of them as a launch. */
 function noLaunchEnvironment(): Record<string, string | undefined> {
   return Object.fromEntries(Object.values(MATE_ENV).map((name) => [name, undefined]));
 }
@@ -43,7 +42,6 @@ async function fixture() {
   return { root, repo, companion, context };
 }
 
-/** The text OpenCode's middleware throws for the equivalent call. */
 async function openCodeRefusal(
   context: CompanionContext,
   tool: string,

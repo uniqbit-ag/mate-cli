@@ -1,5 +1,6 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { DELETE_TRASH_COMMAND, deleteTrash } from "../lib/workset/trash";
 import { isManagedRuntime } from "../runtime/agent-runtimes";
 import {
   enforceUpdateIfRequired,
@@ -16,6 +17,7 @@ import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
 import { printsFrictionJson, runFrictionCommand } from "./commands/friction";
 import { runLaunchCommand } from "./commands/launch/launch";
+import { runMcpCommand } from "./commands/mcp";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
@@ -53,7 +55,8 @@ import { findServiceCommand } from "../tools/setup/service-registry";
 import { print } from "./print";
 import { findCommandHelp } from "./command-catalog";
 import { completionScripts } from "./completion/scripts";
-import { checkOptions, commandWords, OptionError, readOptions } from "./options";
+import { reportCommandFailure } from "./command-failure";
+import { checkOptions, commandWords, readOptions } from "./options";
 import {
   allCommandUsage,
   closestCommandHelp,
@@ -66,6 +69,8 @@ import {
 export interface GateNeeds {
   /** Block the command while an enforced update is pending. */
   updateGuard?: boolean;
+  /** Skip the update banner, which would otherwise count as the day's showing. */
+  noUpdateNotice?: boolean;
   /** Block the command when the current directory resolves to a hub root. */
   notHubRoot?: boolean;
   /** Block the command when the current directory resolves to a companion root. */
@@ -128,6 +133,14 @@ const FRICTION_GATE_NEEDS = new Map<string | undefined, GateNeeds>([
   ["report", { companion: true }],
 ]);
 
+function isUserPluginInstall(args: string[]): boolean {
+  try {
+    return readOptions("plugin install", args).has("--user");
+  } catch {
+    return false;
+  }
+}
+
 function refuseUnknownCommand(word: string): void {
   const [error, ...rest] = unknownCommandLines(word);
   print.error(error!, rest.join("\n"));
@@ -160,7 +173,8 @@ function printHelp(words: readonly string[]): void {
   const group = closestCommandHelp(words);
   if (!group) return refuseUnknownCommand(command);
   const rest = words.slice(1).join(" ");
-  print.error(`Unknown ${command} command: ${rest}`, unknownSubcommandHelp(rest, command, group));
+  const list = findCommandHelp(command)?.group ? undefined : group;
+  print.error(`Unknown ${command} command: ${rest}`, unknownSubcommandHelp(rest, command, list));
   process.exitCode = 1;
 }
 
@@ -169,15 +183,16 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   try {
     await dispatch(argv, deps);
   } catch (error) {
-    if (!(error instanceof OptionError)) throw error;
-    print.error(error.message, error.hint);
-    process.exitCode = 1;
+    if (!reportCommandFailure(error)) throw error;
   }
 }
 
 async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   const [, , command, subcommand, ...rest] = argv;
-  const helpRequest = command !== undefined && asksForHelp(command, argv.slice(3));
+  // Started detached by worktree cleanup: no gate, option check or output.
+  if (command === DELETE_TRASH_COMMAND && subcommand) return deleteTrash(subcommand);
+  const helpRequest =
+    command !== undefined && asksForHelp(command, optionArgs(command, argv.slice(3)));
 
   /**
    * A Claude plugin asks this on every mention of a plain session. It changes
@@ -288,7 +303,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       if (!skipsBackgroundCheck) scheduleBackgroundCheck(updateStore);
       const updateRequired = needs.updateGuard && (await enforceUpdateIfRequired(updateStore));
       if (updateRequired) return updateRequired;
-      await showUpdateBannerIfAvailable(updateStore);
+      if (!needs.noUpdateNotice) await showUpdateBannerIfAvailable(updateStore);
     }
 
     if (needs.notHubRoot || needs.notCompanionRoot) {
@@ -318,6 +333,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
             if ((await deps.inspectInstallPreflight()).ok) return undefined;
           } catch {}
         }
+        if (preflight.installCannotFix) return preflight.reason;
         return `${preflight.reason ?? "installation is incomplete"}\nRun \`${FRAMEWORK_NAME} install\` before continuing.`;
       }
     }
@@ -360,7 +376,8 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       // the same gating as `install` — an unambiguous companion (hubs pass
       // trivially), but must stay runnable when installation is otherwise
       // incomplete.
-      if (!(await gate({ companion: true }))) return;
+      const userInstall = subcommand === "install" && isUserPluginInstall(rest);
+      if (!(await gate(userInstall ? { updateGuard: true } : { companion: true }))) return;
       await runPluginCommand(subcommand, rest);
       return;
     case "artifact":
@@ -458,8 +475,12 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       if (!(await gate({ updateGuard: true, companion: true, install: true }))) return;
       await runCapCommand(subcommand, rest);
       return;
-    case "update":
+    case "mcp":
       if (!(await gate({}))) return;
+      runMcpCommand();
+      return;
+    case "update":
+      if (!(await gate({ noUpdateNotice: true }))) return;
       await runUpdateCommand(argv.slice(3));
       return;
     case "working":

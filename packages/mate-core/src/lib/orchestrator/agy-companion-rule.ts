@@ -15,7 +15,7 @@ export interface AgyCompanionRuleInput {
   repository: LinkedRepository;
   capabilities: CapabilityConfig[];
   allowedAgents: string[];
-  /** The runtime directory's wrapper bin; injectable for tests. */
+  /** The runtime directory's wrapper bin. */
   wrapperBinPath?: string;
   /** The companion `AGENTS.md`; read from disk when absent. */
   agentsMd?: string;
@@ -29,7 +29,6 @@ function readAgentsMd(companionPath: string): string {
   }
 }
 
-/** The longest prefix of `text` within `bytes` UTF-8 bytes, never splitting a character. */
 function truncateUtf8(text: string, bytes: number): string {
   const encoded = Buffer.from(text, "utf8");
   if (encoded.length <= bytes) return text;

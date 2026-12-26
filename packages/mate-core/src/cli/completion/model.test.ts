@@ -60,6 +60,7 @@ describe("the value of a placeholder", () => {
         "<event-id>",
         "<host>",
         "<id>",
+        "<kind>",
         "<minutes>",
         "<n>",
         "<name>",

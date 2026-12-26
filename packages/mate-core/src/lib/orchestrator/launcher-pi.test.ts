@@ -39,7 +39,6 @@ const prepared: string[] = [];
 const tempRoots: string[] = [];
 const spies: Array<{ mockRestore: () => void }> = [];
 
-/** The extension entry ships with a later part of the package; the launch only needs it to exist. */
 async function bundledExtensionRoot(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "launcher-pi-assets-"));
   tempRoots.push(root);

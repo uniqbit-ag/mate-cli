@@ -40,12 +40,10 @@ export type MateTuiPluginModule = {
   setup(api: MateTuiApi): void | (() => void) | Promise<void | (() => void)>;
 };
 
-/** A background sync finishes after the first render; the lines must follow it. */
 export const STALENESS_POLL_MS = 5_000;
 
 type SessionNotes = { lines: string[] };
 
-/** The `mate v<version>` line uses the brand accent, which reads on light and dark themes alike. */
 export const MATE_VERSION_COLOR = BRAND_ACCENT;
 const MATE_VERSION = process.env.MATE_VERSION ?? mateVersion();
 
@@ -88,7 +86,6 @@ function SessionContext({
   });
 }
 
-/** Polls the session lines; the startup lines raise one toast, each later line its own. */
 function setup(api: MateTuiApi): (() => void) | undefined {
   const context = readContext();
   if (!context.companionPath || !context.repositoryPath) {

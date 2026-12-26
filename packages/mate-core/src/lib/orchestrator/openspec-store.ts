@@ -6,16 +6,14 @@ import { parse as parseYaml } from "yaml";
 
 import { pathIsDirectory } from "../fs-utils";
 import { runOpenSpec } from "../openspec-cli";
+import { errnoCode } from "../../runtime/errno";
+import { isRecord } from "../../runtime/is-record";
 
 /**
  * The Companion Repository as an OpenSpec store. OpenSpec reports the Working
  * Repository as an edit root only when the CLI runs inside a project whose
  * `openspec/config.yaml` declares a registered store, so the store has to be
  * registered before any pointer may name it.
- *
- * Registration is checked by reading OpenSpec's registry file, never by
- * spawning: the check runs on every session refresh. The CLI is spawned only to
- * register, which OpenSpec answers authoritatively.
  */
 
 /** OpenSpec's one id grammar, shared by store and change ids. */
@@ -23,7 +21,6 @@ const KEBAB_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const STORE_METADATA_FILE = path.join(".openspec-store", "store.yaml");
 
-/** Injectable so the suite never touches the developer's registry; the CLI is `openSpecCliDeps`. */
 export const openSpecStoreDeps = {
   env: (): NodeJS.ProcessEnv => process.env,
   platform: (): NodeJS.Platform => process.platform,
@@ -40,10 +37,6 @@ export type StoreRegistration =
   | { state: "written" | "current"; id: string }
   | { state: "skipped"; reason: string };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 async function canonicalPath(candidate: string): Promise<string> {
   return fs.realpath(candidate).catch(() => path.resolve(candidate));
 }
@@ -57,8 +50,8 @@ function sanitizeStoreId(name: string): string {
 
 /**
  * The id a registration already recorded beside the companion, else the
- * companion folder name made into a valid id. Machine-local on purpose: no
- * artifact embeds it, and a committed one would collide across clones.
+ * companion folder name made into a valid id. Machine-local: no artifact
+ * embeds it.
  */
 export async function deriveStoreId(companionPath: string): Promise<string> {
   const metadata = await fs
@@ -123,9 +116,7 @@ export async function checkStoreRegistration(
   try {
     content = await fs.readFile(registryPath(), "utf8");
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT"
-      ? { state: "absent" }
-      : { state: "unreadable" };
+    return errnoCode(error) === "ENOENT" ? { state: "absent" } : { state: "unreadable" };
   }
   let registry: unknown;
   try {

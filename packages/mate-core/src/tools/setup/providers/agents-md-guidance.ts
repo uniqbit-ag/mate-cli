@@ -6,7 +6,6 @@ import type { SetupContext } from "../plugin";
 import { isSharedSkillRootActive } from "./agents-skill-root";
 import { getSetupRootTemplates } from "./utils";
 
-/** Where a provider that reads the companion `AGENTS.md` hosts Mate's guidance. */
 export function companionAgentsMdPath(ctx: SetupContext): string {
   return path.join(ctx.companionPath, "AGENTS.md");
 }
@@ -33,7 +32,5 @@ export async function teardownAgentsMdGuidance(
   try {
     const content = await fs.readFile(agentsMdPath, "utf8");
     if (!content.trim()) await fs.unlink(agentsMdPath);
-  } catch {
-    /* not present */
-  }
+  } catch {}
 }

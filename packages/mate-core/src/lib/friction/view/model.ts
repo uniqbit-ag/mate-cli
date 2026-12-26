@@ -10,7 +10,6 @@ export function frictionViewDays(value: unknown): FrictionViewDays | undefined {
   return FRICTION_VIEW_DAYS.find((days) => String(days) === String(value));
 }
 
-/** A fingerprint's Friction State with what later events tell about it, derived on read. */
 export interface FrictionGroupState extends FrictionState {
   /** Events of the period later than the mark. */
   eventsSince: number;
@@ -28,7 +27,6 @@ export interface FrictionGroup {
   subjectType: SubjectType;
   events: number;
   sessions: number;
-  /** The highest event count within one session. */
   maxPerSession: number;
   firstSeen: string;
   lastSeen: string;

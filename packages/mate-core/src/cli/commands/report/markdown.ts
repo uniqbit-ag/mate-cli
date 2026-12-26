@@ -30,7 +30,6 @@ export function escapeHTML(value: string): string {
 const SAFE_URL = /^https?:\/\/\S+$/i;
 const CHARACTER_REFERENCE = /&#?\w+;/;
 
-/** Link only a literal http(s) destination as written, never one spelled with references. */
 function isSafeLink(token: Tokens.Link): boolean {
   return (
     token.title == null &&
@@ -100,6 +99,5 @@ function renderBlock(token: Token): string {
 }
 
 export function renderMarkdownSubset(source: string): string {
-  // GFM off: tables, strikethrough, and bare-URL autolinks never tokenize.
   return renderBlocks(new Lexer({ gfm: false }).lex(source));
 }

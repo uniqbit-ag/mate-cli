@@ -1,6 +1,5 @@
 import { cn } from "../lib/cn";
 
-/** The colour the current step takes: its state, in the Meaning-Only palette. */
 export type PathTone = "accent" | "warn" | "why" | "bad";
 
 const BAR: Record<PathTone, string> = {
@@ -24,7 +23,6 @@ const LABEL: Record<PathTone, string> = {
   bad: "text-bad",
 };
 
-/** `current` before the first step reads "Saved for later"; past the last, "Delivered". */
 function CompactPath({
   steps,
   current,
@@ -78,7 +76,6 @@ export function PathSteps({
   steps: readonly string[];
   current: number;
   tone?: PathTone;
-  /** One line, "Step N of M · name", over thin ticks; the step names stay for assistive tech. */
   compact?: boolean;
 }) {
   if (compact) return <CompactPath steps={steps} current={current} tone={tone} />;

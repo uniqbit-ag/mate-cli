@@ -5,14 +5,11 @@ import { parse } from "yaml";
 
 import type { StudioSpecScope } from "./payload";
 
-/**
- * Inline Area binding a requirement carries in a spec body. Anchored to the
- * start of its own line, which is where the marker is written: a spec that
- * merely mentions the marker inside prose or a code span binds no Area by
- * talking about one. Captures the comma-separated backticked list right after
- * the marker; a code span later on the line is prose, not an Area.
- */
-const INLINE_AREA_LIST = /^\*\*Area:\*\*[ \t]*((?:`[^`\n]+`(?:[ \t]*,[ \t]*)?)+)/gm;
+const AREA_MARKER_AT_LINE_START = String.raw`^\*\*Area:\*\*[ \t]*`;
+const CODE_SPAN = "`[^`\\n]+`";
+const COMMA_SEPARATOR = String.raw`[ \t]*,[ \t]*`;
+const CODE_SPAN_LIST = `(?:${CODE_SPAN}(?:${COMMA_SEPARATOR})?)+`;
+const INLINE_AREA_LIST = new RegExp(`${AREA_MARKER_AT_LINE_START}(${CODE_SPAN_LIST})`, "gm");
 const BACKTICKED = /`([^`\n]+)`/g;
 
 const text = (value: unknown): string | undefined =>
@@ -60,8 +57,8 @@ function scopeOf(repository?: string, area?: string): StudioSpecScope | undefine
 
 function inlineAreas(content: string): string[] {
   const areas: string[] = [];
-  for (const line of content.matchAll(INLINE_AREA_LIST)) {
-    for (const value of (line[1] ?? "").matchAll(BACKTICKED)) {
+  for (const list of content.matchAll(INLINE_AREA_LIST)) {
+    for (const value of (list[1] ?? "").matchAll(BACKTICKED)) {
       const area = value[1]?.trim();
       if (area) areas.push(area);
     }
@@ -69,7 +66,6 @@ function inlineAreas(content: string): string[] {
   return areas;
 }
 
-/** Repository first, specs without one last; then Area, a repository-only pair first. */
 function compareScopes(left: StudioSpecScope, right: StudioSpecScope): number {
   if (left.repository !== right.repository) {
     if (left.repository === undefined) return 1;
@@ -79,15 +75,15 @@ function compareScopes(left: StudioSpecScope, right: StudioSpecScope): number {
   return (left.area ?? "").localeCompare(right.area ?? "");
 }
 
-/**
- * Pairs deduplicated and sorted. A repository-only pair is dropped when another
- * pair names an Area of that repository.
- */
-function normalizeScopes(scopes: StudioSpecScope[]): StudioSpecScope[] {
-  const withArea = new Set(scopes.flatMap((scope) => (scope.area ? [scope.repository ?? ""] : [])));
+function distinctScopesDroppingRepositoryOnlyWhenAreaNamed(
+  scopes: StudioSpecScope[],
+): StudioSpecScope[] {
+  const repositoriesWithArea = new Set(
+    scopes.flatMap((scope) => (scope.area ? [scope.repository ?? ""] : [])),
+  );
   const unique = new Map<string, StudioSpecScope>();
   for (const scope of scopes) {
-    if (!scope.area && withArea.has(scope.repository ?? "")) continue;
+    if (!scope.area && repositoriesWithArea.has(scope.repository ?? "")) continue;
     unique.set(`${scope.repository ?? ""}\n${scope.area ?? ""}`, scope);
   }
   return [...unique.values()].toSorted(compareScopes);
@@ -123,7 +119,7 @@ export function specScopes(
     ...inlineAreas(content).map((area) => scopeOf(areaRepository, area)),
   ].filter((scope): scope is StudioSpecScope => scope !== undefined);
 
-  return normalizeScopes(candidates);
+  return distinctScopesDroppingRepositoryOnlyWhenAreaNamed(candidates);
 }
 
 /**

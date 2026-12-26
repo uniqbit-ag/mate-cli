@@ -8,11 +8,9 @@ import { Dashboard } from "../views/overview/dashboard";
 
 export const Route = createFileRoute("/")({
   staticData: { view: "dashboard" },
-  // The open change's panel; a reload opens it again. Matched against listed names only.
   validateSearch: (raw: { change?: unknown }): { change?: string } =>
     typeof raw.change === "string" && raw.change !== "" ? { change: raw.change } : {},
   loaderDeps: ({ search }) => ({ companion: search.companion, studioMode: search.studioMode }),
-  // Drawn with the document, so a direct open shows the view, not its placeholder.
   ssr: true,
   loader: async ({ context, deps }) =>
     (await registeredCompanion(context.queryClient, deps))
@@ -21,7 +19,6 @@ export const Route = createFileRoute("/")({
   component: Overview,
 });
 
-/** Each mode reads its own Overview; the server's effective mode picks it, not the address. */
 function Overview() {
   const search = Route.useSearch();
   return (

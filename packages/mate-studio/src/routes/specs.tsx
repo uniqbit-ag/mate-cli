@@ -10,7 +10,6 @@ import { Specs } from "../views/specs/specs-view";
 export const Route = createFileRoute("/specs")({
   staticData: { view: "specs" },
   validateSearch: validateSpecsSearch,
-  // Search and filters narrow loaded data; they never refetch it.
   loaderDeps: ({ search }) => ({ companion: search.companion, studioMode: search.studioMode }),
   ssr: true,
   loader: async ({ context, deps }) =>

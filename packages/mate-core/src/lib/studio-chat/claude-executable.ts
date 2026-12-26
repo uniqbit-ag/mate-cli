@@ -61,7 +61,6 @@ export function olderThan(version: string, minimum: string): boolean {
   return false;
 }
 
-/** Versions already read, keyed by file and its stats, so an update is read again. */
 const knownVersions = new Map<string, string>();
 
 async function onPath(

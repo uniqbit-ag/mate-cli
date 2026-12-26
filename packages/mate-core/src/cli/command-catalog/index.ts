@@ -8,6 +8,7 @@ import { frictionCommands } from "./friction";
 import { hubCommands } from "./hub";
 import { installCommands } from "./install";
 import { launchCommands } from "./launch";
+import { mcpCommands } from "./mcp";
 import { pluginCommands } from "./plugin";
 import { reportCommands } from "./report";
 import { sessionCommands } from "./session";
@@ -21,7 +22,7 @@ import { workingCommands } from "./working";
 import { wrapCommands } from "./wrap";
 import type { CommandHelp } from "./types";
 
-export { OVERVIEW } from "./overview";
+export { OVERVIEW, OVERVIEW_OPTIONS } from "./overview";
 export type { CommandHelp, HelpRow, OptionRow } from "./types";
 
 /** Every command and subcommand, in the order of `mate help all`. */
@@ -45,6 +46,7 @@ export const COMMAND_CATALOG: readonly CommandHelp[] = [
   ...completionCommands,
   ...hubCommands,
   ...sessionCommands,
+  ...mcpCommands,
   ...capCommands,
   ...launchCommands,
 ];

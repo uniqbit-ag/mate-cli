@@ -1,12 +1,5 @@
 name: Publish appliance image
 
-# Explicitly dispatched, never triggered by a release page or a tag push.
-#
-# The release configurations disable GitHub release pages, and release-it
-# pushes the tag before `publish.sh` publishes to npm — so neither event tells
-# us that the packages the image installs actually exist. `publish.sh` asks for
-# this workflow once every npm publication has succeeded, and the same dispatch
-# is the retry path: it republishes nothing to npm and does not run release-it.
 on:
   workflow_dispatch:
     inputs:
@@ -31,16 +24,10 @@ env:
   REGISTRY: ghcr.io
 
 concurrency:
-  # One image per version at a time, but never serialize unrelated versions.
   group: publish-image-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
-  # -------------------------------------------------------------------------
-  # Everything that can refuse the request is checked before a single layer is
-  # built: the tag's own recipe, its pinned version, and the packages the image
-  # would install.
-  # -------------------------------------------------------------------------
   validate:
     runs-on: ubuntu-latest
     outputs:
@@ -117,11 +104,6 @@ jobs:
         id: name
         run: echo "image=${{ env.REGISTRY }}/${{ github.repository }}/mate-appliance" >> "$GITHUB_OUTPUT"
 
-  # -------------------------------------------------------------------------
-  # One job per architecture. Each builds, verifies the image offline, and
-  # pushes an architecture-specific digest — no public tag yet, so a failed
-  # compatibility check publishes nothing an operator could pull.
-  # -------------------------------------------------------------------------
   build:
     needs: validate
     runs-on: ${{ matrix.runner }}
@@ -212,11 +194,6 @@ jobs:
     outputs:
       image: ${{ needs.validate.outputs.image }}
 
-  # -------------------------------------------------------------------------
-  # Only once both architectures have passed does anything an operator would
-  # pull appear. The exact version is written once and never overwritten; the
-  # channel tag is moved only if this version is newer than what it points at.
-  # -------------------------------------------------------------------------
   publish:
     needs: [validate, build]
     runs-on: ubuntu-latest
@@ -244,16 +221,11 @@ jobs:
           image="${{ needs.validate.outputs.image }}"
           exact="$image:${{ inputs.version }}"
 
-          # An exact version is immutable: a retry of a version already
-          # published keeps the digest operators are already pulling.
           if docker buildx imagetools inspect "$exact" >/dev/null 2>&1; then
             echo "$exact is already published; keeping its existing digest."
             echo "created=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-
-          docker buildx imagetools create --tag "$exact" \
-            "$image@${{ needs.build.outputs.amd64_digest || '' }}" 2>/dev/null || true
 
           docker buildx imagetools create --tag "$exact" \
             "$image:build-${{ inputs.version }}-amd64" \
@@ -279,7 +251,6 @@ jobs:
           fi
 
           if [[ -n "$current" ]]; then
-            # An older or concurrent run must not move a channel backwards.
             newest="$(node -p '
               const semver = require("semver");
               semver.gt("'"$version"'", "'"$current"'") ? "'"$version"'" : "'"$current"'";

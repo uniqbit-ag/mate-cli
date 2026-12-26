@@ -1,10 +1,7 @@
 import { GRAPH_EDGE_KINDS, type StudioSpecGraph } from "@uniqbit/mate-core/studio";
 
-/** Test data shared by the Graph view's tests. */
-
 const code = (kind: (typeof GRAPH_EDGE_KINDS)[number]) => GRAPH_EDGE_KINDS.indexOf(kind);
 
-/** Two capabilities in one Area of one repository, linked by a mention and two archives. */
 export function fixture(): StudioSpecGraph {
   return {
     nodes: [
@@ -20,7 +17,6 @@ export function fixture(): StudioSpecGraph {
         area: "packages/acme",
       },
     ],
-    // Flat source, target, kind, weight per edge.
     // prettier-ignore
     edges: [
       0, 4, code("binds"), 1,

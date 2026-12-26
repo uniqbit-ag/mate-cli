@@ -35,8 +35,7 @@ function canonicalDir(dir: string): string {
 
 /**
  * `pathValue` without Mate's wrapper directories (this install's and the
- * launch's `MATE_WRAPPER_BIN_PATH`). A wrapper only forwards to the real CLI,
- * so finding it on PATH says nothing about whether the tool is installed.
+ * launch's `MATE_WRAPPER_BIN_PATH`).
  */
 export function withoutMateWrapperDirs(
   pathValue: string,
@@ -51,15 +50,12 @@ export function withoutMateWrapperDirs(
 
 /**
  * Resolved bundled Claude plugin root: a distribution asset root that ships
- * `claude-plugin/` wins over core's bundled default. Loaded per managed
- * launch via `claude --plugin-dir`, so hooks always match the installed
- * mate-core version.
+ * `claude-plugin/` wins over core's bundled default.
  */
 export function getClaudePluginRoot(): string {
   return resolveAsset("claude-plugin", path.resolve(import.meta.dirname, "../../claude-plugin"));
 }
 
-/** mate-core's folder of the Claude plugins its built-in Capabilities contribute. */
 export function getClaudeCapabilityPluginsRoot(): string {
   return path.resolve(import.meta.dirname, "../../claude-capability-plugins");
 }
@@ -78,10 +74,6 @@ const CLAUDE_PLUGIN_HOOK_SHIMS = [
   "companion-instructions.mjs",
 ] as const;
 
-/**
- * Verify the bundled Claude plugin assets exist. Throws naming the missing
- * assets; managed launches must not start without the artifact-path guard.
- */
 export function validateClaudePluginAssets(pluginRoot = getClaudePluginRoot()): void {
   const expected = [
     path.join(".claude-plugin", "plugin.json"),
@@ -97,9 +89,7 @@ export function validateClaudePluginAssets(pluginRoot = getClaudePluginRoot()): 
 
 /**
  * Resolved bundled OpenCode plugin root: a distribution asset root that ships
- * `opencode-plugin/` wins over core's bundled default. Machine-local, so it
- * reaches OpenCode only through the launch overlay and the git-excluded
- * projection, never a committed config.
+ * `opencode-plugin/` wins over core's bundled default.
  */
 export function getOpenCodePluginRoot(): string {
   return resolveAsset(
@@ -111,10 +101,6 @@ export function getOpenCodePluginRoot(): string {
 /** Root entries OpenCode resolves for a plugin referenced by directory path. */
 const OPENCODE_PLUGIN_ENTRIES = ["server.ts", "tui.tsx"] as const;
 
-/**
- * Verify the bundled OpenCode plugin entries exist. Throws naming the missing
- * entries; `companion setup` cannot restore package files, so the fix is a reinstall.
- */
 export function validateOpenCodePluginAssets(pluginRoot = getOpenCodePluginRoot()): void {
   const missing = OPENCODE_PLUGIN_ENTRIES.filter(
     (entry) => !fs.existsSync(path.join(pluginRoot, entry)),
@@ -143,8 +129,7 @@ export function getReactDoctorBinPath(): string {
 
 /**
  * Resolved bundled pi extension root: a distribution asset root that ships
- * `pi-extension/` wins over core's bundled default. pi loads it by path through
- * the runtime directory, never from this install-bound location.
+ * `pi-extension/` wins over core's bundled default.
  */
 export function getPiExtensionRoot(): string {
   for (const root of getActiveDistribution().config.assetRoots ?? []) {
@@ -154,18 +139,12 @@ export function getPiExtensionRoot(): string {
   return path.resolve(import.meta.dirname, "../../pi-extension");
 }
 
-/**
- * The installed `agy-hooks/` folder. Never an asset-root override: its shim loads
- * `../claude-plugin` and `../src` from the same package.
- */
 export function getAgyHooksRoot(): string {
   return path.resolve(import.meta.dirname, "../../agy-hooks");
 }
 
-/** The entries Antigravity CLI's projected hooks run. */
 const AGY_HOOK_ENTRIES = ["guard.mjs"] as const;
 
-/** Verify the bundled Antigravity CLI hook entries exist; the fix is a reinstall. */
 export function validateAgyHookAssets(agyHooksRoot = getAgyHooksRoot()): void {
   const missing = AGY_HOOK_ENTRIES.filter(
     (entry) => !fs.existsSync(path.join(agyHooksRoot, entry)),
@@ -177,13 +156,8 @@ export function validateAgyHookAssets(agyHooksRoot = getAgyHooksRoot()): void {
   }
 }
 
-/** The entry pi is pointed at with `-e`. */
 const PI_EXTENSION_ENTRIES = ["index.ts"] as const;
 
-/**
- * Verify the bundled pi extension entry exists. Throws naming the missing
- * entries; `companion setup` cannot restore package files, so the fix is a reinstall.
- */
 export function validatePiExtensionAssets(piExtensionRoot = getPiExtensionRoot()): void {
   const missing = PI_EXTENSION_ENTRIES.filter(
     (entry) => !fs.existsSync(path.join(piExtensionRoot, entry)),

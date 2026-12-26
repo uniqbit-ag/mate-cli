@@ -2,33 +2,67 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 
 import {
   declaredAudiences,
   normalizeBaseAudience,
 } from "../../tools/setup/dynamic-plugins/audiences";
+import { engineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
 
+import semver from "semver";
+
 import { FRAMEWORK_NAME } from "../../framework";
-import { mcpManagerEngineRange, validateMcpManagerConfig } from "../mcp-manager/validate";
+import { writeAtomic } from "../../runtime/write-atomic";
+import {
+  commitMcpWrite,
+  declaresMcpFile,
+  foldMcpFile,
+  legacyMcpDocument,
+  MCP_FILE_VERSION,
+  mcpConfigPathFor,
+  movedMcpDocument,
+  parseMcpText,
+  renderMcpFile,
+  splitMcpFile,
+  stripLegacyMcpManager,
+  withoutSelectionsBeyond,
+} from "../mcp-manager/source";
+import {
+  declaresMcpManager,
+  type McpManagerSource,
+  validateMcpManagerConfig,
+} from "../mcp-manager/validate";
 import { declaredAllowedAgents } from "../../runtime/policy";
 import {
   getDefaultSetupSelections,
   listSetupCapabilityCompatibilities,
 } from "./setup-compatibilities";
+import { missingSettingsError } from "./companion-unavailable";
 import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
+import { isRecord } from "../../runtime/is-record";
+import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
-export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.3";
+export const AUDIENCE_ISOLATION_VERSION = engineFloor("1.0.2-canary.4");
 
-export function engineRangeRaisedOnSave(config: FrameworkConfig): string | null {
-  return declaredAudiences(config).length > 0
-    ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
-    : mcpManagerEngineRange(config);
+export { MCP_FILE_VERSION };
+
+/** The raised `engines.mate` range a save of `config` must write, or null when it stays. */
+export function engineRangeRaisedOnSave(
+  config: FrameworkConfig,
+  hasMcpFile = false,
+): string | null {
+  const floors = [
+    ...(declaredAudiences(config).length > 0 ? [AUDIENCE_ISOLATION_VERSION] : []),
+    ...(hasMcpFile ? [MCP_FILE_VERSION] : []),
+  ];
+  const highest = floors.toSorted(semver.compare).at(-1);
+  return highest === undefined ? null : raisedEngineRange(config.engines, highest);
 }
 
 function defaultConfigPath(): string {
@@ -45,11 +79,6 @@ export function defaultConfig(): FrameworkConfig {
   };
 }
 
-/**
- * The capabilities of a companion that never chose them: a config without the key, or a command
- * run with no config at all. Such a companion predates the openspec choice, when OpenSpec was
- * always on, so it keeps it; only setup ({@link ConfigStore.loadForSetup}) starts without.
- */
 function impliedCapabilities(): CapabilityConfig[] {
   const defaults = getDefaultSetupSelections().capabilities;
   return defaults.some((capability) => capability.name === "openspec")
@@ -61,11 +90,6 @@ interface LegacyProfilesShape {
   profiles?: Record<string, { name?: string; allowedAgents?: string[] }>;
 }
 
-/**
- * Collapses the legacy `profiles` map into the flat `allowedAgents` list of the
- * loaded view (`profiles.default.allowedAgents` wins). A save patches the file as
- * it is and keeps its `profiles` (see `patchRawConfig`).
- */
 function migrateProfilesToAllowedAgents(config: FrameworkConfig): FrameworkConfig {
   const legacy = config as FrameworkConfig & LegacyProfilesShape;
   if (!legacy.profiles) return config;
@@ -76,22 +100,27 @@ function migrateProfilesToAllowedAgents(config: FrameworkConfig): FrameworkConfi
   };
 }
 
-export function mergeWithDefaults(existing: FrameworkConfig): FrameworkConfig {
-  const defaults = defaultConfig();
-  return {
-    ...existing,
-    type: existing.type ?? defaults.type,
-    allowedAgents: existing.allowedAgents ?? [],
-    packageManagers: existing.packageManagers ?? defaults.packageManagers,
-    // Only backfill capabilities for legacy configs that predate the field
-    // entirely. Once a capabilities array has been persisted, it reflects the
-    // user's explicit selection — including deliberate deselection of
-    // default-selected capabilities — and must not be padded back out.
-    capabilities: existing.capabilities ?? impliedCapabilities(),
-  };
+const BACKFILLED_KEYS = ["type", "allowedAgents", "packageManagers", "capabilities"] as const;
+
+type BackfilledKey = (typeof BACKFILLED_KEYS)[number];
+
+const LOAD_TIME_DEFAULTS: { [K in BackfilledKey]: () => FrameworkConfig[K] } = {
+  type: () => defaultConfig().type,
+  allowedAgents: () => [],
+  packageManagers: () => defaultConfig().packageManagers,
+  capabilities: impliedCapabilities,
+};
+
+function backfill<K extends BackfilledKey>(config: FrameworkConfig, key: K): void {
+  config[key] = config[key] ?? LOAD_TIME_DEFAULTS[key]();
 }
 
-/** Validates the shape of a hub manifest before it is used. */
+export function mergeWithDefaults(existing: FrameworkConfig): FrameworkConfig {
+  const merged = { ...existing };
+  for (const key of BACKFILLED_KEYS) backfill(merged, key);
+  return merged;
+}
+
 export function validateHubConfig(config: FrameworkConfig): void {
   if (config.type !== "hub") {
     if (config.hub !== undefined) {
@@ -123,9 +152,7 @@ export function validateHubConfig(config: FrameworkConfig): void {
       typeof member.path !== "string" ||
       member.path.trim() === "" ||
       path.isAbsolute(member.path) ||
-      path.normalize(member.path) === "." ||
-      path.normalize(member.path) === ".." ||
-      path.normalize(member.path).startsWith(`..${path.sep}`)
+      [".", ".."].includes(path.normalize(member.path).split(path.sep)[0]!)
     ) {
       throw new ConfigError(`Hub member "${member.id}" path must be a relative child path.`);
     }
@@ -162,10 +189,6 @@ export function validateHubConfig(config: FrameworkConfig): void {
 
 export const PLUGIN_DECLARATION_POLICIES = ["default", "optional"] as const;
 
-/**
- * Validates the `plugins` list of a loaded config. Declared plugins may not
- * claim `required` — required-ness is a distribution prerogative.
- */
 function validatePluginDeclarations(config: FrameworkConfig): void {
   for (const declaration of config.plugins ?? []) {
     const policy = declaration.policy as string | undefined;
@@ -180,10 +203,6 @@ function validatePluginDeclarations(config: FrameworkConfig): void {
 export const AUDIENCE_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
 
 const AUDIENCE_KEYS = ["capabilities", "plugins", "studio", "mcpManager"] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function validateAudiencePlugins(audience: string, plugins: unknown): Map<string, string> {
   if (!Array.isArray(plugins)) {
@@ -255,19 +274,13 @@ function validateAudienceCapabilities(
   }
 }
 
-/** Only companions declare MCP servers; audiences select from the root catalog. */
-function validateMcpManager(config: FrameworkConfig): void {
+function validateMcpManager(config: FrameworkConfig, source: McpManagerSource): void {
   if (config.type === "hub" && config.mcpManager !== undefined) {
     throw new ConfigError('Only companions may declare mcpManager; a "hub" framework may not.');
   }
-  validateMcpManagerConfig(config);
+  validateMcpManagerConfig(config, source);
 }
 
-/**
- * Validates the optional `audiences` mapping. Only companions may declare
- * audiences; names are safe identifiers and keys form a closed set so typos
- * fail instead of silently doing nothing.
- */
 function validateAudiences(config: FrameworkConfig): void {
   const audiences = config.audiences as unknown;
   if (audiences === undefined) return;
@@ -332,93 +345,164 @@ function validateAudiences(config: FrameworkConfig): void {
   }
 }
 
-/** Parsed `framework.yaml` as loading sees it: normalized, migrated, defaulted and validated. */
-export function parseFrameworkConfig(raw: unknown): FrameworkConfig {
+/**
+ * Parsed `framework.yaml` as loading sees it: normalized, migrated, defaulted and validated.
+ * `mcp` is the parsed `mcp.yaml`, undefined when the companion has none.
+ */
+export function parseFrameworkConfig(raw: unknown, mcp?: unknown): FrameworkConfig {
+  const normalized = normalizeBaseAudience(raw as FrameworkConfig);
   const merged = mergeWithDefaults(
-    migrateProfilesToAllowedAgents(normalizeBaseAudience(raw as FrameworkConfig)),
+    migrateProfilesToAllowedAgents(mcp === undefined ? normalized : foldMcpFile(normalized, mcp)),
   );
   validateHubConfig(merged);
   validatePluginDeclarations(merged);
   validateAudiences(merged);
-  validateMcpManager(merged);
+  validateMcpManager(merged, mcp === undefined ? "framework.yaml" : "mcp.yaml");
   return merged;
 }
 
 async function readRawConfig(configPath: string): Promise<Record<string, unknown> | undefined> {
-  try {
-    const parsed: unknown = parse(await fs.readFile(configPath, "utf8"));
-    return isRecord(parsed) ? parsed : undefined;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
+  const text = await readFileIfExists(configPath, "utf8");
+  if (text === null) return undefined;
+  const parsed: unknown = parse(text);
+  return isRecord(parsed) ? parsed : undefined;
+}
+
+const ALLOWED_AGENTS_KEYS: ReadonlySet<string> = new Set(["allowedAgents", "profiles"]);
+
+function loadedFromRaw(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...mergeWithDefaults(migrateProfilesToAllowedAgents(raw as unknown as FrameworkConfig)),
+  };
+}
+
+function isDefaultTheFileLacks(raw: Record<string, unknown>, key: string, value: unknown): boolean {
+  return (
+    BACKFILLED_KEYS.some((backfilled) => backfilled === key) && !(key in raw) && value !== undefined
+  );
+}
+
+function writeChangedKeys(
+  raw: Record<string, unknown>,
+  view: Record<string, unknown>,
+  patched: Record<string, unknown>,
+): void {
+  const loaded = loadedFromRaw(raw);
+  for (const [key, value] of Object.entries(view)) {
+    if (isDefaultTheFileLacks(raw, key, value) || !isDeepStrictEqual(loaded[key], value)) {
+      patched[key] = value;
+    }
   }
 }
 
-/** The keys `mergeWithDefaults` fills in for a file that predates them. */
-const BACKFILLED_KEYS: ReadonlySet<string> = new Set(["type", "packageManagers", "capabilities"]);
+function dropKeysRemovedFromView(
+  raw: Record<string, unknown>,
+  view: Record<string, unknown>,
+  patched: Record<string, unknown>,
+): void {
+  for (const key of Object.keys(raw)) {
+    if (!ALLOWED_AGENTS_KEYS.has(key) && !(key in view)) delete patched[key];
+  }
+}
 
-/**
- * Applies the loaded view's changes onto the raw file. Keys whose value equals
- * the raw one stay untouched, so a file keeps the bytes of keys it already holds;
- * `allowedAgents` goes where the file already keeps it and never into both.
- */
+function placeAllowedAgents(
+  raw: Record<string, unknown>,
+  allowedAgents: string[] | undefined,
+  patched: Record<string, unknown>,
+): void {
+  if (isDeepStrictEqual(declaredAllowedAgents(raw) ?? [], allowedAgents ?? [])) return;
+  const hasTopLevel = raw.allowedAgents !== undefined && raw.allowedAgents !== null;
+  if (!hasTopLevel && isRecord(raw.profiles)) {
+    const profiles = raw.profiles;
+    const current = isRecord(profiles.default) ? profiles.default : { name: "default" };
+    patched.profiles = { ...profiles, default: { ...current, allowedAgents } };
+  } else {
+    patched.allowedAgents = allowedAgents;
+  }
+}
+
 function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig): FrameworkConfig {
-  const { allowedAgents, ...rest } = data as FrameworkConfig & Record<string, unknown>;
-  // The 0.18.4 `audiences.base` shape is rewritten into the root shape, as before.
+  const { allowedAgents, ...view } = data;
   const raw = normalizeBaseAudience(source);
   const patched: Record<string, unknown> = { ...raw };
-  // What loading the raw file yields: a value equal to it is not a change.
-  const baseline = mergeWithDefaults(
-    migrateProfilesToAllowedAgents(raw as unknown as FrameworkConfig),
-  ) as FrameworkConfig & Record<string, unknown>; // SAFETY: indexed by the keys of `data`, a FrameworkConfig.
-  for (const [key, value] of Object.entries(rest)) {
-    // A default the file lacks is written too: left to load-time backfilling, a later
-    // change of the default would reach this file silently (see mergeWithDefaults).
-    const backfilled = BACKFILLED_KEYS.has(key) && !(key in raw) && value !== undefined;
-    if (backfilled || !isDeepStrictEqual(baseline[key], value)) patched[key] = value;
-  }
-  for (const key of Object.keys(raw)) {
-    // `profiles` is not part of the loaded view; every other missing key was removed on purpose.
-    if (key !== "profiles" && key !== "allowedAgents" && !(key in rest)) delete patched[key];
-  }
-
-  const declared = declaredAllowedAgents(raw);
-  if (!isDeepStrictEqual(declared ?? [], allowedAgents ?? [])) {
-    const hasTopLevel = raw.allowedAgents !== undefined && raw.allowedAgents !== null;
-    if (!hasTopLevel && isRecord(raw.profiles)) {
-      const profiles = raw.profiles as Record<string, unknown>;
-      const current = isRecord(profiles.default) ? profiles.default : { name: "default" };
-      patched.profiles = { ...profiles, default: { ...current, allowedAgents } };
-    } else {
-      patched.allowedAgents = allowedAgents;
-    }
-  }
-  // SAFETY: `patched` is the raw file plus keys taken from a FrameworkConfig.
+  writeChangedKeys(raw, view, patched);
+  dropKeysRemovedFromView(raw, view, patched);
+  placeAllowedAgents(raw, allowedAgents, patched);
   return patched as unknown as FrameworkConfig;
 }
 
 export class ConfigStore extends YamlFileStore<FrameworkConfig> {
+  readonly mcpPath: string;
+
   constructor(configPath = process.env.MATE_CONFIG ?? defaultConfigPath()) {
     super(path.resolve(configPath));
-  }
-
-  /** Either file shape loads as the base set at the root; the next save writes the root shape. */
-  override async load(): Promise<FrameworkConfig> {
-    return parseFrameworkConfig(await super.load());
+    this.mcpPath = mcpConfigPathFor(this.configPath);
   }
 
   /**
-   * A save holding `mcpManager` or an audience raises `engines.mate`, so an older Mate refuses the file.
-   * A shared companion may keep the layout older Mate builds read (`profiles:`), so
-   * the save patches the file as it is instead of writing the flat loaded view.
+   * Either file shape loads as the base set at the root; the next save writes the root shape.
+   * `mcp.yaml` beside the file loads as `mcpManager` and `audiences.<name>.mcpManager`.
+   */
+  override async load(): Promise<FrameworkConfig> {
+    const raw = await super.load();
+    return parseFrameworkConfig(raw, parseMcpText(await readFileIfExists(this.mcpPath, "utf8")));
+  }
+
+  /**
+   * The save patches the file as it is, `profiles:` included, instead of writing the flat loaded view.
+   * MCP servers go to `mcp.yaml`, never into `framework.yaml`: a legacy section moves there.
+   * An audience or an `mcp.yaml` raises `engines.mate`, so an older Mate refuses the companion.
    */
   override async save(data: FrameworkConfig): Promise<void> {
+    const frameworkText = await readFileIfExists(this.configPath, "utf8");
     const raw = await readRawConfig(this.configPath);
-    const next = raw ? patchRawConfig(raw, data) : data;
-    const raised = engineRangeRaisedOnSave(next);
-    await super.save(
-      raised === null ? next : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
-    );
+    const mcpText = await readFileIfExists(this.mcpPath, "utf8");
+    const { framework, file } = splitMcpFile(data);
+    const next = raw ? patchRawConfig(raw, framework) : framework;
+    const writesMcp =
+      file !== null && (mcpText === null || !isDeepStrictEqual(parseMcpText(mcpText), file));
+
+    const legacy = frameworkText !== null && raw !== undefined && declaresMcpManager(raw);
+    const legacyMcp = legacy
+      ? legacyMcpDocument(parseDocument(frameworkText)).toString({ lineWidth: 0 })
+      : null;
+    const nextAudiences = raw ? declaredAudiences(next) : undefined;
+    let nextMcp =
+      file === null && nextAudiences
+        ? withoutSelectionsBeyond(mcpText, new Set(nextAudiences))
+        : mcpText;
+    if (writesMcp) {
+      await fs.mkdir(path.dirname(this.mcpPath), { recursive: true });
+      const base =
+        legacy && !declaresMcpFile(mcpText)
+          ? movedMcpDocument(parseDocument(frameworkText), mcpText)
+          : mcpText;
+      nextMcp = renderMcpFile(base, file);
+    }
+    const raised = engineRangeRaisedOnSave(next, declaresMcpFile(nextMcp));
+    await commitMcpWrite({
+      mcpPath: this.mcpPath,
+      currentMcp: mcpText,
+      nextMcp,
+      legacyMcp,
+      nextAudiences,
+      writeUnmovedFramework: async () => {
+        if (frameworkText === null) return;
+        const document = parseDocument(frameworkText);
+        stripLegacyMcpManager(document);
+        await writeAtomic(this.configPath, document.toString({ lineWidth: 0 }));
+      },
+      writeFramework: () =>
+        super.save(
+          raised === null
+            ? next
+            : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
+        ),
+      restoreFramework: async () => {
+        if (frameworkText === null) await fs.rm(this.configPath, { force: true });
+        else await writeAtomic(this.configPath, frameworkText);
+      },
+    });
   }
 
   /** The config setup starts from: a missing file is a new companion, without OpenSpec; writes nothing. */
@@ -426,19 +510,19 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     try {
       await fs.access(this.configPath);
     } catch {
-      return defaultConfig();
+      return parseFrameworkConfig(
+        defaultConfig(),
+        parseMcpText(await readFileIfExists(this.mcpPath, "utf8")),
+      );
     }
     return this.load();
   }
 
-  protected async onMissing(): Promise<FrameworkConfig> {
-    const config = { ...defaultConfig(), capabilities: impliedCapabilities() };
-    await this.save(config);
-    return config;
+  protected onMissing(): Promise<FrameworkConfig> {
+    return Promise.reject(missingSettingsError(this.configPath));
   }
 }
 
-/** The companion's own selection, read from files: wrapping runs no setup pass. */
 export async function readCompanionConfig(companionPath: string): Promise<FrameworkConfig> {
   return mergeWithDefaults(await new ConfigStore(frameworkConfigPath(companionPath)).load());
 }

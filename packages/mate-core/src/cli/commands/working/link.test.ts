@@ -37,18 +37,18 @@ describe("mate working link", () => {
   test("writes the repo-local link named by the origin, never the companion registry", async () => {
     const { written, writeEntry } = recorder();
     await runWorkingLinkCommand(["--companion", companion, "--yes"], {
-      cwd: "/var/lib/mate-factory/worktrees/acme-login/src",
+      cwd: "/var/lib/acme/worktrees/acme-login/src",
       git: git({
-        "rev-parse --show-toplevel": "/var/lib/mate-factory/worktrees/acme-login",
+        "rev-parse --show-toplevel": "/var/lib/acme/worktrees/acme-login",
         "remote get-url origin": "https://git.acme.test/acme/web.git",
       }),
       writeEntry,
     });
     expect(written).toEqual([
       [
-        "/var/lib/mate-factory/worktrees/acme-login",
+        "/var/lib/acme/worktrees/acme-login",
         companion,
-        { id: "web", path: "/var/lib/mate-factory/worktrees/acme-login" },
+        { id: "web", path: "/var/lib/acme/worktrees/acme-login" },
         "existing",
       ],
     ]);

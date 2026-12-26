@@ -8,7 +8,6 @@ const { useStudioEvents } = await import("./events");
 const { startConnectionMonitor, studioConnection, useConnectionState } =
   await import("../stores/connection");
 
-/** An event stream the test opens, fails and closes by hand. */
 class FakeEventSource extends EventTarget {
   static readonly CONNECTING = 0;
   static readonly OPEN = 1;

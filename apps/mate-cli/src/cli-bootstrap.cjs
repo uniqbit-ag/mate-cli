@@ -14,7 +14,6 @@ function runsBun(command) {
   }
 }
 
-/** Where Bun's own installer puts the binary: $BUN_INSTALL/bin, else ~/.bun/bin. */
 function bunInstallBinDir() {
   const root = process.env.BUN_INSTALL || path.join(os.homedir(), ".bun");
   return path.join(root, "bin");
@@ -94,7 +93,6 @@ function runProcess(command, args, options) {
   });
 }
 
-/** Where the fresh Bun landed, and whether the user's shell can reach it yet. */
 function bunInstalledNotice(bun) {
   if (bun === "bun") return "Bun installed; it is on PATH.";
   const dir = path.dirname(bun);
@@ -119,7 +117,6 @@ function missingBunHint(preview) {
   ].join("\n");
 }
 
-/** The last `--yes` counts, as in the CLI's own option reader, which needs Bun. */
 function saysYes(args) {
   const last = args.filter((arg) => arg === "--yes" || arg.startsWith("--yes=")).at(-1);
   return last === "--yes" || last === "--yes=true";

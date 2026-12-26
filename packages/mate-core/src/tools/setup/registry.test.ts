@@ -135,6 +135,7 @@ describe("PluginRegistry", () => {
     const reg = new PluginRegistry([makePlugin("compiled")]);
     reg.register({ plugin: makePlugin("base"), policy: "optional", origin: { kind: "base" } });
     reg.register({ plugin: makePlugin("local"), policy: "optional", origin: { kind: "local" } });
+    reg.register({ plugin: makePlugin("user"), policy: "optional", origin: { kind: "user" } });
     reg.register({
       plugin: makePlugin("ba-reader"),
       policy: "optional",
@@ -150,6 +151,7 @@ describe("PluginRegistry", () => {
       "compiled",
       "base",
       "local",
+      "user",
     ]);
     expect(reg.audienceEntries("ba").map((entry) => entry.plugin.id)).toEqual(["ba-reader"]);
   });
@@ -210,9 +212,8 @@ describe("SetupContext — activeProviders", () => {
       "setup",
       [claudePlugin, unselectedRtk],
     );
-    // Verifies no crash — claude is active, others not
-    await fs.access(path.join(root, ".claude")); // claude dir should exist
-    await expect(fs.access(path.join(root, ".opencode"))).rejects.toThrow(); // opencode not active
+    await fs.access(path.join(root, ".claude"));
+    await expect(fs.access(path.join(root, ".opencode"))).rejects.toThrow();
   });
 
   test("RTK initializes only when it is selected", async () => {

@@ -1,16 +1,8 @@
-/**
- * Service plugin contract: what a plugin declares to run a service next to Mate — its own
- * top-level command, a background daemon Studio connects to, and Studio routes, views and
- * terminal sessions. A types-only leaf, so `@uniqbit/mate-core/plugin-api` typechecks in a
- * strict consumer project. The host checks `apiVersion` against the versions it supports.
- */
-
 import type { StudioConnection } from "../../cli/commands/studio/connection";
 
 /** Service API version this contract describes. Grows only on breaking changes. */
 export type ServiceApiVersion = 1;
 
-/** Where a service's background daemon listens. */
 export type ServiceConnection = { kind: "socket"; path: string } | { kind: "url"; url: string };
 
 /** A top-level command, `<distribution> <name> …`. Built-in commands always win. */
@@ -22,7 +14,6 @@ export interface ServiceCommand {
   run(argv: string[]): Promise<void>;
 }
 
-/** A plugin's service. Mounted from `Plugin.service`. */
 export interface PluginService {
   apiVersion: ServiceApiVersion;
   /** Namespace of its routes (`/api/plugins/<id>/`) and views; lowercase kebab-case. */
@@ -40,7 +31,6 @@ export interface PluginService {
   ): StudioServiceContribution | null | Promise<StudioServiceContribution | null>;
 }
 
-/** What core lends a service inside Studio. */
 export interface StudioServiceHost {
   apiVersion: ServiceApiVersion;
   /** The resolved daemon connection; `null` for a service without one. */
@@ -56,7 +46,7 @@ export interface StudioServiceHost {
    * Mate and for a service whose package Studio cannot tell.
    */
   heldBy?: readonly string[];
-  /** Studio was started with `--writable`. */
+  /** Always `true`; an older Mate reports `false` for a Studio started read-only. */
   writable: boolean;
   /** Studio terminal launches skip companion Git synchronization (`--no-git`). */
   noGit: boolean;
@@ -93,11 +83,10 @@ export interface StudioServiceHost {
   terminal: StudioTerminalHost;
 }
 
-/** A companion as Studio collected it for its views. */
 export interface StudioCompanionSnapshot {
   /**
-   * The collected payload, `StudioCompanionPayload` of `@uniqbit/mate-core/studio` (typed
-   * loosely so this module stays a leaf); `null` when collecting failed.
+   * The collected payload, `StudioCompanionPayload` of `@uniqbit/mate-core/studio`; `null`
+   * when collecting failed.
    */
   payload: object | null;
   /** Why collecting failed; `null` when it did not. */
@@ -109,7 +98,6 @@ export interface StudioCompanionSnapshot {
 /** Why a service ends a person's Workset session; the terminal tells the person. */
 export type WorksetSessionCloseReason = "returned" | "deleted";
 
-/** Studio's terminal as a service sees it. */
 export interface StudioTerminalHost {
   /** Studio runs with `--terminal`. */
   enabled: boolean;
@@ -125,7 +113,6 @@ export interface StudioTerminalHost {
   close(companionPath: string, worksetId: string, reason: WorksetSessionCloseReason): Promise<void>;
 }
 
-/** What a service adds to one Studio server. Every part is optional. */
 export interface StudioServiceContribution {
   /** Served below `/api/plugins/<id>/`. */
   routes?: StudioRoute[];
@@ -146,9 +133,9 @@ export interface StudioServiceContribution {
 /**
  * How a route is guarded, decided before it runs. `read`: Studio's token where reading needs
  * it; with `private`, always Studio's token and a request from Studio's own page, as for the
- * chat (an older Mate ignores `private`). `write`: same origin and the save token; with
- * `writable`, also `--writable`, refused with that text otherwise. `socket`: a WebSocket,
- * guarded like a write.
+ * chat (an older Mate ignores `private`). `write`: same origin and the save token; `writable`
+ * is ignored, and an older Mate refuses with that text when Studio is read-only. `socket`: a
+ * WebSocket, guarded like a write.
  */
 export type StudioRouteAccess =
   | { kind: "read"; private?: boolean }
@@ -176,7 +163,6 @@ export interface StudioRoute {
   socket?(request: Request, context: StudioRouteContext): StudioSocketHandler | null;
 }
 
-/** The open end of a service's WebSocket. */
 export interface StudioSocketPeer {
   send(data: string | Uint8Array): void;
   close(code?: number, reason?: string): void;
@@ -218,8 +204,9 @@ export type StudioViewLayout = "page" | "workspace";
 export interface StudioViewMountContext {
   /** Digest of the selected companion; `null` when none is selected. */
   companion: string | null;
-  /** The service's route prefix, e.g. `/api/plugins/factory`. */
+  /** The service's route prefix, e.g. `/api/plugins/acme`. */
   apiBase: string;
+  /** Always `true`; an older Mate passes `false` when Studio is read-only. */
   writable: boolean;
   /** Studio's connection state; absent in a Studio older than this field. */
   connection?: StudioConnection;

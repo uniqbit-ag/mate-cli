@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { TRANSACTION_TRAILER } from "../../artifact-trailer";
 import {
   describeGitFailure,
-  LITERAL_PATHSPECS,
   nulPaths,
   type CompanionGit,
   type GitResult,
@@ -25,13 +24,17 @@ import {
   pendingRef,
   pushPending,
   stagingRemote,
-  transactionsAt,
+  transactionLanded,
   type StagingRemote,
 } from "./refs";
 import { defaultArtifactType } from "./registry";
-import { withTemporaryWorktree, WITHOUT_HOOKS, type TemporaryWorktreeDeps } from "./worktree";
+import {
+  stageIncludingIgnored,
+  withTemporaryWorktree,
+  WITHOUT_HOOKS,
+  type TemporaryWorktreeDeps,
+} from "./worktree";
 
-/** Pushes per commit; a rejected push rebuilds on the newly fetched pending branch. */
 const PUSH_ATTEMPTS = 3;
 
 export interface PendingCommitInput<T> {
@@ -62,7 +65,6 @@ export interface PendingCommitDeps {
   tmpRoot?: string;
 }
 
-/** Why no commit reached the pending branch; `detail` says so as a default text. */
 export type PendingCommitFailure = { status: "failed"; detail: string } & (
   | { reason: "no-remote"; remote: null }
   | { reason: "fetch-failed"; remote: StagingRemote }
@@ -74,7 +76,6 @@ export type PendingCommitFailure = { status: "failed"; detail: string } & (
        */
       reason: "commit-failed" | "conflict" | "not-permitted" | "push-failed";
       remote: StagingRemote;
-      /** The failed Git command. */
       git: GitResult;
     }
 );
@@ -129,10 +130,7 @@ export async function commitToPending<T = never>(
       const edited = await input.edit(dir, remote);
       if ("stop" in edited) return { stop: { kind: "stopped", value: edited.stop } };
       const work = gitFor(dir);
-      // Forced: the edit already chose the files; the base ref's ignore rules must not drop one.
-      if (edited.length > 0) {
-        await work.run([...LITERAL_PATHSPECS, "add", "-f", "-A", "--", ...edited]);
-      }
+      if (edited.length > 0) await stageIncludingIgnored(work, edited);
       // NUL-separated, so a non-ASCII path is not quoted out of the secret scan.
       const staged = ["diff", "--cached", "--name-only", "-z", "--no-renames"];
       if (nulPaths((await work.run(staged)).stdout).length === 0) {
@@ -209,17 +207,10 @@ export async function commitToPending<T = never>(
 interface PendingEdit<T> {
   companionPath: string;
   gitFor: (cwd: string) => CompanionGit;
-  /** Fetches the pending branches: the remote as fetched, or why the fetch failed. */
   fetch: (git: CompanionGit) => Promise<StagingRemote | { error: string }>;
   subject: string;
-  /** Value of the commit's `Mate-Transaction` trailer; settles a cut-off push. */
   transaction: string;
-  /** Pushes in all; a rejected push rebuilds on the newly fetched tip. */
   attempts: number;
-  /**
-   * Edits and stages the pending tip checked out at `dir`: `{ stop }` ends without a commit,
-   * null commits what is staged.
-   */
   edit: (dir: string, remote: StagingRemote) => Promise<{ stop: T } | null>;
   worktree: TemporaryWorktreeDeps;
 }
@@ -238,7 +229,6 @@ type Built<T> =
   | { kind: "commit-failed"; result: GitResult }
   | { kind: "pushed"; commit: string; push: NetworkGitResult };
 
-/** The commit, push and rebuild loop of {@link commitToPending}; throws pass through. */
 async function editPending<T>(e: PendingEdit<T>): Promise<PendingEditOutcome<T>> {
   const git = e.gitFor(e.companionPath);
   for (let attempt = 1; ; attempt += 1) {
@@ -275,11 +265,8 @@ async function editPending<T>(e: PendingEdit<T>): Promise<PendingEditOutcome<T>>
       return { kind: "conflict", push, remote };
     }
     if (isPushNotPermitted(push)) return { kind: "not-permitted", push, remote };
-    // A failed or cut-off push may still have been accepted; the trailer settles it.
-    if ((await fetchStaging(git, remote)).status === 0) {
-      if ((await transactionsAt(git, pendingRef(remote))).includes(e.transaction)) {
-        return { kind: "pushed", commit, remote };
-      }
+    if (await transactionLanded(git, remote, pendingRef(remote), e.transaction)) {
+      return { kind: "pushed", commit, remote };
     }
     return { kind: "push-failed", push, remote };
   }

@@ -1,14 +1,5 @@
 name: Release
 
-# Publishes the npm packages for a signed release tag that `bun release` or
-# `bun release:canary` pushed. A tag-triggered run executes the workflow of the
-# tagged commit, so publish authority is enforced outside this file: the tag
-# ruleset limits who creates release tags, and every npm trusted publisher is
-# bound to the `npm-publish` environment. The signature check below adds an
-# auditable maintainer identity on top.
-#
-# Retry: re-run the failed run, or dispatch this workflow with the tag. Packages
-# already published with the identical tarball are skipped.
 on:
   push:
     tags: ["[0-9]*.[0-9]*.[0-9]*"]
@@ -66,7 +57,7 @@ jobs:
             exit 1
           fi
 
-          # Signers come from main, never from the tagged commit, so a tag cannot vouch for itself.
+          # A tag-triggered run executes the tagged commit's workflow, so the signers come from main: a tag cannot vouch for itself.
           signers="$RUNNER_TEMP/allowed_signers"
           git show origin/main:.github/allowed_signers > "$signers"
           if ! output="$(git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$RELEASE_TAG" 2>&1)"; then
@@ -125,10 +116,8 @@ jobs:
   image:
     name: Request appliance image
     needs: [verify, publish]
-    # Opt in with the repository variable MATE_PUBLISH_APPLIANCE_IMAGE set to true.
     if: vars.MATE_PUBLISH_APPLIANCE_IMAGE == 'true'
     runs-on: ubuntu-latest
-    # Best-effort: a release without an image is a release missing an image, not a failed one.
     continue-on-error: true
     permissions:
       actions: write

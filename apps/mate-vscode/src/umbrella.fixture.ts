@@ -4,8 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-/** Test fixture: a linked umbrella `acme` with `api/` and `web/`, as mate-core lays it out. */
-
 const run = promisify(execFile);
 const git = (cwd: string, ...args: string[]) =>
   run("git", ["-c", "user.name=acme", "-c", "user.email=acme@example.com", ...args], { cwd });

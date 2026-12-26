@@ -6,7 +6,6 @@ import { CHEVRON, ITEM, ITEM_CHECK, POPUP, TRIGGER } from "./select";
 
 const Combobox = ComboboxPrimitive.Root;
 
-/** A typing field framed like the Select trigger, with the same inset chevron. */
 function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
   return (
     <ComboboxPrimitive.InputGroup

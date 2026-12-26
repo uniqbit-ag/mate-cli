@@ -12,11 +12,6 @@ import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup
 import { GlobalConfigStore } from "./global-config-store";
 import { unwrapWorkingRuntimeDocuments, project } from "./working-repo-projection";
 
-/**
- * Mate in two Checkouts of one clone, which share one exclude file: whatever
- * one Checkout removes, the other's Mate files stay out of `git status`.
- */
-
 const roots: string[] = [];
 
 afterEach(async () => {
@@ -61,7 +56,6 @@ async function wrap(checkout: string, companionPath: string, store: GlobalConfig
 
 interface Layout {
   name: string;
-  /** Two Checkouts of one clone, and the exclude file Git reads for both. */
   make(root: string): { first: string; second: string; excludePath: string };
 }
 

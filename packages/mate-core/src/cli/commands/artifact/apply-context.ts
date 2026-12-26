@@ -29,6 +29,7 @@ import { readOptions } from "../../options";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 import { reportCapabilityDisabled } from "./delivery/environment";
 import { commandOutput } from "./delivery/output";
+import { isWithin } from "../../../runtime/physical-path";
 
 export interface ApplyContextCommandDeps {
   cwd?: () => string;
@@ -37,16 +38,13 @@ export interface ApplyContextCommandDeps {
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   loadSecretPolicy?: (context: LaunchContext) => Promise<SecretPolicy>;
   run?: RunOpenSpec;
-  /** The upstream producer's identity; a new OpenSpec version invalidates every baseline. */
   producer?: () => Record<string, unknown>;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
 
-/** Upper bound on one upstream call, as Studio uses; a hung CLI fails the command. */
 const OPENSPEC_TIMEOUT_MS = 60_000;
 
-/** Attempts before a context that keeps changing during collection is sent without a digest. */
 const COLLECTION_ATTEMPTS = 3;
 
 async function defaultLoadCapabilities(context: LaunchContext): Promise<CapabilityConfig[]> {
@@ -58,11 +56,6 @@ async function defaultLoadSecretPolicy(context: LaunchContext): Promise<SecretPo
   return parseSecretsConfig(config.secrets);
 }
 
-function isUnder(child: string, root: string): boolean {
-  const relative = path.relative(root, child);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
 async function physical(dir: string): Promise<string> {
   return fs.realpath(dir).catch(() => path.resolve(dir));
 }
@@ -70,7 +63,7 @@ async function physical(dir: string): Promise<string> {
 /**
  * The directory the wrapped `openspec instructions` runs in: the Working Repository
  * root when the caller is inside it, outside the companion, and the root carries
- * Mate's store pointer; otherwise the companion. Mirrors `wrappers/bin/openspec`.
+ * Mate's store pointer; otherwise the companion.
  */
 export async function wrappedOpenSpecCwd(
   companionPath: string,
@@ -81,7 +74,7 @@ export async function wrappedOpenSpecCwd(
   const repoRoot = await physical(repoPath);
   const here = await physical(cwd);
   const companionRoot = await physical(companionPath);
-  if (!isUnder(here, repoRoot) || isUnder(here, companionRoot)) return { cwd: companionPath };
+  if (!isWithin(here, repoRoot) || isWithin(here, companionRoot)) return { cwd: companionPath };
   const pointer = path.join(repoRoot, "openspec", "config.yaml");
   const first = await fs
     .readFile(pointer, "utf8")
@@ -105,9 +98,13 @@ function failureDetail(stdout: string, stderr: string): string {
   return (stderr.trim() || stdout.trim()).split("\n").slice(-3).join("; ");
 }
 
+function jsonObjectAfterLeadingText(text: string): string {
+  return text.slice(Math.max(0, text.indexOf("{")));
+}
+
 function parsePayload(stdout: string): ApplyPayload | undefined {
   const text = stdout.trim();
-  const candidates = [text, text.slice(Math.max(0, text.indexOf("{")))];
+  const candidates = [text, jsonObjectAfterLeadingText(text)];
   for (const candidate of candidates) {
     try {
       const value: unknown = JSON.parse(candidate);
@@ -115,9 +112,7 @@ function parsePayload(stdout: string): ApplyPayload | undefined {
         return value as ApplyPayload;
       }
       return undefined;
-    } catch {
-      // Try the next candidate: text before the JSON object, such as a notice.
-    }
+    } catch {}
   }
   return undefined;
 }
@@ -127,45 +122,77 @@ function sameHashes(a: FingerprintResult, b: FingerprintResult): boolean {
   return JSON.stringify(a.raw) === JSON.stringify(b.raw);
 }
 
+interface UpstreamFailure {
+  ok: false;
+  failure: string;
+}
+
+type Upstream = { ok: true; payload: ApplyPayload } | UpstreamFailure;
+
+function upstreamFailure(failure: string): UpstreamFailure {
+  return { ok: false, failure };
+}
+
 interface Collected {
+  ok: true;
   payload: ApplyPayload;
-  /** Null when compaction is unavailable; `limitation` then says why. */
   digest: string | null;
   limitation?: string;
 }
 
-/**
- * Fetches the payload and fingerprints its artifacts twice; a digest only when both passes
- * agree. Retries a context that changes during collection. A string is an upstream failure.
- */
-async function collect(
-  fetchPayload: () => Promise<ApplyPayload | string>,
+type Collection = Collected | UpstreamFailure;
+
+type Fingerprinting =
+  | { kind: "stable"; digest: string }
+  | { kind: "changing"; limitation: string }
+  | { kind: "unavailable"; limitation: string };
+
+function isTaskStateRace(reason: string): boolean {
+  return reason.includes("state differs");
+}
+
+function limitationUnlessSentInFull(payload: ApplyPayload, reason: string): string | undefined {
+  return fullReason(payload) === null ? reason : undefined;
+}
+
+async function fingerprintTwice(
+  payload: ApplyPayload,
   identity: DigestIdentity,
   options: FingerprintOptions,
-): Promise<Collected | string> {
+): Promise<Fingerprinting> {
+  const first = await fingerprintArtifacts(payload, options);
+  if (!first.ok) {
+    const kind = isTaskStateRace(first.reason) ? "changing" : "unavailable";
+    return { kind, limitation: first.reason };
+  }
+  const second = await fingerprintArtifacts(payload, options);
+  if (!sameHashes(first, second)) {
+    return { kind: "changing", limitation: "context changed while it was collected" };
+  }
+  return { kind: "stable", digest: computeDigest(identity, payload, first.fingerprints) };
+}
+
+async function collect(
+  fetchPayload: () => Promise<Upstream>,
+  identity: DigestIdentity,
+  options: FingerprintOptions,
+): Promise<Collection> {
   for (let attempt = 1; ; attempt++) {
-    const payload = await fetchPayload();
-    if (typeof payload === "string") return payload;
+    const upstream = await fetchPayload();
+    if (!upstream.ok) return upstream;
+    const { payload } = upstream;
     const shape = compactableTasks(payload);
     if (!shape.ok) {
-      // A blocked payload goes out in full anyway; its missing tasks are no limitation.
-      const limitation = fullReason(payload) === null ? shape.reason : undefined;
-      return { payload, digest: null, limitation };
+      const limitation = limitationUnlessSentInFull(payload, shape.reason);
+      return { ok: true, payload, digest: null, limitation };
     }
-    let limitation: string;
-    const first = await fingerprintArtifacts(payload, options);
-    if (first.ok) {
-      const second = await fingerprintArtifacts(payload, options);
-      if (sameHashes(first, second)) {
-        return { payload, digest: computeDigest(identity, payload, first.fingerprints) };
-      }
-      limitation = "context changed while it was collected";
-    } else {
-      limitation = first.reason;
-      // A state mismatch can be a checkbox written between the upstream read and ours.
-      if (!first.reason.includes("state differs")) return { payload, digest: null, limitation };
+    const fingerprinting = await fingerprintTwice(payload, identity, options);
+    if (fingerprinting.kind === "stable") {
+      return { ok: true, payload, digest: fingerprinting.digest };
     }
-    if (attempt === COLLECTION_ATTEMPTS) return { payload, digest: null, limitation };
+    if (fingerprinting.kind === "unavailable" || attempt === COLLECTION_ATTEMPTS) {
+      return { ok: true, payload, digest: null, limitation: fingerprinting.limitation };
+    }
   }
 }
 
@@ -193,8 +220,8 @@ export async function runArtifactApplyContextCommand(
 ): Promise<void> {
   const { emitOut, emitErr, warn, error } = commandOutput(deps);
   const options = readOptions("artifact apply-context", argv);
-  const changes = options.args;
-  if (changes.length !== 1) {
+  const [change] = options.args;
+  if (change === undefined) {
     error("mate: artifact apply-context requires one change name.");
     process.exitCode = 1;
     return;
@@ -205,7 +232,6 @@ export async function runArtifactApplyContextCommand(
     return;
   }
   const since = options.value("--since");
-  const change = changes[0];
 
   const cwd = (deps.cwd ?? (() => process.cwd()))();
   const unresolved = await (deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion)(cwd);
@@ -226,7 +252,6 @@ export async function runArtifactApplyContextCommand(
     throw err;
   }
   const capabilities = await (deps.loadCapabilities ?? defaultLoadCapabilities)(context);
-  // OpenSpec's apply instructions: without the capability there is nothing to read.
   if (!hasOpenspecCapability(capabilities))
     return reportCapabilityDisabled(true, emitOut, "openspec");
 
@@ -236,17 +261,22 @@ export async function runArtifactApplyContextCommand(
   const run = deps.run ?? runOpenSpec;
   const args = ["instructions", "apply", "--change", change, "--json"];
 
-  const fetchPayload = async (): Promise<ApplyPayload | string> => {
+  const fetchPayload = async (): Promise<Upstream> => {
     const output = await run(args, { cwd: target.cwd, timeout: OPENSPEC_TIMEOUT_MS });
-    if (output.missing) return `mate: ${output.stderr}`;
-    if (output.code === null) return "mate: openspec instructions apply timed out.";
+    if (output.missing) return upstreamFailure(`mate: ${output.stderr}`);
+    if (output.code === null)
+      return upstreamFailure("mate: openspec instructions apply timed out.");
     if (output.code !== 0) {
       const detail = failureDetail(output.stdout, output.stderr);
-      return `mate: openspec instructions apply failed (exit code ${output.code})${detail ? `: ${detail}` : ""}`;
+      return upstreamFailure(
+        `mate: openspec instructions apply failed (exit code ${output.code})${detail ? `: ${detail}` : ""}`,
+      );
     }
-    return (
-      parsePayload(output.stdout) ?? "mate: openspec instructions apply returned malformed JSON."
-    );
+    const payload = parsePayload(output.stdout);
+    if (payload === undefined) {
+      return upstreamFailure("mate: openspec instructions apply returned malformed JSON.");
+    }
+    return { ok: true, payload };
   };
 
   const producer = (
@@ -269,8 +299,8 @@ export async function runArtifactApplyContextCommand(
   const allowedRoots = [context.companionPath, ...(repoPath ? [repoPath] : [])];
 
   const collected = await collect(fetchPayload, identity, { allowedRoots, secretPolicy });
-  if (typeof collected === "string") {
-    error(collected);
+  if (!collected.ok) {
+    error(collected.failure);
     process.exitCode = 1;
     return;
   }

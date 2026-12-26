@@ -19,7 +19,6 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-/** A wrapped Working Repository beside a companion with `capabilities` enabled. */
 function wrapRepo(capabilities: string[] = []): { repoRoot: string; companionPath: string } {
   const root = makeTempDir("session-guidance-");
   const repoRoot = path.join(root, "working");
@@ -103,7 +102,6 @@ describe("session-guidance hook module", () => {
 
     expect(context).toEndWith(`</companion-policy>\n\n${umbrellaChildrenBlock(repoRoot)}`);
     expect(context).toContain('<child repository="acme/api" folder="api" />');
-    // Claude's hook cwd follows `cd`; SessionStart runs again on clear and compact.
     expect(additionalContext(buildSessionGuidance({}, path.join(repoRoot, "api")).stdout)).toBe(
       context,
     );
@@ -117,7 +115,6 @@ describe("session-guidance hook module", () => {
     expect(context).toContain(path.join(companionPath, ".mate", "wrappers", "bin", "openspec"));
   });
 
-  /** Predicates are read live, so a capability toggled after the wrap crosses over. */
   test("reflects capabilities enabled after the wrap without a re-wrap", () => {
     const { repoRoot } = wrapRepo(["rtk", "openspec"]);
 
@@ -127,10 +124,6 @@ describe("session-guidance hook module", () => {
     expect(context).toContain('rule id="openspec-publish"');
   });
 
-  /**
-   * The launch appended the guidance already. Emitting here too would double it
-   * in exactly the session that is configured correctly.
-   */
   test("emits nothing for a managed session", () => {
     const { repoRoot, companionPath } = wrapRepo();
 

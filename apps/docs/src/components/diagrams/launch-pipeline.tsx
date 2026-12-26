@@ -24,7 +24,6 @@ export function LaunchPipelineSteps() {
   );
 }
 
-/** What `mate claude` and `mate opencode` do before the agent starts. */
 export function LaunchPipeline() {
   return (
     <DiagramFrame caption="What happens when you run mate claude or mate opencode">

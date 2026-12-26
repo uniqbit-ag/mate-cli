@@ -12,7 +12,6 @@ const { companionViewQuery, reportsQuery, vaultQuery } = await import("./studio-
 const search = { companion: "0123456789" };
 const data = { error: null, studioMode: "engineering", warnings: [] } as CompanionViewData;
 
-/** Answers each view at once and records the order it was asked in. */
 function recording() {
   const asked: CompanionView[] = [];
   const query = (view: CompanionView) => ({
@@ -112,10 +111,9 @@ describe("usePrefetchViews", () => {
     expect(await mountOn()).toContainEqual(companionViewQuery("dashboard", search).queryKey);
   });
 
-  it("loads the Vault's root listing and the Reports list, never Usage", async () => {
+  it("loads the Vault's root listing and the Reports list", async () => {
     const keys = await mountOn();
     expect(keys).toContainEqual(vaultQuery(search.companion, {}).queryKey);
     expect(keys).toContainEqual(reportsQuery(search.companion).queryKey);
-    expect(keys).not.toContainEqual([search.companion, "usage", 7]);
   });
 });

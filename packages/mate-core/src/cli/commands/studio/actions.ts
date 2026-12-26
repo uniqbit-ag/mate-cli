@@ -2,13 +2,8 @@ import type { StudioSkillInventory } from "./mate-inventory";
 import { runtimesWith } from "../../../runtime/agent-runtimes";
 import type { TerminalAgent } from "./terminal";
 
-/** Lowercase letters, digits and hyphens, so a subject can never carry shell syntax or a flag. */
 export const SUBJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/**
- * A skill Studio may launch with a subject. Fixed in code: the registry, not
- * an installed skill directory, authorizes an action.
- */
 export interface StudioAction {
   id: string;
   skill: string;
@@ -92,12 +87,10 @@ const PROMPT_ARGS: Record<TerminalAgent, (prompt: string) => string[]> = {
   opencode: (prompt) => ["--prompt", prompt],
 };
 
-/** What the Specs view renders for one action on the displayed companion. */
 export interface SpecActionOffer {
   action: StudioAction;
   /** Agents a run button may start; empty without a matching terminal. */
   runAgents: TerminalAgent[];
-  /** Agents whose prompt Copy may offer. */
   copyAgents: TerminalAgent[];
 }
 

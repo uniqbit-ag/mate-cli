@@ -3,7 +3,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
-import { companionGit, nulPaths, type CompanionGit } from "../../../runtime/companion-git";
+import {
+  companionGit,
+  LITERAL_PATHSPECS,
+  nulPaths,
+  type CompanionGit,
+  type GitResult,
+} from "../../../runtime/companion-git";
 import type { ArtifactType } from "./artifact-type";
 import { artifactTypes } from "./registry";
 
@@ -24,10 +30,37 @@ const localGit = (cwd: string): CompanionGit => companionGit(cwd, { prompt: "nev
  */
 export const WITHOUT_HOOKS: readonly string[] = ["-c", `core.hooksPath=${os.devNull}`];
 
+export function stageIncludingIgnored(
+  git: CompanionGit,
+  paths?: readonly string[],
+): Promise<GitResult> {
+  return git.run(
+    paths === undefined
+      ? ["add", "-f", "-A"]
+      : [...LITERAL_PATHSPECS, "add", "-f", "-A", "--", ...paths],
+  );
+}
+
+export async function replaceFoldersFrom(
+  git: CompanionGit,
+  commit: string,
+  paths: readonly string[],
+): Promise<GitResult> {
+  await git.run([...LITERAL_PATHSPECS, "rm", "-r", "-q", "--ignore-unmatch", "--", ...paths]);
+  return git.run([
+    ...WITHOUT_HOOKS,
+    ...LITERAL_PATHSPECS,
+    "checkout",
+    "-q",
+    commit,
+    "--",
+    ...paths,
+  ]);
+}
+
 const SYMLINK_MODE = "120000";
 const GITLINK_MODE = "160000";
 
-/** The top-level directories `types` read and write, with Node's link-following fs. */
 function contentRoots(types: readonly ArtifactType[]): string[] {
   return [
     ...new Set(
@@ -40,7 +73,7 @@ function contentRoots(types: readonly ArtifactType[]): string[] {
 
 /**
  * The paths at or below `roots` that `ref` holds as a symbolic link or submodule; null when
- * Git cannot list them. A teammate's ref could otherwise point a write outside the worktree.
+ * Git cannot list them.
  */
 export async function linkedContentPaths(
   git: CompanionGit,
@@ -119,7 +152,6 @@ export async function withTemporaryWorktree<T>(
     );
   }
   try {
-    // The checkout's own `HEAD`: exactly the commit `use` works in.
     await assertNoLinkedContent(gitAt(dir), "HEAD", deps.types ?? artifactTypes(), ref);
     return await use(dir);
   } finally {

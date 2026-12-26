@@ -27,7 +27,6 @@ import { openSpecStoreDeps } from "./openspec-store";
 import { writeOpenSpecRegistry } from "../../../test/openspec-store-stub";
 import { planClaudeDelivery } from "../../runtime/claude-delivery-plan";
 
-/** A sync pass that gathered no Claude plugin folder. */
 const NO_PLUGIN_FOLDERS = { launch: [], loadWarnings: [], published: [], report: [] };
 
 const tempRoots: string[] = [];
@@ -81,7 +80,6 @@ async function addSkill(companionPath: string, name: string): Promise<void> {
   await fs.writeFile(path.join(companionPath, ".claude", "skills", name, "SKILL.md"), "s\n");
 }
 
-/** A registry naming no companion: withdrawal must rest on the manifest alone. */
 function emptyRegistry(companionPath: string): GlobalConfigStore {
   return new GlobalConfigStore(path.join(path.dirname(companionPath), "empty", "config.yaml"));
 }
@@ -411,7 +409,6 @@ describe("a full wrap pass", () => {
     expect(wrappedSettings.permissions?.allow).toContain("Bash(rtk:*)");
     expect(wrappedCommands.some((command) => command.includes("session-prepare.mjs"))).toBe(true);
 
-    /** The launch scope's legacy strip leaves what the wrap placed. */
     expect(
       await syncWorkingRepoClaudeAdditionalDirectories(
         repository.path,
@@ -442,7 +439,6 @@ describe("a full wrap pass", () => {
   test("a failed projection pair still reconciles the documents and fails the pass", async () => {
     const { companionPath, repository } = await linkedRepo();
     const root = path.join(repository.path, `.${FRAMEWORK_NAME}`);
-    /** Only the pair can fail: its file's place is taken by a directory. */
     await fs.mkdir(path.join(root, "projection.yaml", "blocked"), { recursive: true });
 
     const result = await runWrapPass(companionPath, repository);
@@ -555,7 +551,6 @@ describe("a failing OpenSpec store entry", () => {
     Object.assign(sessionPrepareDeps, originalPrepareDeps);
   });
 
-  /** A companion that is an OpenSpec root whose store id another path already holds. */
   async function conflictingStore(): Promise<{
     companionPath: string;
     repository: LinkedRepository;
@@ -604,7 +599,6 @@ describe("a failing OpenSpec store entry", () => {
 });
 
 describe("the Claude plugin folders a wrap pass publishes", () => {
-  /** A Capability shipping one Claude plugin folder, enabled, beside the real registry. */
   async function withPluginFolder(
     companionPath: string,
     marketplace?: string,
@@ -692,7 +686,6 @@ describe("the Claude plugin folders a wrap pass publishes", () => {
       mine: { source: { source: "github", repo: "me/mine" } },
     });
     expect(unwrapped.enabledPlugins).toEqual({ "tool@mine": true });
-    /** The folder's marketplace file is not the wrap's to withdraw. */
     expect(await exists(path.join(folder, ".claude-plugin", "marketplace.json"))).toBe(true);
   });
 
@@ -769,7 +762,6 @@ describe("the Claude plugin folders a wrap pass publishes", () => {
 
     if (result.kind === "failed") throw new Error(result.message);
     expect(result.claudePluginFolders?.publication?.unpublished).toEqual([]);
-    /** The package is not installed, and the pass says nothing about it: launches report that. */
     expect(result.warnings.join("\n")).not.toContain("context-mode");
   });
 });

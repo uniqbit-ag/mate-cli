@@ -4,11 +4,14 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "../../framework";
 import { parse } from "yaml";
 import { CompanionRegistryStore } from "./companion-registry-store";
+import { missingFoldersError } from "./companion-unavailable";
 import { ConfigStore } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import { entryAtCheckout } from "./registry-checkouts";
 import {
   backfillCompanionRegistration,
+  type CompanionResolutionFailure,
+  type CompanionResolutionResult,
   CompanionResolver,
   findRepoLocalLinkedRepository,
 } from "./repository-link";
@@ -24,6 +27,7 @@ import {
   WorkingRepoRequiredError,
 } from "./types";
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
+import { isStrictlyWithin } from "../../runtime/physical-path";
 
 export interface FrameworkContext {
   configStore: ConfigStore;
@@ -41,7 +45,7 @@ export interface LaunchContext extends FrameworkContext {
 /**
  * The launch's repository as `folder` sees it: the launch environment's ID,
  * at the root of the Checkout holding `folder` when that is another Checkout
- * of `MATE_REPO_PATH`'s clone (design Decision 11), else at `MATE_REPO_PATH`.
+ * of `MATE_REPO_PATH`'s clone, else at `MATE_REPO_PATH`.
  */
 export function repositoryFromEnvironment(folder: string): LinkedRepository | undefined {
   const repositoryPath = process.env.MATE_REPO_PATH;
@@ -56,8 +60,6 @@ export function repositoryFromEnvironment(folder: string): LinkedRepository | un
   );
 }
 
-// Builds a FrameworkContext from a known companion path — wires up the config
-// store, working repo store, and companion path. Used by all three resolvers.
 function makeContext(
   companionPath: string,
   contextKind: FrameworkContext["contextKind"],
@@ -75,17 +77,29 @@ function makeContext(
   };
 }
 
-/** The context of a companion already resolved, e.g. by a launch, with its Working Repository. */
+function refuseMissingFolders(failures: CompanionResolutionFailure[]): void {
+  if (failures.length > 0) throw missingFoldersError(failures.map((entry) => entry.companionPath));
+}
+
+async function linkedRepositoryOf(
+  cwd: string,
+  { match, standIn }: CompanionResolutionResult,
+): Promise<LinkedRepository | undefined> {
+  const repository = await findRepoLocalLinkedRepository(cwd);
+  if (!repository) return undefined;
+  return standIn && match ? { ...repository, id: match.repositoryId } : repository;
+}
+
+async function isWorkingRoot(root: string): Promise<boolean> {
+  const kind = await readFrameworkKind(root);
+  return kind.kind === "declared" && kind.type === "working";
+}
+
 export function companionContext(
   companionPath: string,
   repository?: LinkedRepository,
 ): FrameworkContext {
   return makeContext(companionPath, "working-repo", repository);
-}
-
-function isStrictChildPath(parentPath: string, candidatePath: string): boolean {
-  const relative = path.relative(parentPath, candidatePath);
-  return relative !== "" && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
 }
 
 async function validateHubMember(
@@ -94,7 +108,7 @@ async function validateHubMember(
   member: HubConfig["companions"][number],
 ): Promise<ConfigError | null> {
   const memberPath = path.resolve(resolvedRoot, member.path);
-  if (!isStrictChildPath(resolvedRoot, memberPath)) {
+  if (!isStrictlyWithin(memberPath, resolvedRoot)) {
     return new ConfigError(
       `Hub member "${member.id}" path resolves outside the hub root: ${member.path}`,
     );
@@ -106,7 +120,7 @@ async function validateHubMember(
   }
 
   const realMemberPath = await fs.realpath(memberPath).catch(() => memberPath);
-  if (!isStrictChildPath(realRoot, realMemberPath)) {
+  if (!isStrictlyWithin(realMemberPath, realRoot)) {
     return new ConfigError(
       `Hub member "${member.id}" path resolves outside the hub root: ${member.path}`,
     );
@@ -157,12 +171,11 @@ async function withResolvedHub(context: FrameworkContext): Promise<FrameworkCont
   return { ...context, contextKind: "hub", hub: config.hub };
 }
 
-// Resolves the companion framework context without a repositoryId. Used by commands
-// that only need companion config (e.g. `mate doctor`, `mate config`, `mate report`). Resolution order:
-// 1. MATE_ARTIFACT_PATH env var (agent-launched sessions)
-// 2. CompanionResolver — cwd inside a linked working repo
-// 3. Local .mate/config/framework.yaml in cwd (cwd is the companion itself)
-// `write: false` skips the resolver's self-heal and stale-pointer prune, for read-only callers.
+/**
+ * The companion context without a repositoryId, from the first that applies:
+ * `MATE_ARTIFACT_PATH`, the companion linking `cwd`, `cwd` as the companion itself.
+ * `write: false` skips the resolver's self-heal.
+ */
 export async function resolveFrameworkContext(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
@@ -177,17 +190,14 @@ export async function resolveFrameworkContext(
   }
 
   const write = options.write !== false;
-  const { match } = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
+  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
     logFailures: write,
     write,
   });
+  const { match, failures } = resolution;
   if (match) {
     return withResolvedHub(
-      makeContext(
-        match.companionPath,
-        "working-repo",
-        (await findRepoLocalLinkedRepository(cwd)) ?? undefined,
-      ),
+      makeContext(match.companionPath, "working-repo", await linkedRepositoryOf(cwd, resolution)),
     );
   }
 
@@ -197,17 +207,18 @@ export async function resolveFrameworkContext(
   try {
     await fs.access(localConfigPath);
   } catch {
-    // no local config
+    refuseMissingFolders(failures);
     throw new RepositoryNotFoundError(`No companion found for current directory: ${cwd}`);
   }
+  if (await isWorkingRoot(cwd)) refuseMissingFolders(failures);
   return withResolvedHub(makeContext(cwd, "companion-root"));
 }
 
-// Resolves context for agent-launch commands. Returns a LaunchContext with repositoryId.
-// Resolution order:
-// 1. MATE_ARTIFACT_PATH + MATE_REPO_ID env vars (agent-launched sessions)
-// 2. CompanionResolver — cwd inside a linked working repo
-// A companion-scoped launch may also resolve the local companion config from cwd.
+/**
+ * The launch context, from the first that applies: `MATE_ARTIFACT_PATH`, with
+ * `MATE_REPO_ID` when set; the companion linking `cwd`. Only a companion-scoped launch
+ * falls back to `cwd` as the companion itself. Throws on an ambiguous link.
+ */
 export async function resolveForLaunch(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
@@ -230,7 +241,9 @@ export async function resolveForLaunch(
     };
   }
 
-  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd);
+  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
+    logFailures: true,
+  });
   if (resolution.ambiguousMatches.length > 1) {
     throw new AmbiguousCompanionError(
       resolution.ambiguousMatches.map((match) => match.companionPath),
@@ -238,7 +251,7 @@ export async function resolveForLaunch(
   }
 
   if (resolution.match) {
-    let repository = (await findRepoLocalLinkedRepository(cwd)) ?? undefined;
+    let repository = await linkedRepositoryOf(cwd, resolution);
     let repositoryId = resolution.match.repositoryId;
     if (scope === "companion") {
       const context = await withResolvedHub(
@@ -247,8 +260,9 @@ export async function resolveForLaunch(
       return { ...context, repositoryId: "" };
     }
     if (repository) {
-      /** A merge of hand-linked worktrees gives this Checkout the kept ID (design Decision 5). */
-      const kept = await backfillCompanionRegistration(resolution.match.companionPath, repository);
+      const kept = resolution.standIn
+        ? repository.id
+        : await backfillCompanionRegistration(resolution.match.companionPath, repository);
       if (kept !== repository.id) {
         repository = { ...repository, id: kept };
         repositoryId = kept;
@@ -270,19 +284,22 @@ export async function resolveForLaunch(
       localConfig = null;
     }
     if (localConfig?.type !== "companion") {
+      refuseMissingFolders(resolution.failures);
       throw new RepositoryNotFoundError(`No companion found for current directory: ${cwd}`);
     }
     const context = await withResolvedHub(makeContext(cwd, "companion-root"));
     return { ...context, repositoryId: "" };
   }
 
+  refuseMissingFolders(resolution.failures);
   throw new WorkingRepoRequiredError();
 }
 
-// Resolves context for `mate cap` commands. Unlike resolveForLaunch, this allows
-// running from the companion directory itself — cap commands manage companion state
-// and don't need a working-repo cwd. resolveForLaunch intentionally lacks this
-// fallback because its implicit launch scope still requires a Working Repository.
+/**
+ * The `mate cap` context, from the first that applies: `MATE_ARTIFACT_PATH`, the
+ * companion linking `cwd`, `cwd` as the companion itself. An ambiguous link is
+ * used but not projected.
+ */
 export async function resolveForCapability(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
@@ -305,19 +322,14 @@ export async function resolveForCapability(
     return { ...ctx, repositoryId: "" };
   }
 
-  /**
-   * `resolveWithDiagnostics` only to learn whether the match is ambiguous;
-   * `resolve()` is this same call with `logFailures`, so the returned match is
-   * unchanged. Unlike `resolveForLaunch` this does not refuse on ambiguity —
-   * it only declines to make a guessed companion durable.
-   */
   const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
     logFailures: true,
   });
   const match = resolution.match;
   if (match) {
-    const repository = (await findRepoLocalLinkedRepository(cwd)) ?? undefined;
-    if (repository && resolution.ambiguousMatches.length <= 1) {
+    const repository = await linkedRepositoryOf(cwd, resolution);
+    const companionIsAGuess = resolution.ambiguousMatches.length > 1;
+    if (repository && !companionIsAGuess) {
       await projectWorkingRepositoryBestEffort(match.companionPath, repository);
     }
     const context = await withResolvedHub(
@@ -329,17 +341,16 @@ export async function resolveForCapability(
     };
   }
 
-  // Fallback: cwd is the companion directory — resolve from its local config.
-  // This is specific to mate cap; resolveForLaunch does NOT get this fallback.
   const localDir = path.join(cwd, `.${FRAMEWORK_NAME}`);
 
   const localConfigPath = path.join(localDir, "config", "framework.yaml");
   try {
     await fs.access(localConfigPath);
   } catch {
-    // no local config
+    refuseMissingFolders(resolution.failures);
     throw new WorkingRepoRequiredError("cap");
   }
+  if (await isWorkingRoot(cwd)) refuseMissingFolders(resolution.failures);
   const context = await withResolvedHub(makeContext(cwd, "companion-root"));
   return { ...context, repositoryId: process.env.MATE_REPO_ID ?? "" };
 }

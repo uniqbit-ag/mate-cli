@@ -1,9 +1,3 @@
-/**
- * Builds Studio's application and copies it into `@uniqbit/mate-core` as `studio-dist/`, the
- * only form it ships in (`@uniqbit/mate-studio` is never published). Runs as core's `prepack`.
- * Absolute source paths the build records are made relative, so the tarball is the same on
- * every machine and names no local directory.
- */
 import { spawnSync } from "node:child_process";
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";

@@ -5,8 +5,6 @@ import { parse } from "yaml";
 
 import type { Runtime } from "./sessions";
 
-/** Sidebar change actions: a skill started with a first-turn prompt. Mirrors Studio's actions. */
-
 /**
  * A change name or its dated archive anchor: lowercase letters, digits and hyphens, so it
  * can never carry shell syntax or a flag.

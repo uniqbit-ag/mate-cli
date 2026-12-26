@@ -1,6 +1,5 @@
 import { parseAnchor } from "./change-layout";
 
-// Revert lookup, resume and sync reconciliation read the artifact trailer too.
 export { ARTIFACT_TRAILER, INBOX_TRAILER } from "../runtime/artifact-trailers";
 
 /** Commit trailer with a unique id per commit attempt; settles whether a cut-off push landed. */

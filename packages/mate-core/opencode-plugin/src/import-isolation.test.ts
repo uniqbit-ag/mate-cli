@@ -6,29 +6,21 @@ import { describe, expect, test } from "bun:test";
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "..");
 const CORE_SRC = path.resolve(PLUGIN_ROOT, "..", "src");
 
-/**
- * The session-runtime modules; anything else in mate-core is off limits to the plugin.
- * Only the TUI entry may reach the TUI module, which `server-isolation` keeps off the server path.
- */
 const ALLOWED_CORE_DIRECTORIES = ["runtime", "opencode"].map((entry) => path.join(CORE_SRC, entry));
-/** Import-free leaves outside those directories; the TUI's version line takes the brand accent. */
 const ALLOWED_CORE_FILES = [path.join(CORE_SRC, "brand", "palette.ts")];
 
 const IMPORT_PATTERN =
   /(?:import|export)[^"']*from\s+["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
 
 function listSourceFiles(dir: string): string[] {
-  return (
-    fs
-      .readdirSync(dir, { withFileTypes: true })
-      .flatMap((entry) =>
-        entry.isDirectory()
-          ? listSourceFiles(path.join(dir, entry.name))
-          : [path.join(dir, entry.name)],
-      )
-      /** Package files exclude tests; only the shipped runtime has this import boundary. */
-      .filter((file) => /\.(ts|tsx)$/.test(file) && !file.endsWith(".test.ts"))
-  );
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? listSourceFiles(path.join(dir, entry.name))
+        : [path.join(dir, entry.name)],
+    )
+    .filter((file) => /\.(ts|tsx)$/.test(file) && !file.endsWith(".test.ts"));
 }
 
 function resolveModule(fromFile: string, specifier: string): string | null {
@@ -53,7 +45,6 @@ function isAllowedCore(file: string): boolean {
   );
 }
 
-/** Follows relative imports from `entry` through mate-core; returns each violation with its import chain. */
 function violationsFrom(entry: string): string[] {
   const violations: string[] = [];
   const chains = new Map<string, string[]>([[entry, [entry]]]);
@@ -66,7 +57,6 @@ function violationsFrom(entry: string): string[] {
     for (const match of fs.readFileSync(file, "utf8").matchAll(IMPORT_PATTERN)) {
       const specifier = match[1] ?? match[2];
       if (!specifier) continue;
-      /** A self-reference could resolve to another mate-core copy elsewhere in the tree. */
       if (specifier.startsWith("@uniqbit/mate-core")) {
         violations.push(show(specifier));
         continue;
@@ -79,7 +69,6 @@ function violationsFrom(entry: string): string[] {
         continue;
       }
       if (chains.has(target) || !fs.existsSync(target)) continue;
-      /** Plugin files are entries of their own; only mate-core is followed. */
       if (inPlugin) continue;
       chains.set(target, [...chain, target]);
       queue.push(target);
@@ -88,7 +77,57 @@ function violationsFrom(entry: string): string[] {
   return violations;
 }
 
+const SERVER_ENTRIES = [
+  path.join(PLUGIN_ROOT, "src", "server.ts"),
+  path.join(CORE_SRC, "opencode", "index.ts"),
+];
+
+const PACKAGE_NAME = "@uniqbit/mate-core";
+const PACKAGE_EXPORTS: Record<string, string> = JSON.parse(
+  fs.readFileSync(path.resolve(CORE_SRC, "..", "package.json"), "utf8"),
+).exports;
+
+function resolveSelfImport(specifier: string): string | null {
+  if (specifier !== PACKAGE_NAME && !specifier.startsWith(`${PACKAGE_NAME}/`)) return null;
+  const subpath = `.${specifier.slice(PACKAGE_NAME.length)}`;
+  const target = PACKAGE_EXPORTS[subpath];
+  if (!target) throw new Error(`${specifier} matches no export of ${PACKAGE_NAME}`);
+  return path.resolve(CORE_SRC, "..", target);
+}
+
+const ANY_SPECIFIER =
+  /(?:import|export)[^"']*from\s+["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/g;
+
+function tuiReachedFrom(entry: string): string[] {
+  const reached: string[] = [];
+  const seen = new Set([entry]);
+  const queue = [entry];
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (file.endsWith(".tsx")) reached.push(path.relative(PLUGIN_ROOT, file));
+    for (const match of fs.readFileSync(file, "utf8").matchAll(ANY_SPECIFIER)) {
+      const specifier = match[1] ?? match[2] ?? match[3];
+      if (!specifier) continue;
+      if (/^(@opentui\/|solid-js(\/|$))/.test(specifier)) {
+        reached.push(`${path.relative(PLUGIN_ROOT, file)} -> ${specifier}`);
+        continue;
+      }
+      const target = specifier.startsWith(".")
+        ? resolveModule(file, specifier)
+        : resolveSelfImport(specifier);
+      if (!target || seen.has(target)) continue;
+      seen.add(target);
+      queue.push(target);
+    }
+  }
+  return reached;
+}
+
 describe("OpenCode plugin import isolation", () => {
+  test("the server entries reach no OpenTUI or Solid module, transitively", () => {
+    expect(SERVER_ENTRIES.flatMap(tuiReachedFrom)).toEqual([]);
+  });
+
   test("reaches mate-core only through the session-runtime modules, transitively", () => {
     const violations = new Set<string>();
     for (const file of listSourceFiles(PLUGIN_ROOT)) {

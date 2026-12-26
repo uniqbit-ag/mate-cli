@@ -8,7 +8,6 @@ import { makeStagingFixture, showAt, type StagingFixture } from "../../../../tes
 import { companionGit, type CompanionGit } from "../../../runtime/companion-git";
 import { commitToPending, type PendingCommitDeps, type PendingCommitInput } from "./pending-edit";
 
-/** Each case runs real Git several times. */
 const TIMEOUT = 120_000;
 const INBOX = "mate/inbox";
 const NOTE = "notes/acme.md";
@@ -27,7 +26,6 @@ async function companion() {
   return { fixture, companion: fixture.clone("acme-companion") };
 }
 
-/** Writes `text` to `file` in the pending checkout and reports it touched. */
 const write =
   (file: string, text: string): PendingCommitInput<never>["edit"] =>
   async (dir) => {
@@ -54,7 +52,6 @@ function commit<T = never>(
   );
 }
 
-/** Commit count of the inbox on the remote; 0 before it exists. */
 function inboxCommits(fixture: StagingFixture): number {
   try {
     return Number(git(fixture.remote, "rev-list", "--count", INBOX, "--").trim());
@@ -79,7 +76,6 @@ describe("commitToPending", () => {
       expect(git(fixture.remote, "log", "-1", "--format=%s%n%b", INBOX, "--")).toContain(
         "chore(acme): edit the inbox\nMate-Transaction: acme-transaction",
       );
-      // The checkout is never touched.
       expect(git(dir, "status", "--porcelain")).toBe(status);
     },
     TIMEOUT,

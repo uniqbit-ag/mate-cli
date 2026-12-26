@@ -1,8 +1,6 @@
 import type { OpenChange } from "./changes";
 import { shortId, type Session } from "./sessions";
 
-/** Pure grouping and labelling of sessions and open changes by Workset. */
-
 const OLDER_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 const WORKSET_PREFIX = "workset/";
 
@@ -59,7 +57,6 @@ function seenAt(session: Session): number {
   return Date.parse(session.lastSeenAt ?? session.startedAt) || 0;
 }
 
-/** Running first, then newest `lastSeenAt`. */
 function bySessionOrder(running: (session: Session) => boolean) {
   return (a: Session, b: Session) =>
     Number(running(b)) - Number(running(a)) || seenAt(b) - seenAt(a);
@@ -146,12 +143,10 @@ export function sessionLabel(session: Session, worksets: Workset[]): string {
   return shortId(session.id);
 }
 
-/** Sessions running on a Workset's Delivery Branch. */
 export function worksetSessions(workset: Workset, sessions: Session[]): Session[] {
   return workset.branch ? sessions.filter((session) => session.branch === workset.branch) : [];
 }
 
-/** The most recently seen session, or undefined. */
 export function latestSession(sessions: Session[]): Session | undefined {
   let latest: Session | undefined;
   for (const session of sessions) if (!latest || seenAt(session) > seenAt(latest)) latest = session;

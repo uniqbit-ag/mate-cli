@@ -40,7 +40,6 @@ async function linkedRepo(): Promise<{ repoPath: string; companionPath: string }
   return { repoPath, companionPath };
 }
 
-/** Records a wrap for each runtime the way a wrap pass would, one document apiece. */
 async function recordWrap(
   repoPath: string,
   runtimes: readonly ("claude" | "opencode")[],
@@ -105,7 +104,6 @@ describe("parseSessionPrepareArgs", () => {
 describe("runSessionPrepareCommand", () => {
   test("refuses a repository wrapped for neither runtime and writes nothing", async () => {
     const { repoPath } = await linkedRepo();
-    /** Sorted: a recursive listing comes back in no fixed order. */
     const listing = async () =>
       (await fs.readdir(repoLocalDirPath(repoPath), { recursive: true })).toSorted();
     const before = await listing();

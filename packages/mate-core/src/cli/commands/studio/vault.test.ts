@@ -65,7 +65,6 @@ function recordingWatch(fail?: (directory: string) => boolean) {
 
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Polls instead of sleeping a fixed time, so a loaded machine only makes the test slower. */
 async function until(
   condition: () => boolean | Promise<boolean>,
   timeoutMs = 5_000,
@@ -519,7 +518,6 @@ describe("vault manager", () => {
     expect(fired - scheduled).toBeLessThan(250);
     while (recorder.open.size < directories.length + 1) await settle(20);
     await settle(20);
-    // Files written while watches were added are found by a new listing, once.
     const relisted = (await manager.tree(root)).generation;
     expect(relisted).toBeGreaterThan(generation);
     await settle(50);
@@ -616,7 +614,6 @@ describe("vault manager", () => {
     await fs.writeFile(path.join(root, "note.md"), "note");
     const recorder = recordingWatch();
     let watches = 0;
-    // A follower registers only once its root resolved; the close delay leaves that room under load.
     const closeAfterMs = 200;
     const manager = createVaultManager({
       watch: (directory, listener) => {
@@ -631,12 +628,10 @@ describe("vault manager", () => {
     await manager.tree(root);
     expect(recorder.open.has(root)).toBe(true);
     const leaveFile = manager.subscribe(root, "note.md", () => {});
-    // The file's follower resolves its root like this read does.
     await manager.open(root, "note.md");
     leave();
     await settle(closeAfterMs + 100);
     expect(recorder.open.has(root)).toBe(true);
-    // Unfollowed for a moment: a follower arriving within the close delay keeps the watch.
     leaveFile();
     const again = manager.subscribeTree(root, () => (followed += 1));
     await until(() => followed === 2);

@@ -4,13 +4,6 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "./framework";
 import { isWithin, physicalPath } from "./physical-path";
 
-/**
- * The one containment check for what Mate places inside a Working Repository:
- * a destination must resolve inside the repository's physical path, and no
- * folder below the root on the way to it may be a symbolic link. A symlinked
- * repository root stays allowed, because the root is resolved first.
- */
-
 export type RepoDestination =
   | {
       kind: "inside";
@@ -31,7 +24,6 @@ export function repoDirectory(repoPath: string, key: string): RepoDestination {
   return resolve(repoPath, key, true);
 }
 
-/** The outcome warning for a refused destination. */
 export function refusedDestinationWarning(key: string, reason: string): string {
   return `${key} was skipped: ${reason}. ${FRAMEWORK_NAME} does not follow it out of the Working Repository.`;
 }

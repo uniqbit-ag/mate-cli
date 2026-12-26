@@ -10,7 +10,7 @@ import {
   readLocalPluginOverrides,
   resolveEffectivePluginConfig,
 } from "./config-resolution";
-import { pluginLocalOverridesPath } from "./paths";
+import { pluginLocalOverridesPath, USER_PLUGIN_ORIGIN } from "./paths";
 
 const tempRoots: string[] = [];
 
@@ -125,6 +125,26 @@ describe("resolveEffectivePluginConfig", () => {
         extra: "local",
       },
     });
+  });
+
+  test("a user declaration ignores the companion's override for its package", async () => {
+    const companionPath = await makeTempDir("plugin-effective-user-");
+    const overridesPath = pluginLocalOverridesPath(companionPath);
+    await fs.mkdir(path.dirname(overridesPath), { recursive: true });
+    await fs.writeFile(
+      overridesPath,
+      'plugins:\n  "@acme/notes":\n    endpoint: "https://acme.invalid"\n',
+      "utf8",
+    );
+
+    const result = await resolveEffectivePluginConfig(
+      companionPath,
+      { package: "@acme/notes", version: "1.0.0", config: { endpoint: "${ACME_ENDPOINT}" } },
+      { ACME_ENDPOINT: "https://notes.acme.test" },
+      USER_PLUGIN_ORIGIN,
+    );
+
+    expect(result).toEqual({ ok: true, config: { endpoint: "https://notes.acme.test" } });
   });
 
   test("unset variable produces an error naming the variable", async () => {

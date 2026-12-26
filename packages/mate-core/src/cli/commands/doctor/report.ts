@@ -75,12 +75,19 @@ export interface DoctorReport {
   toolInstallations?: DoctorToolInstallation[];
   requiredPluginDrift?: Array<{ pluginId: string; kind: string; reason: string }>;
   pluginFailures?: PluginVerificationFailure[];
+  /** User plugins that are declared but missing or unloadable; absent when none. */
+  pluginWarnings?: PluginVerificationFailure[];
   /** Present for a companion that declares audiences or has one selected. */
   audiences?: { declared: string[]; active: string | null };
   /** Set when `MATE_AUDIENCE` names an audience the companion does not declare. */
   audienceError?: string;
   /** Variables the active audience's `mcpManager` servers need but the environment does not set; names only. */
   mcpMissingVariables?: MissingMcpVariable[];
+  /**
+   * `"legacy"`: `framework.yaml` declares `mcpManager` without `mcp.yaml`; `"both"`: beside one;
+   * `"unpinned"`: `mcp.yaml` exists but `engines.mate` admits a Mate that ignores it.
+   */
+  mcpLegacyLocation?: "legacy" | "both" | "unpinned";
   /** IDs of the capabilities the verified plugins provide. */
   pluginCapabilities?: string[];
   engineRequirement?: { range: string; ok: boolean; detail: string };

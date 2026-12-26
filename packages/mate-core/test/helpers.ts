@@ -1,3 +1,4 @@
+import path from "node:path";
 import { PassThrough } from "node:stream";
 
 export function createTtyInput(): NodeJS.ReadStream & PassThrough {
@@ -15,4 +16,8 @@ export function createTtyOutput(): NodeJS.WriteStream & PassThrough {
   stream.columns = 80;
   stream.rows = 24;
   return stream;
+}
+
+export function satisfyCoreRequirementWithBunAlone(): void {
+  process.env.PATH = path.dirname(process.execPath);
 }

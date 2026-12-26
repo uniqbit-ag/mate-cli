@@ -7,7 +7,6 @@ import {
   strayHexes,
 } from "../../../../scripts/brand/generate";
 
-/** BRAND.md's colour table, with each row's HEX cell replaceable. */
 function brandTable(rows: [name: string, hex: string][]): string {
   const body = rows.map(([name, hex]) => `| ${name} | \`${hex}\` | 0 0 0 | role |`).join("\n");
   return `# Brand\n\n## Colour\n| Name | HEX | RGB | Role |\n|---|---|---|---|\n${body}\n\nContrast:\n\n## Next\n`;
@@ -16,7 +15,6 @@ function brandTable(rows: [name: string, hex: string][]): string {
 const PALETTE = { mateGreen: { hex: "#2E7D5B" }, night: { hex: "#15191A" } };
 
 describe("brand outputs generated from assets/logo-kit", () => {
-  // Reads every scanned source in the repository, which is slow on a cold file cache.
   test("the brand check passes: outputs are current, the palette matches, no stray hex", async () => {
     expect(await checkBrand()).toEqual([]);
   }, 30_000);
@@ -27,7 +25,6 @@ describe("brand outputs generated from assets/logo-kit", () => {
 
   test("split a lockup row into pane, note, and word cells", () => {
     const row = "\x1b[38;2;31;36;33m███ \x1b[38;2;46;125;91m██      \x1b[38;2;31;36;33m▄▄\x1b[0m";
-    // Padding puts the trailing ink cells past the 14-column symbol, where the wordmark begins.
     expect(parseAnsiRow(row.replace("██      ", "██         "), "lockup")).toEqual([
       { kind: "pane", text: "███" },
       { kind: "space", text: " " },

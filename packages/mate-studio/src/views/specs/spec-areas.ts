@@ -12,9 +12,7 @@ const UNASSIGNED_AREA = "unassigned";
 /** Search and filters as the address carries them; absent means All. */
 export type SpecFilter = SpecsSearch;
 
-/** One repository/Area place a spec is listed under. */
 interface Placement {
-  /** `null` for specs and pairs without a repository. */
   repository: string | null;
   area: string;
   spec: StudioSpec;
@@ -52,7 +50,6 @@ export interface AreaOption {
 
 const repoValue = (repository: string | null): string => repository ?? NO_REPOSITORY;
 
-/** A spec binds one pair or several, so it is placed under each of them. */
 function placements(specs: StudioSpec[]): Placement[] {
   return specs.flatMap((spec) =>
     spec.scopes.length === 0
@@ -65,7 +62,6 @@ function placements(specs: StudioSpec[]): Placement[] {
   );
 }
 
-/** Repositories by name, No repository last. */
 function compareRepositories(left: string | null, right: string | null): number {
   if (left === right) return 0;
   if (left === null) return 1;

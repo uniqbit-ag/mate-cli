@@ -4,18 +4,6 @@ import path from "node:path";
 
 import type { GitLocation } from "./config";
 
-/**
- * Finding the Companion Repositories the container serves, and checking out
- * the ones the operator named that are not there yet.
- *
- * Nothing here reconfigures a companion. An existing checkout is used exactly
- * as it is: not re-cloned, not reset, not pointed at another remote. Where the
- * configuration disagrees with what is on disk, that is reported, because a
- * container that could quietly replace the companion it was handed would be a
- * worse tool than one that refuses to start.
- */
-
-/** What marks a directory as a Companion Repository. */
 const COMPANION_CONFIG = path.join(".mate", "config", "framework.yaml");
 
 export class StartupError extends Error {
@@ -53,7 +41,6 @@ export const runCommand: Runner = (command, args, cwd, env) => {
   };
 };
 
-/** Masks a secret in child output before it is printed. */
 export function redact(text: string, ...secrets: Array<string | null>): string {
   let result = text;
   for (const secret of secrets) {
@@ -66,11 +53,6 @@ function isCompanion(directory: string): boolean {
   return fs.existsSync(path.join(directory, COMPANION_CONFIG));
 }
 
-/**
- * The companions directory has to be readable and writable by the identity the
- * container runs as: the classic UID mismatch on a mounted volume, reported
- * here by name rather than discovered an hour later through a failed save.
- */
 export function assertCompanionsDirUsable(companionsDir: string, identity: string): void {
   if (!fs.existsSync(companionsDir)) {
     throw new StartupError(
@@ -117,13 +99,11 @@ const normalizeRemote = (value: string) =>
     .replace(/^ssh:\/\/git@/, "https://")
     .toLowerCase();
 
-/** Two spellings of the same remote should not read as a conflict. */
 export function sameRemote(a: string, b: string): boolean {
   return normalizeRemote(a) === normalizeRemote(b);
 }
 
 export const CLONE_TOKEN_ENV = "MATE_GIT_CLONE_TOKEN";
-/** Reads the token from the child's environment, so it never reaches a URL, argument or `.git/config`. */
 const CLONE_CREDENTIAL_HELPER = `!f() { echo username=x-access-token; echo "password=\${${CLONE_TOKEN_ENV}}"; }; f`;
 
 export interface CheckoutOutcome {
@@ -188,10 +168,8 @@ export function checkoutConfigured(
   return outcomes;
 }
 
-/** Every directory under the companions directory that carries a companion configuration. */
 export function discoverCompanions(companionsDir: string): string[] {
   const found: string[] = [];
-  // The companions directory may itself be a single companion, mounted directly.
   if (isCompanion(companionsDir)) return [path.resolve(companionsDir)];
   for (const entry of fs.readdirSync(companionsDir, { withFileTypes: true })) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;

@@ -26,6 +26,7 @@ import {
   writeDeliveryRecord,
   type DeliveryRecord,
 } from "./record";
+import { NO_KINDS } from "../../runtime/branch-template";
 
 let companion: string;
 
@@ -466,12 +467,38 @@ describe("tickets", () => {
     expect(defaultDeliveryBranch("acme-fix", null)).toBe("workset/acme-fix");
   });
 
+  test("a template names its branch with the given or default kind", () => {
+    expect(
+      defaultDeliveryBranch("acme-fix", "ABC-123", "feature/{ticket}-{workset}", NO_KINDS),
+    ).toBe("feature/ABC-123-acme-fix");
+    const kinds = ["feature", "bugfix"];
+    expect(defaultDeliveryBranch("acme-fix", null, "{kind}/{workset}", { kinds })).toBe(
+      "feature/acme-fix",
+    );
+    expect(
+      defaultDeliveryBranch("acme-fix", null, "{kind}/{workset}", { kind: "bugfix", kinds }),
+    ).toBe("bugfix/acme-fix");
+    // @ts-expect-error A template needs its kinds; without them a {kind} template would throw.
+    defaultDeliveryBranch("acme-fix", null, "feature/{workset}");
+  });
+
   test("Jira keys in any case", () => {
     expect(isJiraKey("ABC-123")).toBe(true);
     expect(isJiraKey("A1B-9")).toBe(true);
     expect(isJiraKey("abc-123")).toBe(true);
+    expect(isJiraKey("ACME_X-123")).toBe(true);
+    expect(isJiraKey("acme_x-123")).toBe(true);
     expect(normalizeJiraKey("abc-123")).toBe("ABC-123");
-    for (const value of ["ABC123", "abc123", "A-1", "ABC-", "ABC-12x"]) {
+    for (const value of [
+      "ABC123",
+      "abc123",
+      "A-1",
+      "ABC-",
+      "ABC-12x",
+      "ACME_-123",
+      "1ACME-123",
+      "_ACME-1",
+    ]) {
       expect(isJiraKey(value)).toBe(false);
     }
   });
@@ -483,6 +510,12 @@ describe("tickets", () => {
     expect(ticketCandidateOf("ABC-123/abc-123-retry")).toBe("ABC-123");
     expect(ticketCandidateOf("ABC-1-ABC-2-merge")).toBeNull();
     expect(ticketCandidateOf("workset/ABC-123-acme-fix")).toBe("ABC-123");
+    expect(ticketCandidateOf("feature/ACME_X-123-retry")).toBe("ACME_X-123");
+    expect(ticketCandidateOf("feature/ACME_XY-123-retry")).toBe("ACME_XY-123");
+    expect(ticketCandidateOf("feature/acme-fix_ABC-123")).toBe("ABC-123");
+    expect(ticketCandidateOf("feature/acme-fix_ACME_XY-123")).toBe("ACME_XY-123");
+    expect(ticketCandidateOf("feature/acme_x-123-retry")).toBeNull();
+    expect(ticketCandidateOf("ACME_X-1-ACME_X-2-merge")).toBeNull();
   });
 });
 

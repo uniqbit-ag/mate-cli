@@ -1,22 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Verifies a built appliance image before anything is published.
- *
- * The checks are the ones the image's claims rest on: it contains the release
- * it says it does, every supported tool is installed rather than merely
- * cached, the prebuilt workspace is complete and compatible, nothing an
- * operator supplies is baked in, and the container does not run as root.
- *
- * Package availability alone is not a passing check, so this also starts a
- * container against a fresh companion with *every* supported capability
- * enabled, with outbound networking disabled, asserts Studio comes up, and
- * launches both pinned agents from its terminal — all without a package
- * manager running anywhere in the process tree, and with no agent left once
- * each session ends.
- *
  *   bun scripts/verify-image.ts --image mate-appliance:local --mate-version 0.17.0-canary.3
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -72,7 +58,6 @@ function probeFor(runtime: string, image: string): ImageProbe {
   };
 }
 
-/** A fresh companion with every supported capability and package manager enabled. */
 export const FULLY_LOADED_COMPANION = `type: companion
 git: auto
 allowedAgents:
@@ -85,27 +70,6 @@ capabilities:
   - name: rtk
   - name: react-doctor
   - name: context-mode
-  - name: context7
-`;
-
-/**
- * Spawns the `context7` entry of an OpenCode config as OpenCode would and sends
- * MCP `initialize`; prints the reply and exits zero only if one arrives.
- */
-export const MCP_ANSWERS = `
-const { spawn } = require("node:child_process");
-const config = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-const [command, ...args] = config.mcp.servers.context7.command;
-const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
-const timer = setTimeout(() => { child.kill(); process.exit(1); }, 30000);
-let out = "";
-child.stdout.on("data", (chunk) => {
-  out += chunk;
-  if (out.includes("\\n")) { clearTimeout(timer); process.stdout.write(out); child.kill(); process.exit(0); }
-});
-child.on("error", (error) => { console.error(String(error)); process.exit(1); });
-child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize",
-  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "verify", version: "0" } } }) + "\\n");
 `;
 
 export function makeFreshCompanion(root: string): string {
@@ -117,19 +81,6 @@ export function makeFreshCompanion(root: string): string {
   );
   fs.mkdirSync(path.join(companion, "docs"), { recursive: true });
   fs.writeFileSync(path.join(companion, "docs", "README.md"), "# Acme\n");
-  // The npx entries workstation setup commits for Context7; the session's launch
-  // must re-register them as the installed server for the offline run to answer.
-  fs.mkdirSync(path.join(companion, ".opencode"), { recursive: true });
-  fs.writeFileSync(
-    path.join(companion, ".opencode", "opencode.json"),
-    `${JSON.stringify({ mcp: { servers: { context7: { type: "local", command: ["npx", "-y", "@upstash/context7-mcp"], disabled: false } } } }, null, 2)}\n`,
-  );
-  fs.writeFileSync(
-    path.join(companion, ".mcp.json"),
-    `${JSON.stringify({ mcpServers: { context7: { command: "npx", args: ["-y", "@upstash/context7-mcp"] } } }, null, 2)}\n`,
-  );
-  // A freshly cloned companion has no machine-local workspace; that absence is
-  // the point of the preparation the container performs.
   spawnSync("git", ["init", "-q", companion], { stdio: "ignore" });
   spawnSync("git", ["-C", companion, "add", "-A"], { stdio: "ignore" });
   spawnSync(
@@ -137,15 +88,16 @@ export function makeFreshCompanion(root: string): string {
     ["-C", companion, "-c", "user.email=a@b.c", "-c", "user.name=T", "commit", "-qm", "init"],
     { stdio: "ignore" },
   );
-  // A clone has a remote. Offline, a session that synchronizes it anyway fails
-  // its first launch, so this is what proves synchronization stays off unless
-  // it was asked for.
+  addUnreachableOrigin(companion);
+  return companion;
+}
+
+function addUnreachableOrigin(companion: string): void {
   spawnSync(
     "git",
     ["-C", companion, "remote", "add", "origin", "https://git.example.invalid/acme.git"],
     { stdio: "ignore" },
   );
-  return companion;
 }
 
 export function runChecks(
@@ -161,7 +113,6 @@ export function runChecks(
   const checks: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
 
-  // The contained version is the published one, readable from inside.
   const version = probe(["mate", "--version"], { network: false });
   const reported = version.stdout.trim().split("\n").pop() ?? "";
   add(
@@ -184,8 +135,6 @@ export function runChecks(
     `claude --version reported "${claude.stdout.trim()}", expected "${expected.claudeVersion}"`,
   );
 
-  // Every runtime and tool a managed session needs, present without the
-  // bootstrap having to obtain any of them.
   for (const command of ["node", "bun", "git", "ssh", ...REQUIRED_TOOL_COMMANDS]) {
     const found = probe([`command -v ${command}`], { network: false });
     add(
@@ -195,13 +144,11 @@ export function runChecks(
     );
   }
 
-  // Git's TLS trust store is usable, which is what a clone needs.
   const trust = probe([
     "git ls-remote https://github.com/uniqbit-ag/mate-cli >/dev/null && echo ok",
   ]);
   add("Git can verify a remote's certificate", trust.stdout.includes("ok"), trust.stderr.trim());
 
-  // The prebuilt workspace is installed, not cached.
   const prebuilt = probe(
     [
       'node -e \'const p=require("/opt/mate/prebuilt/node_modules/context-mode/package.json");' +
@@ -215,7 +162,6 @@ export function runChecks(
     prebuilt.stdout.trim() || prebuilt.stderr.trim(),
   );
 
-  // The Mate OpenCode plugin ships inside the installed mate-core.
   const bundledPlugin = probe(
     [
       "test -f /opt/mate/tools/node_modules/@uniqbit/mate-core/opencode-plugin/server.ts",
@@ -243,17 +189,12 @@ export function runChecks(
     assets.stderr.trim(),
   );
 
-  // Native builds and installation scripts completed at build time: a module
-  // that only unpacked would not load.
   const native = probe(
     ["node -e \"require('/opt/mate/prebuilt/node_modules/better-sqlite3')\"", "&& echo ok"],
     { network: false },
   );
   add("native modules in the bundle load", native.stdout.includes("ok"), native.stderr.trim());
 
-  // Copying the bundle to a companion-local path must not break it: the
-  // packages, their internal links, and their native assets have to work where
-  // startup actually puts them.
   const relocated = probe(
     [
       "cp -r /opt/mate/prebuilt /tmp/relocated",
@@ -286,11 +227,12 @@ export function runChecks(
     chatBridges.stderr.trim(),
   );
 
-  // No credential, no operator configuration, no update state.
   const clean = probe(
     [
       "! test -e /home/mate/.mate/update-state-uniqbit-mate.yaml",
       "&& ! test -e /home/mate/.mate/update-state-uniqbit-mate-canary.yaml",
+      "&& ! test -e /home/mate/.mate/update-notice-uniqbit-mate.yaml",
+      "&& ! test -e /home/mate/.mate/update-notice-uniqbit-mate-canary.yaml",
       "&& ! test -e /root/.mate",
       "&& ! test -e /home/mate/.gitconfig",
       "&& ! test -e /etc/mate/appliance.yaml",
@@ -305,7 +247,6 @@ export function runChecks(
     clean.stderr.trim(),
   );
 
-  // The container does not run as root, and owns the home directory it writes.
   const identity = probe(["id -u; id -un; stat -c '%u' /home/mate; stat -c '%u' /companions"], {
     network: false,
   });
@@ -321,8 +262,6 @@ export function runChecks(
     `home owned by ${homeOwner}, /companions by ${companionsOwner}`,
   );
 
-  // The image pins the agent, so it must not download another into the
-  // persistent home.
   const updater = probe(['test "$DISABLE_AUTOUPDATER" = 1 && echo ok'], { network: false });
   add(
     "the Claude auto-updater is disabled so the pinned version stays in force",
@@ -333,58 +272,107 @@ export function runChecks(
   return checks;
 }
 
-/**
- * The final filesystem can be clean while an intermediate layer still holds a
- * secret that a later layer deleted — deletion is a whiteout, not an erasure.
- * So the layers themselves are read, not just the image they compose to.
- */
 export function runLayerScan(runtime: string, image: string, workDir: string): Check[] {
   const archive = path.join(workDir, "image.tar");
-  const saved = spawnSync(runtime, ["save", "--output", archive, image], { encoding: "utf8" });
-  if (saved.status !== 0) {
+  try {
+    const result = scanLayers(runtime, image, archive, path.join(workDir, "layer"));
     return [
       {
         name: "every layer, including intermediate ones, is free of credentials",
-        ok: false,
-        detail: `could not export the image: ${saved.stderr.trim()}`,
+        ok: result.ok,
+        detail: result.detail,
       },
     ];
+  } finally {
+    fs.rmSync(archive, { force: true });
   }
-
-  const listed = spawnSync("tar", ["-tf", archive], { encoding: "utf8" });
-  const entries = listed.stdout.split("\n");
-
-  // Paths that would only exist because something was configured or
-  // authenticated during the build.
-  const forbidden =
-    /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ed25519|auth\.json|credentials(\.json)?|update-state-[^/]*\.yaml)$/;
-  const offenders = entries.filter((entry) => forbidden.test(entry));
-
-  const checks: Check[] = [
-    {
-      name: "every layer, including intermediate ones, is free of credentials",
-      ok: offenders.length === 0,
-      detail: offenders.join("\n") || "none",
-    },
-  ];
-
-  fs.rmSync(archive, { force: true });
-  return checks;
 }
 
-/**
- * The compatibility check package presence cannot stand in for: a container
- * started against a fresh, fully loaded companion with no outbound network,
- * asserting both services answer and that no package manager ran.
- */
-/** Pinned for verification, so the probe can hold Studio's cookie without reading the log. */
+const FORBIDDEN_PATH =
+  /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ecdsa|id_ed25519|auth\.json|\.?credentials(\.json)?|\.docker\/config\.json|update-(?:state|notice)-[^/]*\.yaml)$/;
+
+const LISTING_BUFFER = 1024 * 1024 * 1024;
+
+function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): string {
+  return result.error?.message ?? (result.stderr?.trim() || fallback);
+}
+
+function scanLayers(
+  runtime: string,
+  image: string,
+  archive: string,
+  layerFile: string,
+): { ok: boolean; detail: string } {
+  const saved = spawnSync(runtime, ["save", "--output", archive, image], { encoding: "utf8" });
+  if (saved.status !== 0) {
+    return { ok: false, detail: `could not export the image: ${spawnFailure(saved, "no output")}` };
+  }
+
+  const manifest = spawnSync("tar", ["-xOf", archive, "manifest.json"], { encoding: "utf8" });
+  const layers = manifest.status === 0 ? manifestLayers(manifest.stdout) : null;
+  if (layers === null) {
+    return {
+      ok: false,
+      detail: `could not read the layers from manifest.json: ${manifest.status === 0 ? "no layers listed" : spawnFailure(manifest, "no output")}`,
+    };
+  }
+
+  const offenders: string[] = [];
+  for (const layer of layers) {
+    const listing = listLayer(archive, layer, layerFile);
+    if (typeof listing === "string") {
+      return { ok: false, detail: `could not list layer ${layer}: ${listing}` };
+    }
+    for (const entry of listing) {
+      if (FORBIDDEN_PATH.test(entry)) offenders.push(`${layer}: ${entry.replace(/^\.\//, "")}`);
+    }
+  }
+  return { ok: offenders.length === 0, detail: offenders.join("\n") || "none" };
+}
+
+function manifestLayers(text: string): string[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const layers: string[] = [];
+  for (const entry of parsed) {
+    const listed: unknown = (entry as { Layers?: unknown } | null)?.Layers;
+    if (!Array.isArray(listed) || listed.some((layer) => typeof layer !== "string")) return null;
+    layers.push(...(listed as string[]));
+  }
+  return layers.length === 0 ? null : [...new Set(layers)];
+}
+
+function listLayer(archive: string, layer: string, layerFile: string): string[] | string {
+  const out = fs.openSync(layerFile, "w");
+  try {
+    const extracted = spawnSync("tar", ["-xOf", archive, layer], {
+      stdio: ["ignore", out, "pipe"],
+      encoding: "utf8",
+    });
+    if (extracted.status !== 0) return spawnFailure(extracted, "not in the archive");
+  } finally {
+    fs.closeSync(out);
+  }
+  try {
+    const listed = spawnSync("tar", ["-tf", layerFile], {
+      encoding: "utf8",
+      maxBuffer: LISTING_BUFFER,
+    });
+    if (listed.error || listed.status !== 0)
+      return spawnFailure(listed, "not a readable tar archive");
+    return listed.stdout.split("\n").filter(Boolean);
+  } finally {
+    fs.rmSync(layerFile, { force: true });
+  }
+}
+
 export const VERIFY_TOKEN = "verify-image-access-token-000000000000";
 
-/**
- * Run inside the container with `bun`: opens Studio's terminal the way the
- * page does, starts one agent, waits for its process to appear, ends the
- * session, and reports whether any agent process is left.
- */
 export const TERMINAL_PROBE = `
 const [agent, port, token] = process.argv.slice(1);
 const fs = require("node:fs");
@@ -429,20 +417,17 @@ console.log(JSON.stringify(result));
 process.exit(0);
 `;
 
+const STUDIO_READINESS_BUDGET_MS = 20 * 60_000;
+
 export function runOfflineStartup(runtime: string, image: string, companionsDir: string): Check[] {
   const name = `mate-verify-${Math.random().toString(36).slice(2, 10)}`;
   const volume = `${name}-companions`;
   const studioPort = 4097;
   const checks: Check[] = [];
 
-  // The companion is served from a volume rather than a host bind mount.
-  //
-  // That is what a real deployment uses, and on a developer machine whose
-  // container runtime is a VM it is also the difference between a 25-second
-  // startup and a twenty-minute one: preparation copies some thirty thousand
-  // files, and a bind mount across the host boundary makes each of them a
-  // round trip. Measuring that would be measuring the developer's laptop, not
-  // the appliance.
+  // A volume, not a host bind mount: with a container runtime inside a VM, each
+  // of the some thirty thousand files preparation copies would cross the host
+  // boundary, a twenty-minute startup instead of a 25-second one.
   spawnSync(runtime, ["volume", "create", volume], { stdio: "ignore" });
   const seeded = spawnSync(
     runtime,
@@ -511,9 +496,7 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       encoding: "utf8",
     }).stdout.trim() === "true";
 
-  // Nothing in the process tree may ever be a package manager or an installer.
-  // Read from /proc rather than `ps`, which the slim base image does not carry
-  // — and which the appliance has no reason to add.
+  // Read from /proc: the slim base image carries no `ps`.
   const processTree = (): string =>
     spawnSync(
       runtime,
@@ -526,8 +509,6 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       ],
       { encoding: "utf8" },
     ).stdout ?? "";
-  // Asked from inside the container: with no network there is nothing to
-  // publish a port on, but the container's own loopback still answers.
   const httpStatus = (port: number): string =>
     spawnSync(
       runtime,
@@ -544,18 +525,9 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
     /\b(npm|pnpm|yarn|bun (add|install|pm)|uv (pip|tool|add)|pip|cargo|node-gyp|prebuild-install|curl \S*install)\b/;
 
   try {
-    // Readiness is Studio answering, which is the only signal that means the
-    // appliance is actually serving. Preparation is a filesystem copy of a
-    // few hundred packages and can take minutes on a slow volume, so the wait
-    // is generous — and the container exiting ends it early rather than
-    // burning the whole budget.
-    //
-    // The process tree is sampled throughout rather than once at the end: the
-    // claim is that no installer runs *at any point* in startup, and a single
-    // look after the fact could not see one that had already finished.
     let ready = false;
     let sawInstaller = "";
-    const deadline = Date.now() + 1_200_000;
+    const deadline = Date.now() + STUDIO_READINESS_BUDGET_MS;
     while (Date.now() < deadline) {
       const tree = processTree();
       const offending = tree.split("\n").filter((line) => installers.test(line));
@@ -589,10 +561,6 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       detail: `port ${studioPort} returned ${studio || "nothing"}`,
     });
 
-    /**
-     * No agent runs until one is started; then each pinned runtime launches
-     * from the terminal offline, and ending its session leaves no agent.
-     */
     const idle = processTree()
       .split("\n")
       .filter((line) => /(^|\/)(claude|opencode)( |$)/.test(line.split(" ")[0] ?? ""));
@@ -616,9 +584,7 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       } = {};
       try {
         outcome = JSON.parse(probe.stdout.trim().split("\n").pop() ?? "{}");
-      } catch {
-        /** Reported through the detail below. */
-      }
+      } catch {}
       const tree = processTree()
         .split("\n")
         .filter((line) => installers.test(line));
@@ -643,8 +609,6 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       detail: sawInstaller || "none",
     });
 
-    // Startup registers and prepares; it never reconfigures. The companion's
-    // own configuration is the seeded file, byte for byte.
     const seededConfig = fs.readFileSync(
       path.join(companionsDir, "acme", ".mate", "config", "framework.yaml"),
       "utf8",
@@ -661,27 +625,6 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       detail: configUnchanged ? "unchanged" : servedConfig.slice(0, 500),
     });
 
-    // The OpenCode launch above registered the companion's MCP entry from the
-    // image's Mate; that entry has to resolve to the installed server: spawned
-    // the way the session spawns it, offline, it must answer.
-    const mcp = spawnSync(
-      runtime,
-      ["exec", name, "node", "-e", MCP_ANSWERS, "/companions/acme/.opencode/opencode.json"],
-      { encoding: "utf8", timeout: 60_000 },
-    );
-    checks.push({
-      name: "the launch-registered Context7 MCP entry starts offline and answers",
-      ok: mcp.status === 0 && mcp.stdout.includes('"serverInfo"'),
-      detail: [
-        `status ${mcp.status ?? "none"}${mcp.error ? `, ${mcp.error.message}` : ""}`,
-        (mcp.stdout || mcp.stderr || "no output").trim().slice(0, 500),
-        spawnSync(runtime, ["exec", name, "cat", "/companions/acme/.opencode/opencode.json"], {
-          encoding: "utf8",
-        }).stdout?.slice(0, 500) ?? "",
-      ].join("\n"),
-    });
-
-    // Stopping the container must stop Studio and exit zero.
     spawnSync(runtime, ["stop", "--time", "30", name], { encoding: "utf8" });
     const status = spawnSync(runtime, ["inspect", "-f", "{{.State.ExitCode}}", name], {
       encoding: "utf8",
@@ -699,15 +642,6 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
   return checks;
 }
 
-/**
- * Logins and sessions live on a named home volume that outlives the container.
- *
- * The real entrypoint runs against that volume with no companion mounted: its
- * home reconciliation precedes startup, so it has done its work by the time
- * startup refuses to serve nothing, which keeps this far cheaper than a full
- * offline start. Run twice on one volume, the second run is the recreation
- * with the current image.
- */
 export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
   const volume = `mate-verify-${Math.random().toString(36).slice(2, 10)}-home`;
   const checks: Check[] = [];
@@ -732,7 +666,6 @@ export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
 
   spawnSync(runtime, ["volume", "create", volume], { stdio: "ignore" });
   try {
-    // A fresh volume, seeded from the image, then the entrypoint's own start.
     const fresh = onVolume("entrypoint", []);
     const freshState = onVolume("bash", [
       "touch /home/mate/.write-probe && rm /home/mate/.write-probe",
@@ -795,7 +728,6 @@ export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
   return checks;
 }
 
-/** Printed as each check lands, so a long verification is observable while it runs. */
 function report(checks: Check[]): Check[] {
   for (const check of checks) {
     process.stdout.write(`${check.ok ? "ok  " : "FAIL"}  ${check.name}\n`);
@@ -833,7 +765,6 @@ function main(argv: string[]): number {
     fs.rmSync(scanRoot, { recursive: true, force: true });
   }
 
-  // The prebuilt workspace's own manifest, readable without starting anything.
   const manifest = probeFor(runtime, image)(["cat", inputs.prebuilt_workspace.manifest_file], {
     network: false,
   });

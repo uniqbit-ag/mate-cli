@@ -3,55 +3,44 @@ import path from "node:path";
 import { heredocBodies, stripHeredocBodies } from "./shell-heredoc";
 
 const CO_AUTHOR_TRAILER = /^\s*co-authored-by\s*[:=]\s*(.+)$/gim;
-/** Substrings, not words: `ChatGPT` and `claude_bot` mention a model too. */
 const MODEL_NAME = /claude|anthropic|gpt|openai|codex|gemini|copilot|opencode/i;
 
-/** `git` options before the subcommand that take the next word as their value. */
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c"]);
-/** `git commit` short options whose value is the next word, or the rest of the cluster. */
 const COMMIT_VALUE_SHORTS = new Set(["m", "F", "t", "c", "C"]);
-/** Words that run the command after them, with their own dash options. */
 const COMMAND_WRAPPERS = new Set(["env", "sudo", "command", "exec", "nice", "nohup", "time"]);
 /** Characters a backslash escapes inside double quotes; before any other it stays. */
 const DOUBLE_QUOTE_ESCAPES = new Set(["$", "`", '"', "\\", "\n"]);
 
 const SEPARATOR = Symbol("separator");
-/** A word and the first and last lines it spans. */
 interface Word {
   text: string;
-  start: number;
-  end: number;
+  startLine: number;
+  endLine: number;
 }
 type Token = Word | typeof SEPARATOR;
 
-/** One simple command's words and the lines it spans. */
 interface Segment {
   words: string[];
-  start: number;
-  end: number;
+  startLine: number;
+  endLine: number;
 }
 
-/**
- * Shell words and command separators (`&&`, `||`, `;`, `|`, `&`, parentheses,
- * newline), quotes removed. A quoted string stays one word across lines, so a
- * multi-line `-m` message is one value. A heuristic, not a parser.
- */
 function shellTokens(command: string): Token[] {
   const tokens: Token[] = [];
   let word = "";
   let quote: string | undefined;
   let quoted = false;
   let line = 0;
-  let start = 0;
+  let startLine = 0;
   const markStart = () => {
-    if (!word && !quoted) start = line;
+    if (!word && !quoted) startLine = line;
   };
   const append = (text: string) => {
     markStart();
     word += text;
   };
   const flush = () => {
-    if (word || quoted) tokens.push({ text: word, start, end: line });
+    if (word || quoted) tokens.push({ text: word, startLine, endLine: line });
     word = "";
     quoted = false;
   };
@@ -91,16 +80,15 @@ function segments(tokens: Token[]): Segment[] {
       current = undefined;
     } else if (current) {
       current.words.push(token.text);
-      current.end = token.end;
+      current.endLine = token.endLine;
     } else {
-      current = { words: [token.text], start: token.start, end: token.end };
+      current = { words: [token.text], startLine: token.startLine, endLine: token.endLine };
       result.push(current);
     }
   }
   return result;
 }
 
-/** The words after `git commit`, or null when the segment runs something else. */
 function commitArguments(segment: Segment): string[] | null {
   const words = segment.words;
   let i = 0;
@@ -118,10 +106,6 @@ function commitArguments(segment: Segment): string[] | null {
   return words[i] === "commit" ? words.slice(i + 1) : null;
 }
 
-/**
- * Message text the arguments carry: `-m x`, `-mx`, `-am x`, `--message=x` and
- * `--message x` values, plus each `--trailer` value as a trailer line.
- */
 function messageValues(args: string[]): string[] {
   const values: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -173,7 +157,7 @@ export function checkCommitAttribution(command: string): string | null {
 
   const bodies = heredocBodies(command)
     .filter((body) =>
-      commits.some(({ segment }) => body.line >= segment.start && body.line <= segment.end),
+      commits.some(({ segment }) => body.line >= segment.startLine && body.line <= segment.endLine),
     )
     .map((body) => body.text);
   const messages = [...commits.flatMap(({ args }) => messageValues(args)), ...bodies];

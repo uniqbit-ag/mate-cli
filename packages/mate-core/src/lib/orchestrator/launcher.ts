@@ -57,10 +57,6 @@ export const launcherDeps = {
   },
 };
 
-/**
- * Warns, never blocks, when the working tree's secret policy is weaker than the
- * committed one: a shell edit the guard does not see shows up at the next launch.
- */
 async function warnOnLoosenedSecretPolicy(companionPath: string): Promise<void> {
   const committedText = await launcherDeps
     .readCommittedFrameworkConfig(companionPath)
@@ -90,7 +86,6 @@ function report(result: PrepareResult): void {
   }
 }
 
-/** A registry entry seen from the launch folder: a launch in another Checkout of its clone starts there. */
 function atCheckout(entry: LinkedRepository | undefined): LinkedRepository | undefined {
   return entry && entryAtCheckout(entry, process.cwd());
 }
@@ -111,11 +106,6 @@ export class FrameworkLauncher {
     };
   }
 
-  /**
-   * Session Prepare in its attended mode, then the adapter's share: it words a
-   * failed prepare, plans what the launch delivers, and runs its own checks.
-   * Each launch's plan travels in its own context, never on the adapter.
-   */
   async prepare(request: LaunchRequest): Promise<PreparedLaunch> {
     const state = await this.resolveLaunchState(request);
 

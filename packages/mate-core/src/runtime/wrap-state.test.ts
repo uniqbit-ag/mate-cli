@@ -16,7 +16,6 @@ import {
 import { WRAP_RUNTIMES, readWrapState, readWrapStateSync, wrapStateOf } from "./wrap-state";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
-/** Confinement pins `~/.claude.json` regions to this root; these fixtures record none. */
 const parse = (raw: string | null) => parseManifestIn(raw, "/x/acme");
 
 const GUARD = { matcher: "Edit", hooks: [{ type: "command", command: "/acme/guard.mjs" }] };
@@ -51,7 +50,6 @@ function repoWithManifest(contents: string): string {
   return repo;
 }
 
-/** A manifest path that exists but cannot be read as a file. */
 function repoWithUnreadableManifest(): string {
   const repo = tempRepo();
   fs.mkdirSync(manifestPath(repo), { recursive: true });

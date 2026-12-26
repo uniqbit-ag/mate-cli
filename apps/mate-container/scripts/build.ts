@@ -1,12 +1,5 @@
 #!/usr/bin/env bun
 /**
- * Builds the appliance image from the release-owned inputs.
- *
- * Every pin the Dockerfile needs is passed as a build argument read from
- * image-inputs.yaml, so the recipe never has to default to a moving reference
- * and a build that is not told which release to install fails rather than
- * inventing one.
- *
  *   bun scripts/build.ts --tag mate-appliance:local
  *   bun scripts/build.ts --platform linux/amd64 --mate-version 0.17.0
  *   bun scripts/build.ts --tag mate-appliance:local-base --label ai.mate.local-inputs=<digest>
@@ -22,7 +15,6 @@ function option(argv: string[], name: string): string | null {
   return index === -1 ? null : (argv[index + 1] ?? null);
 }
 
-/** Every `--label key=value`, passed through to the build in the order given. */
 export function labelArgs(argv: string[]): string[] {
   const labels: string[] = [];
   argv.forEach((arg, index) => {
@@ -82,8 +74,6 @@ function main(argv: string[]): number {
   }
 
   const inputs = readImageInputs();
-  // Defaults to the pinned version: the global-tools lock installs exactly it,
-  // and the Dockerfile rejects any other `MATE_VERSION`.
   const mateVersion = option(argv, "mate-version") ?? inputs.mate.version;
   const tag = option(argv, "tag") ?? `mate-appliance:${mateVersion}`;
   const platform = option(argv, "platform");

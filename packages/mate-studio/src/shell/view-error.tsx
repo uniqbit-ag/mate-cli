@@ -1,10 +1,11 @@
 import { ErrorComponent, type ErrorComponentProps } from "@tanstack/react-router";
+import { connectionStateOf } from "@uniqbit/mate-core/studio";
 
-import { isFailedCodeLoad, isRestartAnswer } from "../lib/stale-build";
+import { isFailedCodeLoad } from "../lib/stale-build";
 import { ErrorCard } from "./companion-error";
 
 export function ViewError(props: ErrorComponentProps) {
-  if (!isFailedCodeLoad(props.error) && !isRestartAnswer(props.error)) {
+  if (!isFailedCodeLoad(props.error) && connectionStateOf(props.error) !== "restart") {
     return <ErrorComponent {...props} />;
   }
   return (

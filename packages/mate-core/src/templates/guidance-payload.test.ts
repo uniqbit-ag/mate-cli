@@ -6,11 +6,6 @@ import { parse } from "yaml";
 
 import { buildCompanionGuidance } from "../runtime/companion-guidance";
 
-/**
- * Model-visible Mate guidance, in UTF-8 bytes (not tokens). Baselines were captured
- * before reduce-workflow-token-overhead, with the same sanitized inputs.
- */
-/** Per-skill allowance for the security manifest in each skill's frontmatter, added after the baselines. */
 const SECURITY_MANIFEST_BYTES = 1_400;
 
 const BASELINE = {
@@ -22,7 +17,6 @@ const BASELINE = {
   conventions: 4607,
 };
 
-/** Before the change, every stage below read the whole conventions file. */
 const STAGE_SECTIONS: Record<string, string[]> = {
   "mate-full proposal": ["rules"],
   "mate-full specs": ["rules", "spec_rules"],
@@ -44,7 +38,6 @@ type Schema = {
   apply: { instruction: string };
 };
 
-/** The raw text of a top-level YAML key, from its key line to the next one. */
 function sectionOf(raw: string, key: string): string {
   const lines = raw.split("\n");
   const start = lines.findIndex((line) => line.startsWith(`${key}:`));
@@ -53,7 +46,6 @@ function sectionOf(raw: string, key: string): string {
   return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
-/** What a key-line lookup such as `grep -n '^[a-z_]*:'` prints. */
 function sectionIndex(raw: string): string {
   return raw
     .split("\n")

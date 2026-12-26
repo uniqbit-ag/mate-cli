@@ -1,7 +1,3 @@
-/**
- * Show the active Mate companion paths in Claude Code, and repair the
- * companion's Git state before the session reads it.
- */
 import { errorMessage } from "../runtime/error-message";
 import { unmanagedClaudeDelivery } from "../runtime/claude-delivery-plan";
 import {
@@ -15,17 +11,13 @@ import { projectionFreshness, projectionStalenessLines } from "../runtime/freshn
 import { mateVersion } from "../runtime/install";
 import { PROJECTED_FLAG } from "../runtime/projected-flag";
 import { pendingSubmittedLine } from "../runtime/pending-records";
-import { projectionCheckout } from "../runtime/projection";
+import { projectionCheckout, type ResolvedProjection } from "../runtime/projection";
 import { readWorkflow } from "../runtime/workflow/declaration";
 import { hookFolder, hookOutcome, runHook, type HookEnv, type HookOutcome } from "./hook-io";
 
-/** Problems of an invalid declaration named in the banner; the rest are counted. */
 const WORKFLOW_PROBLEMS_SHOWN = 5;
 
-/**
- * An invalid workflow declaration, by problem: its stages do not run and guidance keeps the
- * built-in reading rule until it is fixed. Empty for a valid or absent one.
- */
+/** An invalid workflow declaration, by problem. Empty for a valid or absent one. */
 export function workflowProblemLines(companionPath: string): string[] {
   const verdict = readWorkflow(companionPath);
   if (verdict.ok) return [];
@@ -38,11 +30,12 @@ export function workflowProblemLines(companionPath: string): string[] {
   ];
 }
 
-/**
- * Resolves in-process from either source — no subprocess in either branch.
- * With `mate doctor` out of scope this is one of only two surfaces where a
- * drifted wrap becomes visible, so staleness is reported, never suppressed.
- */
+function ownsGitSync(env: HookEnv, projection: ResolvedProjection | null): boolean {
+  if (hasLaunchEnvironment(env)) return false;
+  const checkout = projection ? projectionCheckout(projection) : undefined;
+  return unmanagedClaudeDelivery(checkout).gitSync === "banner";
+}
+
 export async function buildBanner(
   env: HookEnv,
   cwd: string = process.cwd(),
@@ -54,23 +47,7 @@ export async function buildBanner(
   const { context, projection } = resolveCompanionRuntime(env, cwd);
   if (!context.repositoryPath || !context.companionPath) return hookOutcome(null);
 
-  /**
-   * Repaired before the session reads the companion, so its first reads are
-   * current. The companion can still move later — a plain OpenCode session's
-   * background sync fast-forwards it — but a fast-forward never overwrites a
-   * local edit, so the worst case is a stale read of an upstream change. Only
-   * tries the companion lock: a held lock means another sync is already on it,
-   * and a session start must not stall behind it. The launch-environment check
-   * comes first, so a Managed Session pays nothing at all — not the freshness
-   * read, not the policy read; and the consent gate is the operation's own.
-   * Who owns it otherwise is the delivery plan's call, so a session start
-   * fetches once.
-   */
-  const ownsGitSync =
-    !hasLaunchEnvironment(env) &&
-    unmanagedClaudeDelivery(projection ? projectionCheckout(projection) : undefined).gitSync ===
-      "banner";
-  const gitNotes = ownsGitSync
+  const gitNotes = ownsGitSync(env, projection)
     ? unattendedSyncStalenessLines(
         await syncCompanionUnattended(context.companionPath, { lock: "try", ...syncOptions }),
       )
@@ -86,9 +63,7 @@ export async function buildBanner(
       lines.push(`  ${note}`);
     }
   }
-  /** `systemMessage` only: the model must never be told to run the command. */
   for (const note of gitNotes) lines.push(`  ${note}`);
-  /** Read after the synchronization above, with bounded local Git only. */
   const pending = await pendingSubmittedLine(context.companionPath, syncOptions.homeDir);
   if (pending) lines.push(`  ${pending}`);
   for (const note of workflowProblemLines(context.companionPath)) lines.push(`  ${note}`);

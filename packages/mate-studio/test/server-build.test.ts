@@ -31,10 +31,8 @@ function newestSource() {
 
 const stale = existsSync(SERVER) && statSync(SERVER).mtimeMs < newestSource();
 
-/** Answers like core's services: every page selection is resolved through the profile. */
 const servicesFor = (profile: StudioProfile) =>
   ({
-    writable: false,
     services: () => [{ id: "acme", label: "Acme", views: [] }],
     callService: async () => Response.json({}),
     keepsFolder: () => false,
@@ -58,7 +56,6 @@ const page = {
   payload: null,
   error: null,
   collectedAt: null,
-  writable: false,
   vault: null,
   terminal: null,
 };
@@ -67,7 +64,6 @@ const services = servicesFor("standard");
 const acme = page.inventory.companions[0]!;
 const acmeDigest = companionDigest(acme.path);
 
-/** The same services with `acme` selected and an empty collected payload. */
 const selecting = (studio: StudioServices) =>
   ({
     ...studio,
@@ -99,7 +95,6 @@ async function built() {
   return handler;
 }
 
-/** Follows the router's redirects, as a browser does, to the address finally served. */
 async function follow(address: string, studio: StudioServices) {
   const handler = await built();
   let location = new URL(address, "http://127.0.0.1");
@@ -115,33 +110,9 @@ describe("built server", () => {
   test("keeps a companion digest that reads as a number through the mode redirect", async () => {
     const digest = companionDigest("/acme-124");
     expect(digest).toMatch(/^\d+e\d+$/);
-    const { location } = await follow(`/usage?companion=${digest}`, services);
+    const { location } = await follow(`/friction?companion=${digest}`, services);
     expect(location.searchParams.get("companion")).toBe(digest);
     expect(location.searchParams.get("studioMode")).toBe("engineering");
-  });
-  test("serves lazy Usage in both plain-install modes without collecting on the server", async () => {
-    let asked = 0;
-    const studio = {
-      ...selecting(services),
-      services: () => [],
-      usage: async () => {
-        asked += 1;
-        throw new Error("not during document rendering");
-      },
-    } as unknown as StudioServices;
-    for (const studioMode of ["engineering", "analysis"]) {
-      const { response } = await follow(
-        `/usage?companion=${acmeDigest}&studioMode=${studioMode}`,
-        studio,
-      );
-      expect(response.status).toBe(200);
-      const html = await response.text();
-      expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/usage\?/);
-      expect(html).toContain('role="status">Loading…');
-      expect(html).not.toContain('href="/factory');
-      expect(html).not.toContain("Consumed tokens");
-    }
-    expect(asked).toBe(0);
   });
   test("serves all guides from a relocated bundle without the docs checkout or network", async () => {
     const folder = await mkdtemp(path.join(tmpdir(), "acme-studio-offline-"));
@@ -329,7 +300,6 @@ describe("built server", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("<title>Mate Studio</title>");
-    // The top bar and sidebar are server-rendered with the document.
     expect(html).toContain('id="studio-rail"');
     expect(html).toContain('class="studio-top');
   });
@@ -524,7 +494,6 @@ describe("built server", () => {
 });
 
 describe("built client", () => {
-  // A browser has no `process`: one unguarded read throws before hydration and leaves every view inert.
   test("reads `process` only behind a `typeof process` guard", async () => {
     await built();
     expect(existsSync(CLIENT_ASSETS)).toBe(true);
@@ -538,7 +507,6 @@ describe("built client", () => {
       )) {
         const before = code.slice(Math.max(0, index - 80), index);
         if (/typeof\s*$/.test(before)) continue;
-        // The guard must sit in the same statement as the read.
         const guard = before.lastIndexOf("typeof process");
         if (guard >= 0 && !/[;}]/.test(before.slice(guard))) continue;
         unguarded.push(`${file}: ${code.slice(Math.max(0, index - 40), index + 40)}`);

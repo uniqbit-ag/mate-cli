@@ -263,6 +263,23 @@ describe("createLaunchResolver", () => {
     expect(await resolve("opencode", companionDigest(ACME))).toHaveProperty("reason");
   });
 
+  test("a companion without framework.yaml is refused for that reason", async () => {
+    const companion = fs.mkdtempSync(path.join(os.tmpdir(), "launch-no-settings-"));
+    try {
+      const resolve = createLaunchResolver({
+        collectInventory: async () => ({
+          companions: [{ path: companion, health: "ready" as const, pairings: [] }],
+        }),
+        launchCompanion: companion,
+      });
+      expect(await resolve("claude", null)).toEqual({
+        reason: expect.stringContaining("framework.yaml is missing"),
+      });
+    } finally {
+      fs.rmSync(companion, { recursive: true, force: true });
+    }
+  });
+
   test("a pinned companion overrides the page selection", async () => {
     const resolve = createLaunchResolver({
       collectInventory: inventory,
@@ -892,7 +909,7 @@ describe("Workset sessions", () => {
   const resolved = (sessionId: string) => ({
     companionPath: ACME,
     workset: { id: "acme-login", title: "Login with SSO" },
-    argv: ["bun", "cli.mjs", "factory", "attach", "acme-login", "--session", sessionId],
+    argv: ["bun", "cli.mjs", "acme", "attach", "acme-login", "--session", sessionId],
   });
 
   test("start the attach helper the server resolved, under the session id it was given", async () => {
@@ -959,12 +976,12 @@ describe("Workset sessions", () => {
     });
   });
 
-  test("outside factory mode a Workset start is refused", async () => {
+  test("without a Workset resolver a Workset start is refused", async () => {
     const r = registry();
     const v = viewer();
     await r.registry.connect(v).message(JSON.stringify(WORKSET_START));
     expect(r.spawned).toEqual([]);
-    expect(String(v.messages[0]!.reason)).toContain("factory mode");
+    expect(String(v.messages[0]!.reason)).toContain("no service of this Studio");
   });
 
   test("are recorded as live sessions, whose end is announced once after the reap", async () => {
@@ -1009,7 +1026,6 @@ describe("Workset sessions", () => {
       await r.registry.connect(viewer()).message(JSON.stringify(WORKSET_START));
       r.spawned[0]!.exit(0);
       await settle();
-      // The Workset is no longer busy, so Return to automation's live-session guard passes.
       expect(seen).toEqual([["acme-login", []]]);
     });
 

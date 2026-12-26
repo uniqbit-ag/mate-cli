@@ -13,6 +13,7 @@ import {
   openEditorWorkspace,
   prepareEditorWorkspace,
 } from "../../../lib/orchestrator/editor";
+import { missingFoldersError } from "../../../lib/orchestrator/companion-unavailable";
 import { WorkingRepoRequiredError } from "../../../lib/orchestrator/types";
 import { resolveProjection } from "../../../runtime/projection";
 import { success } from "../../output";
@@ -21,22 +22,16 @@ import { writeJsonStdout } from "../../write-json-stdout";
 
 export const workspaceOpenCommandDeps = {
   cwd: () => process.cwd(),
-  /**
-   * The repo-local registry root, or the resolved cwd when there is none: the
-   * global scan only matches a Working Repository on exact path equality.
-   */
   findRepoRoot: async (cwd: string): Promise<string> =>
     (await findRepoLocalRegistryFile(cwd))?.repoRoot ?? path.resolve(cwd),
-  /**
-   * Every Linked Companion. Not `launchAmbiguityDeps.resolveLinkedCompanions`:
-   * `logFailures` warns about each stale pointer the resolver drops, which
-   * `wrap` and `session prepare` must not print.
-   */
   resolveCompanions: async (cwd: string): Promise<CompanionMatch[]> => {
-    const { match, ambiguousMatches } = await new CompanionResolver(
+    const { match, ambiguousMatches, failures } = await new CompanionResolver(
       new GlobalConfigStore(),
     ).resolveWithDiagnostics(cwd, { logFailures: true });
     if (ambiguousMatches.length > 0) return ambiguousMatches;
+    if (!match && failures.length > 0) {
+      throw missingFoldersError(failures.map((failure) => failure.companionPath));
+    }
     return match ? [match] : [];
   },
   resolveProjection,
@@ -48,10 +43,6 @@ export const workspaceOpenCommandDeps = {
   prepareEditorWorkspace,
 };
 
-/**
- * The projected companion first when it still links the repository, then the
- * rest by resolved path, so repeated runs write an identical workspace file.
- */
 function orderCompanionPaths(cwd: string, matches: CompanionMatch[]): string[] {
   const linked = [...new Set(matches.map((match) => path.resolve(match.companionPath)))].toSorted();
   const projectedPath = workspaceOpenCommandDeps.resolveProjection(cwd)?.companionPath;
@@ -71,8 +62,9 @@ function orderCompanionPaths(cwd: string, matches: CompanionMatch[]): string[] {
  * - `--json` — print the absolute workspacePath as JSON instead of human output.
  * @remarks Never selects a companion: no picker, no `MATE_ARTIFACT_PATH`
  * narrowing, and the companion recorded at the Projection Root is left as it
- * was. Stale companion pointers are skipped with a stderr warning. Throws
- * {@link WorkingRepoRequiredError} when no existing Linked Companion remains;
+ * was. Linked Companions whose folder is missing are skipped with a stderr warning. Throws
+ * {@link WorkingRepoRequiredError} without a Linked Companion, and an error
+ * naming the folders when all of them are missing;
  * sets a non-zero exit code if the editor CLI is unavailable or the workspace
  * file cannot be read, leaving that file unchanged.
  */

@@ -77,7 +77,6 @@ function tempDir(prefix: string): string {
   return dir;
 }
 
-/** `source` is part of Claude Code's payload; the hook reads past it. */
 const sessionStart = (source = "startup"): InstructionHookInput & { source: string } => ({
   hook_event_name: "SessionStart",
   source,
@@ -87,7 +86,6 @@ const subagentStart = (agentType = "general-purpose"): InstructionHookInput => (
   agent_type: agentType,
 });
 
-/** The plugin's copies run bare; both copies the wrap carries hold `--projected`. */
 const PLUGIN = false;
 const WRAPPED = true;
 const BOTH_COPIES = [PLUGIN, WRAPPED];
@@ -128,7 +126,6 @@ describe("companion-instructions hook in a Claude-wrapped plain session", () => 
     },
   );
 
-  /** A plain session that loads the plugin through `--plugin-dir` runs both copies. */
   test("a plugin SessionStart copy without a launch stays silent: the wrap's copy owns it", () => {
     const { repoRoot } = wrappedRepo();
 
@@ -232,7 +229,6 @@ describe("companion-instructions hook in a Claude-wrapped plain session", () => 
 });
 
 describe("companion-instructions hook under a launch environment", () => {
-  /** The channel a plain session uses, so a conversation resumed through the other launcher holds one copy. */
   test("the wrap's SessionStart copy delivers the main thread's instructions, as in a plain session", () => {
     const { repoRoot, launchEnv } = wrappedRepo();
 
@@ -299,7 +295,6 @@ describe("companion-instructions hook under a launch environment", () => {
     expect(outcome(launchEnv, repoRoot, WRAPPED, subagentStart()).stdout).toBe("");
   });
 
-  /** Run where a projection resolves, so silence can only come from the owners being native memory. */
   test("a companion-scoped launch leaves both events to native memory, even where a projection resolves", () => {
     const { repoRoot, launchEnv } = wrappedRepo();
     const { MATE_REPO_PATH: _path, MATE_REPO_ID: _id, ...companionEnv } = launchEnv;

@@ -15,11 +15,10 @@ import { withCompanionLock } from "../../runtime/companion-lock";
 import { WRAP_RUNTIMES } from "../../runtime/wrap-state";
 import { boldCommands, type Fact, facts, success } from "../output";
 import { print } from "../print";
-import { launchAmbiguityDeps } from "./shared/companion-selection";
+import { companionChosenAtDispatch, launchAmbiguityDeps } from "./shared/companion-selection";
 
 export interface WrapCommandDependencies {
   findRepoLocalLinkedRepository?: typeof findRepoLocalLinkedRepository;
-  /** A new Checkout of a linked clone is adopted before it is wrapped (design Decision 7). */
   adoptNewCheckout?: (folder: string) => ReturnType<typeof adoptNewCheckout>;
   runWrapPass?: typeof runWrapPass;
   resolveLinkedCompanions?: typeof launchAmbiguityDeps.resolveLinkedCompanions;
@@ -32,19 +31,15 @@ export const wrapCommandDeps: Required<WrapCommandDependencies> = {
   resolveLinkedCompanions: (cwd: string) => launchAmbiguityDeps.resolveLinkedCompanions(cwd),
 };
 
-/** The one file pi's wrap places; named, since it is not one of the OpenCode copies. */
 const PI_SHIM_PREFIX = ".pi/";
 
-/** OpenCode's companion copies, then Antigravity CLI's rule and skill copies. */
 const COPY_FOLDERS = [".opencode/", ".agents/"] as const;
 
-/** Antigravity CLI's copies live under `.agents/`; any other non-pi path counts as OpenCode's. */
 function copyFolderOf(entry: string): (typeof COPY_FOLDERS)[number] | null {
   if (entry.startsWith(PI_SHIM_PREFIX)) return null;
   return entry.startsWith(".agents/") ? ".agents/" : ".opencode/";
 }
 
-/** Counts rather than names: a companion folder can hold dozens of files. */
 function changedPathFacts(changed: ProjectionChangedPaths): Fact[] {
   const rows: Fact[] = [];
   for (const folder of COPY_FOLDERS) {
@@ -68,11 +63,7 @@ function changedPathFacts(changed: ProjectionChangedPaths): Fact[] {
 
 /**
  * Writes the Working Repository's Projection Root and the documents the Agent
- * Runtimes discover by themselves, so an Unmanaged Session both resolves its
- * Repository Link and loads the readers that consult it. The companion has
- * already been settled by the dispatch gate, which honors `--companion`, the
- * launch environment, and the picker in that order; wrapping only makes the
- * answer durable.
+ * Runtimes discover by themselves.
  */
 export async function runWrapCommand(
   argv: string[] = [],
@@ -97,13 +88,9 @@ export async function runWrapCommand(
     return;
   }
 
-  /**
-   * The gate pins only on ambiguity, so the unambiguous case still resolves
-   * here — a single Linked Companion needs no answer to have been recorded.
-   */
   const companionPath =
     (companion && path.resolve(companion)) ||
-    process.env.MATE_ARTIFACT_PATH ||
+    companionChosenAtDispatch(process.env) ||
     (await resolveLinked(cwd))[0]?.companionPath;
   if (!companionPath) {
     print.error(
@@ -114,11 +101,6 @@ export async function runWrapCommand(
     return;
   }
 
-  /**
-   * Serialized with Session Prepare and every sync, which rewrite the same
-   * manifest. In a linked worktree the Claude wrap serving it comes first, so
-   * the worktree's own leaves out what that one carries (design Decision 12).
-   */
   const locked = await withCompanionLock(
     companionPath,
     attendedLockOptions(companionPath),

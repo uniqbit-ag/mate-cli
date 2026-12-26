@@ -1,4 +1,5 @@
 import { FRAMEWORK_NAME } from "../framework";
+import { CommandFailure } from "./command-failure";
 import {
   commandInputs,
   findCommandHelp,
@@ -9,13 +10,13 @@ import {
 import { closest, usageHint } from "./usage";
 
 /** An option or argument the command does not take. `hint` is the help that follows the message. */
-export class OptionError extends Error {
+export class OptionError extends CommandFailure {
   override name = "OptionError";
   constructor(
     message: string,
-    readonly hint: string,
+    override readonly hint: string,
   ) {
-    super(message);
+    super(message, hint);
   }
 }
 
@@ -86,6 +87,10 @@ export function readOptions(path: string, argv: readonly string[]): Options {
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
+    if (arg === "--") {
+      args.push(...argv.slice(index + 1));
+      break;
+    }
     if (!arg.startsWith("-") || arg === "-" || (entry.dashArgs && !arg.startsWith("--"))) {
       args.push(arg);
       continue;

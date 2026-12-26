@@ -7,11 +7,6 @@ import { mirroredUmbrellaOf, repoLocalRegistryPath } from "./repo-local";
 
 export { mirroredUmbrellaOf } from "./repo-local";
 
-/**
- * Umbrella folders from files alone: synchronous, no `git` process, so hooks and the
- * OpenCode plugin can ask. `lib/orchestrator/umbrella-checkouts` re-exports these.
- */
-
 /** Direct child folders of `folder` with a Git layout and no Repository Link of their own, in name order. */
 export function umbrellaChildFolders(folder: string): string[] {
   return childCheckouts(folder).map((child) => child.path);
@@ -38,7 +33,6 @@ function childCheckouts(folder: string): { path: string; layout: GitLayout }[] {
   return listedChildren(folder).filter((child) => !isFile(repoLocalRegistryPath(child.path)));
 }
 
-/** A direct child checkout, whether or not it holds its own link. */
 export interface UmbrellaCheckout {
   path: string;
   /** `org/repository` from the raw `origin`; null without a forge origin. */
@@ -60,7 +54,6 @@ export function allChildCheckouts(folder: string): UmbrellaCheckout[] {
   });
 }
 
-/** An umbrella child named by its forge identity. */
 export interface UmbrellaChild {
   path: string;
   /** `org/repository`, from the raw `remote.origin.url`. */

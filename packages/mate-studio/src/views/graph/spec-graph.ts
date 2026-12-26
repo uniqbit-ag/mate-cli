@@ -13,11 +13,8 @@ import {
   seedPositions,
 } from "./model";
 
-/** The wire graph as graphology; only the canvas chunk imports it. */
-
 export type SpecGraph = Graph<NodeAttributes, EdgeAttributes>;
 
-/** Hairlines; co-change edges thicken gently with their weight, mentions a little more. */
 function edgeSize(kind: EdgeAttributes["kind"], weight: number): number {
   if (kind === "co-change") return Math.min(1.6, 0.5 + 0.3 * Math.log2(weight));
   if (kind === "mentions") return 0.8;

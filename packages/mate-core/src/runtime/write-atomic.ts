@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { errnoCode } from "./errno";
 
 /**
  * Writes via a sibling temp file + `fs.rename()` so an interrupted write cannot
@@ -25,7 +26,6 @@ async function replaceViaTemp(
 ): Promise<void> {
   const tempPath = `${target}.${crypto.randomUUID()}.tmp`;
   try {
-    /** Created with the mode, so private contents are never readable at a wider one. */
     await fs.writeFile(
       tempPath,
       contents,
@@ -50,8 +50,9 @@ async function resolveLinkEnd(filePath: string): Promise<string> {
   for (let hop = 0; hop < MAX_LINK_HOPS; hop++) {
     const parent = await fs.realpath(path.dirname(current));
     const entry = path.join(parent, path.basename(current));
-    const link = await fs.readlink(entry).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT" || error.code === "EINVAL") return null;
+    const link = await fs.readlink(entry).catch((error: unknown) => {
+      const code = errnoCode(error);
+      if (code === "ENOENT" || code === "EINVAL") return null;
       throw error;
     });
     if (link === null) return entry;

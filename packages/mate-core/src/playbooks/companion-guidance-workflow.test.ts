@@ -47,7 +47,6 @@ const context = (companionPath: string) => ({
   capabilities: [{ name: "openspec" }],
 });
 
-/** The guidance as it was before a companion could declare artifact types. */
 const builtIn = (companionPath: string): string =>
   buildWithoutWorkflow(context(companionPath), { wrapperBinPath: getWrapperBinPath() });
 
@@ -61,7 +60,6 @@ describe("guidance per artifact type", () => {
     expect(guidance).toContain("A submitted folder under notes/ is not the truth");
     expect(guidance).toContain("read one only when the user names it");
     expect(guidance).toContain("notes-history/ is history.");
-    // The built-in type's rule stays verbatim beside it.
     expect(guidance).toContain('<rule id="openspec-publish" severity="critical">');
     expect(guidance.replace(/\n {4}<rule id="artifact-acme-notes".*<\/rule>/, "")).toBe(
       builtIn(dir),
@@ -164,6 +162,19 @@ stages:
 
     expect(guidance).toContain("several Delivery Paths: default, bugfix (Bugfix).");
     expect(guidance).toContain("Work without a change takes --workflow <name>");
+  });
+
+  test("lists no file with a mode key", () => {
+    const dir = withBugfix();
+    fs.writeFileSync(
+      path.join(dir, ".mate", "config", "workflows", "case-review.yaml"),
+      "version: 1\nid: case-review\nmode: workspace\nstages: []\n",
+    );
+
+    expect(buildCompanionGuidance(context(dir))).toContain(
+      "several Delivery Paths: default, bugfix (Bugfix).",
+    );
+    expect(workflowProblemLines(dir)).toEqual([]);
   });
 
   test("the declared-chain rule names a custom step's stage and path", () => {

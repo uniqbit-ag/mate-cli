@@ -17,7 +17,6 @@ export const sessionCommands: readonly CommandHelp[] = [
   },
   {
     path: "session context",
-    readsOwnOptions: true,
     summary: "Show the companion and policy of a folder",
     syntax: ["session context --repo <dir> [options]"],
     description: "Show the companion and policy of a folder. Changes nothing.",

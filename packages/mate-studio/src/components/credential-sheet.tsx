@@ -47,7 +47,7 @@ function SecretForm({
   });
   return (
     <form
-      className="factory-sheet"
+      className="credential-form"
       data-agents-form={kind}
       onSubmit={(event) => save.mutate(takeField(event, "value"))}
     >
@@ -56,13 +56,13 @@ function SecretForm({
         <span>{label}</span>
         <input type="password" name="value" autoComplete="off" spellCheck={false} required />
       </label>
-      <div className="factory-sheet-actions">
+      <div className="credential-actions">
         <button type="submit" disabled={save.isPending}>
           Save
         </button>
       </div>
       {save.error ? (
-        <p className="factory-problems" role="alert">
+        <p className="credential-problems" role="alert">
           {save.error.message}
         </p>
       ) : null}
@@ -167,12 +167,12 @@ export function CredentialSheet({
             </p>
           ) : null}
           {status.data?.source === "studio" ? (
-            <div className="factory-sheet-actions agents-clear">
+            <div className="credential-actions agents-clear">
               <button type="button" onClick={() => clear.mutate()} disabled={clear.isPending}>
                 Remove the credential set in Studio
               </button>
               {clear.error ? (
-                <p className="factory-problems" role="alert">
+                <p className="credential-problems" role="alert">
                   {clear.error.message}
                 </p>
               ) : null}

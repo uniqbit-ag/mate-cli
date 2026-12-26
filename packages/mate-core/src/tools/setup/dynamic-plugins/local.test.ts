@@ -71,7 +71,6 @@ const exists = (file: string) =>
     () => false,
   );
 
-/** Simulates `npm install`; a `file:` dependency records the tarball's digest and content. */
 function fakeNpm(): { runner: NpmInstallRunner; calls: string[] } {
   const calls: string[] = [];
   return {

@@ -21,6 +21,7 @@ import {
   DEFAULT_PATH,
   loadWorkflows,
   nextStage,
+  stageTexts,
   deliversNothing,
   pathEntries,
   submitType,
@@ -30,12 +31,16 @@ import {
   unknownPath,
   WORKFLOW_FILE,
   workflowOf,
+  shortName,
   type NextStage,
+  type StageTexts,
   type Workflow,
   type WorkflowPaths,
   type WorkflowProblem,
+  type WorkflowReviewStage,
   type WorkflowSkillStage,
   type WorkflowSource,
+  type WorkflowStage,
   type WorkflowStep,
 } from "../../../lib/workflow/declaration";
 import {
@@ -55,7 +60,9 @@ import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
-import { markedRuntimes } from "../../../runtime/agent-runtimes";
+import { configuredWorksetBranches } from "../../../lib/workset/groups";
+import { knownWorksetIds } from "../../../lib/workset/record";
+import { isAgentShell } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
 import { isWithin, physicalPath } from "../../../runtime/physical-path";
@@ -93,12 +100,11 @@ export interface WorkflowCommandDeps {
 }
 
 /** What `mate workflow steps <stage> --json` prints for a resolved stage. */
-export interface StageSteps {
+export interface StageSteps extends StageTexts {
   ok: true;
   stage: string;
   /** The path the stage was resolved on. */
   workflow: string;
-  /** Whether the companion declared the chain or it is the built-in default. */
   source: WorkflowSource;
   /** The declaration's companion-relative path; null when the companion has none. */
   file: string | null;
@@ -111,7 +117,7 @@ export interface StageSteps {
   warnings: string[];
 }
 
-/** What both subcommands print with `--json` when they refuse. */
+/** What a subcommand prints with `--json` when it refuses. */
 export interface WorkflowFailure {
   ok: false;
   file: string;
@@ -131,7 +137,6 @@ interface Run extends CommandOutput {
   json: boolean;
 }
 
-/** Exit 1: every problem on stderr, and with `--json` the failure alone on stdout. */
 function fail(run: Run, problems: WorkflowProblem[], file: string = WORKFLOW_FILE): void {
   for (const problem of problems) {
     run.error(`${problem.path ? `${problem.path}: ` : ""}${problem.message}`);
@@ -154,6 +159,8 @@ async function resolvePaths(
 ): Promise<{
   companionPath: string;
   paths: WorkflowPaths;
+  leftOut: string[];
+  leftOutProblems: WorkflowProblem[];
 } | null> {
   let companionPath: string;
   try {
@@ -170,11 +177,11 @@ async function resolvePaths(
     return null;
   }
   if (verdict.paths === null) {
-    // No workflow: nothing to report, and nothing is wrong.
     if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
-  return { companionPath, paths: verdict.paths };
+  const { paths, leftOut, leftOutProblems } = verdict;
+  return { companionPath, paths, leftOut, leftOutProblems };
 }
 
 function askedPath(run: Run, options: Options, paths: WorkflowPaths): { asked?: string } | null {
@@ -186,7 +193,6 @@ function askedPath(run: Run, options: Options, paths: WorkflowPaths): { asked?: 
   return null;
 }
 
-/** The skill stage `id`, or null after an unknown or review stage was reported. */
 function skillStage(
   run: Run,
   workflow: Workflow,
@@ -233,7 +239,8 @@ function renderSteps(result: StageSteps): string[] {
  *   the default path without it. An unknown name exits 1, listing the paths.
  * - `--json` — emit a {@link StageSteps}: `ok`, `stage`, `workflow`, `source` (`declared` or
  *   `default`), `file`, `steps` (each `skill`, with `own: true` for the stage's Mate stage skill), `entry`,
- *   `artifact` (for `submit`), `next` and `warnings`.
+ *   `artifact` (for `submit`), `next` and `warnings`, and the stage's {@link StageTexts} it has:
+ *   `description`, `when` and `outputs`.
  * @remarks Exits 1 on an invalid declaration, an unknown stage or a review stage, with every
  * problem on stderr and, with `--json`, `ok: false` and `problems` on stdout. Never falls back
  * to the default steps. A declared skill missing from the companion's skills is a warning.
@@ -259,6 +266,7 @@ async function runSteps(options: Options, run: Run, deps: WorkflowCommandDeps): 
     file: workflow.file,
     steps: stage.steps,
     entry: stage.entry,
+    ...stageTexts(stage),
     ...(stage.milestone === "submitted" ? { artifact: workflow.submitArtifact } : {}),
     next: nextStage(workflow, stage.id),
     warnings: workflow.warnings,
@@ -385,7 +393,6 @@ async function runDone(options: Options, run: Run, deps: WorkflowCommandDeps): P
     if (run.json) return run.emitOut(JSON.stringify(result));
     for (const line of handoffLines(handoff, runtime)) run.emitOut(line);
   } catch (error) {
-    // A Delivery Record that cannot be read.
     fail(run, [{ path: "", message: errorMessage(error) }]);
   }
 }
@@ -514,10 +521,16 @@ async function runNext(options: Options, run: Run, deps: WorkflowCommandDeps): P
       for (const line of result.handoff.split("\n")) run.emitOut(line);
     }
   } catch (error) {
-    // A Delivery Record that cannot be read.
     fail(run, [{ path: "", message: errorMessage(error) }]);
   }
 }
+
+/** One stage of a path as `mate workflow list --json` prints it. */
+export type StageSummary = StageTexts &
+  (
+    | Pick<WorkflowSkillStage, "id" | "label" | "kind" | "optional" | "steps" | "entry">
+    | Pick<WorkflowReviewStage, "id" | "label" | "kind" | "optional" | "review">
+  );
 
 /** One path as `mate workflow list --json` prints it. */
 export interface PathSummary {
@@ -530,7 +543,8 @@ export interface PathSummary {
   source: WorkflowSource;
   /** Companion-relative path of its declaration; null when the companion declares nothing. */
   file: string | null;
-  stages: string[];
+  /** In path order. */
+  stages: StageSummary[];
   /** The type its submit stage names. */
   artifact: string;
   delivery: "none" | "branch";
@@ -540,6 +554,37 @@ export interface PathSummary {
 export interface PathList {
   ok: true;
   paths: PathSummary[];
+  /**
+   * Regular expression sources; a branch that matches one is a Workset's when the first group
+   * holds one of {@link worksetIds}, else it may be a hand-named one under the team's prefix.
+   */
+  worksetBranches: string[];
+  /** The ids of the Workset records and active changes, which the first group of a match may hold. */
+  worksetIds: string[];
+  /**
+   * Sorted companion-relative files in `.mate/config/workflows/` that are no path: those whose
+   * top-level `mode` is not `delivery`, and unusable `mode: delivery` files.
+   */
+  leftOut: string[];
+  /** Why each unusable `mode: delivery` file is left out, such as `workflows/a.yaml: artifacts`. */
+  leftOutProblems: WorkflowProblem[];
+}
+
+function leftOutLines(file: string, problems: readonly WorkflowProblem[]): string[] {
+  const short = shortName(file);
+  const own = problems.filter(({ path: at }) => at === short || at.startsWith(`${short}: `));
+  if (own.length === 0) return [`${file}: left out, since its \`mode\` is not \`delivery\``];
+  return own.map(
+    ({ path: at, message }) => `${file}${at.slice(short.length)}: left out, ${message}`,
+  );
+}
+
+function stageSummary(stage: WorkflowStage): StageSummary {
+  const { id, label, optional } = stage;
+  const texts = stageTexts(stage);
+  return stage.kind === "review"
+    ? { id, label, kind: stage.kind, optional, ...texts, review: stage.review }
+    : { id, label, kind: stage.kind, optional, ...texts, steps: stage.steps, entry: stage.entry };
 }
 
 export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
@@ -551,7 +596,7 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
       default: name === DEFAULT_PATH,
       source: workflow.stages.every((stage) => stage.source === "default") ? "default" : "declared",
       file: workflow.file,
-      stages: workflow.stages.map((stage) => stage.id),
+      stages: workflow.stages.map(stageSummary),
       artifact: workflow.submitArtifact,
       delivery: deliversNothing(submitType(workflow)) ? "none" : "branch",
     };
@@ -561,20 +606,46 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
 /**
  * @command mate workflow list
  * @description Lists the Session Companion's Delivery Paths, writing nothing: `default` first,
- * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
+ * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages, then
+ * each file there that is no path: one line when its `mode` is not `delivery`, else one per problem.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
- *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`).
+ *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`), and
+ *   `worksetBranches`: regular expressions for the branch names the branch template gives Worksets,
+ *   and `worksetIds`, the known ids their first group may hold, and `leftOut`, the sorted
+ *   companion-relative files that are no path for their `mode` key, and `leftOutProblems`, the
+ *   `path` and `message` of each problem that makes a `mode: delivery` file unusable.
+ *   Each of `stages` is a {@link StageSummary}: `id`, `label`, `kind` and `optional`, then `steps`
+ *   and `entry` for a skill stage or `review` for a review stage, and the {@link StageTexts} it has.
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
  */
 async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const paths = pathSummaries(resolved.paths);
-  if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
+  const { leftOut, leftOutProblems } = resolved;
+  if (run.json) {
+    const [worksetBranches, worksetIds] = await Promise.all([
+      configuredWorksetBranches(resolved.companionPath),
+      knownWorksetIds(resolved.companionPath),
+    ]);
+    return run.emitOut(
+      JSON.stringify({
+        ok: true,
+        paths,
+        worksetBranches,
+        worksetIds,
+        leftOut,
+        leftOutProblems,
+      } satisfies PathList),
+    );
+  }
   for (const entry of paths) {
-    run.emitOut(`${pathTitle(entry)}: ${entry.stages.join(", ")}`);
+    run.emitOut(`${pathTitle(entry)}: ${entry.stages.map((stage) => stage.id).join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);
+  }
+  for (const file of leftOut) {
+    for (const line of leftOutLines(file, leftOutProblems)) run.emitOut(line);
   }
 }
 
@@ -643,9 +714,11 @@ async function branchRepository(
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
  *   `workset`, `ticket` and `changes` (each `name`, `state`, `url` and `steps`, each step `stage`,
  *   `skill` and `models`, an empty list for a step without a Step Model).
- * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
- * are null without exactly one Workset record for the changes; the records are local to this
- * machine. The forge of a remote is inferred without a network call: `github.com` and
+ * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` is null
+ * without exactly one Workset record for the changes; the records are local to this machine.
+ * `ticket` is that record's; without one, while tickets are on, it is the key the changes name in
+ * their frontmatter, or null when they disagree, one names several or an invalid one, or the
+ * branch name holds only other keys. The forge of a remote is inferred without a network call: `github.com` and
  * `gitlab.com`, then a label `github` or `gitlab` of the host name, then the checkout's files
  * (`.gitlab-ci.yml` or `.gitlab/` for GitLab, `.github/` for GitHub; both kinds or neither leave
  * it unknown). An SSH host alias, such as `github.com-work` or a host without a dot, leaves it
@@ -696,6 +769,10 @@ export interface CommandsTrust {
   commands: Array<DeclaredCommand & { trusted: boolean }>;
 }
 
+function indentContinuationLines(commandRun: string): string {
+  return commandRun.replaceAll("\n", "\n      ");
+}
+
 /**
  * @command mate workflow trust
  * @description Lists the `run:` commands the Session Companion's workflow declares for its
@@ -734,8 +811,7 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
     `${WORKFLOW_FILE} declares commands submit and publication run; a script one calls runs with it:`,
   );
   for (const command of untrusted) {
-    // Later lines indented deeper, so a multi-line command cannot pass as another entry.
-    run.emitOut(`  ${command.type} ${command.hook}: ${command.run.replaceAll("\n", "\n      ")}`);
+    run.emitOut(`  ${command.type} ${command.hook}: ${indentContinuationLines(command.run)}`);
   }
   const env = deps.env ?? process.env;
   const approve = deps.confirm ?? ((question: string) => confirmInTerminal(question, env));
@@ -757,19 +833,11 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   run.emitOut(`Approved ${untrusted.length} command${untrusted.length === 1 ? "" : "s"}.`);
 }
 
-/**
- * Set in Claude Code and OpenCode shells, any non-empty value; every other Agent Runtime counts by
- * its registry marker. Best effort: an agent that fakes a terminal and unsets them, or writes the
- * approval file itself, still gets through.
- */
-const AGENT_ENV = ["CLAUDECODE", "OPENCODE"] as const;
-
-/** The developer's yes or no; null outside a terminal or inside an agent's shell. */
 async function confirmInTerminal(
   question: string,
   env: Record<string, string | undefined>,
 ): Promise<boolean | null> {
-  if (AGENT_ENV.some((name) => env[name]) || markedRuntimes(env).length > 0) return null;
+  if (isAgentShell(env)) return null;
   if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {

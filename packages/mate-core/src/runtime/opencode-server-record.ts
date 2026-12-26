@@ -2,12 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
-
-/**
- * Record and API access for Mate OpenCode servers: one detached `opencode serve`
- * per Working Repository that keeps `mate opencode -- --bg` sessions running.
- * Shared by the CLI (start, stop) and the plugin inside the server (idle stop).
- */
+import { errnoCode } from "./errno";
 
 /** Set to `1` in a Mate OpenCode server's environment, never in a TUI or `run`. */
 export const MATE_OPENCODE_SERVER = "MATE_OPENCODE_SERVER";
@@ -83,7 +78,7 @@ export function processAlive(pid: number): boolean {
     return true;
   } catch (error) {
     // EPERM: alive but owned by someone else.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return errnoCode(error) === "EPERM";
   }
 }
 

@@ -17,17 +17,11 @@ import {
 } from "./model";
 import { filterEdges, type SpecGraph, toGraphology } from "./spec-graph";
 
-/**
- * The WebGL canvas: Sigma renders, ForceAtlas2 lays out in a Web Worker. Loaded only by the
- * Graph view, so no other view carries the renderer.
- */
-
 interface GraphCanvasProps {
   wire: StudioSpecGraph;
   /** Whose graph this is; laid-out positions are held per key, so a rebuild keeps them. */
   layoutKey: string;
   filter: EdgeFilter;
-  /** The selected node id; it and its neighbours stay highlighted. */
   selected: string | null;
   /** Each new value moves the camera to that node. */
   focus: { id: string; nonce: number } | null;
@@ -35,23 +29,15 @@ interface GraphCanvasProps {
   onSelectEdge: (index: number) => void;
 }
 
-/**
- * Laid-out positions per layout key and node id, so a revisit draws at once and runs no layout,
- * and a rebuilt graph lays out only around the nodes it adds.
- */
-const settled = new Map<string, ReadonlyMap<string, Point>>();
+const positionCacheByLayoutKey = new Map<string, ReadonlyMap<string, Point>>();
 
-/** How long the pointer rests on a node before it and its neighbours are highlighted. */
 const HOVER_REST_MS = 70;
 
-/** Above this many nodes the layout's positions are shown in steps, not every iteration. */
 const STEPPED_LAYOUT_ORDER = 2_000;
 /** Each step re-indexes the graph, so larger graphs step less often: 1s, up to 3s at 150k. */
 const stepMs = (order: number) => Math.min(3_000, Math.max(1_000, order / 50));
 
-/** Layout runs at most this long; large graphs get longer, capped. */
 const layoutBudget = (order: number) => Math.min(15_000, 3_000 + order * 0.6);
-/** Share of the full budget a layout gets when most nodes keep held positions. */
 const MIN_BUDGET_SHARE = 0.2;
 
 interface Palette {
@@ -85,10 +71,6 @@ function nodeColor(palette: Palette, kind: NodeAttributes["kind"]): string {
   return palette.accent;
 }
 
-/**
- * Edges are quiet hairlines in the muted tone, so thousands of them read as texture rather than
- * a fill; only a highlight gives them colour. Mentions are a little stronger than the rest.
- */
 const EDGE_OPACITY: Record<EdgeAttributes["kind"], number> = {
   binds: 0.18,
   in: 0.18,
@@ -96,7 +78,6 @@ const EDGE_OPACITY: Record<EdgeAttributes["kind"], number> = {
   mentions: 0.45,
 };
 
-/** What the styles read, as attributes; written again only when the theme changes. */
 interface NodePaint {
   color: string;
   labelColor: string;
@@ -110,13 +91,11 @@ interface EdgePaint {
   opacity: number;
 }
 
-/** How much the veil covers the rest of the graph while something is highlighted. */
 const DIM_ALPHA = 0.78;
 
 type PaintedNode = NodeAttributes & Partial<NodePaint>;
 type PaintedEdge = EdgeAttributes & Partial<EdgePaint>;
 
-/** Writes the theme's colours onto every node and edge. */
 function paint(graph: SpecGraph, palette: Palette): void {
   graph.updateEachNodeAttributes((_node, attributes) => ({
     ...attributes,
@@ -138,8 +117,7 @@ const PRIMITIVES = { depthLayers: DEPTH_LAYERS };
 
 /**
  * Styles are attribute bindings and item-state conditionals only: Sigma re-evaluates a style
- * function on every camera move, which on large graphs costs whole frames. Every node is a
- * circle; kind shows in colour and size, which stays legible when the whole graph is in view.
+ * function on every camera move, which on large graphs costs whole frames.
  */
 // oxlint-disable unicorn/no-thenable -- Sigma's style conditionals are `{ whenState, then }` objects
 function createRenderer(graph: SpecGraph, container: HTMLElement) {
@@ -192,7 +170,6 @@ function createRenderer(graph: SpecGraph, container: HTMLElement) {
         ],
       },
       settings: {
-        // The panel and narrow layouts may briefly collapse the container; Sigma resizes after.
         allowInvalidContainer: true,
         enableEdgeEvents: true,
         enableNodeDrag: true,
@@ -211,7 +188,6 @@ function createRenderer(graph: SpecGraph, container: HTMLElement) {
 
 type Renderer = ReturnType<typeof createRenderer>;
 
-/** The node and its neighbours over edges `filter` shows, with those edges. */
 function neighbourhood(graph: SpecGraph, node: string, filter: EdgeFilter) {
   const nodes = new Set([node]);
   const edges: string[] = [];
@@ -237,15 +213,12 @@ export default function GraphCanvas({
   const graphRef = useRef<SpecGraph | null>(null);
   const hoveredRef = useRef<string | null>(null);
   const shownRef = useRef<{ nodes: string[]; edges: string[] }>({ nodes: [], edges: [] });
-  // Whether the veil is drawn, and in which colour; read by the dim layer on every frame.
   const dimRef = useRef(false);
   const dimColorRef = useRef<readonly [number, number, number, number]>([0, 0, 0, DIM_ALPHA]);
-  // Shown while the layout worker runs; the layout's lifecycle toggles it, not React state.
   const layingNote = useRef<HTMLSpanElement>(null);
   const selectNode = useEffectEvent(onSelectNode);
   const selectEdge = useEffectEvent(onSelectEdge);
 
-  /** Highlights the hovered node, else the selected one, with its neighbours. */
   const highlight = useEffectEvent((chosen: string | null = selected) => {
     const sigma = renderer.current;
     const graph = graphRef.current;
@@ -255,7 +228,6 @@ export default function GraphCanvas({
       target && graph.hasNode(target)
         ? neighbourhood(graph, target, filter)
         : { nodes: [], edges: [] };
-    // Only the neighbourhood changes state; the veil dims everything else at once.
     sigma.setNodesState(shownRef.current.nodes, { isHighlighted: false });
     sigma.setEdgesState(shownRef.current.edges, { isHighlighted: false });
     shownRef.current = next;
@@ -281,7 +253,7 @@ export default function GraphCanvas({
     const showLaying = (shown: boolean) => {
       if (note) note.hidden = !shown;
     };
-    const held = settled.get(layoutKey);
+    const held = positionCacheByLayoutKey.get(layoutKey);
     const { positions, missing } = placeNodes(wire, held);
     const graph = toGraphology(wire, positions);
     let palette = readPalette(element);
@@ -304,8 +276,6 @@ export default function GraphCanvas({
     applyFilter();
     highlight();
 
-    // A pointer sweeping across the graph or panning it does not highlight every node on the
-    // way, which would flash the veil; only a rest on a node does.
     let hoverTimer: ReturnType<typeof setTimeout> | undefined;
     const hover = (node: string | null) => {
       clearTimeout(hoverTimer);
@@ -328,7 +298,6 @@ export default function GraphCanvas({
     sigma.on("clickEdge", onClickEdge);
     sigma.on("clickStage", onClickStage);
 
-    // Theme changes repaint the attributes the styles read; other class changes repaint nothing.
     const recolor = () => {
       const next = readPalette(element);
       if (JSON.stringify(next) === JSON.stringify(palette)) return;
@@ -347,8 +316,6 @@ export default function GraphCanvas({
     let layout: FA2Layout | null = null;
     let stopTimer: ReturnType<typeof setTimeout> | undefined;
     let syncTimer: ReturnType<typeof setInterval> | undefined;
-    // Small graphs animate every layout step; large ones lay out a copy and show it in steps,
-    // so the renderer does not reprocess every node and edge on each iteration.
     const stepped = graph.order > STEPPED_LAYOUT_ORDER;
     const layoutGraph = stepped ? graph.copy() : graph;
     const sync = () => {
@@ -362,7 +329,7 @@ export default function GraphCanvas({
       );
     };
     const keep = () => {
-      settled.set(
+      positionCacheByLayoutKey.set(
         layoutKey,
         new Map(
           wire.nodes.map((node) => {
@@ -380,7 +347,6 @@ export default function GraphCanvas({
       keep();
       showLaying(false);
     };
-    // A drag takes over from the layout, which would otherwise move the node back.
     const onDragStart = () => {
       if (layout?.isRunning()) finish();
     };
@@ -399,7 +365,6 @@ export default function GraphCanvas({
       });
       layout.start();
       if (stepped) {
-        // A step while the viewer pans, zooms or drags would freeze that gesture; it waits.
         syncTimer = setInterval(() => {
           const { isPanning, isZooming, isDragging } = sigma.getGraphState();
           if (!isPanning && !isZooming && !isDragging) sync();
@@ -415,7 +380,6 @@ export default function GraphCanvas({
       clearTimeout(hoverTimer);
       clearInterval(syncTimer);
       if (layout) {
-        // A layout cut short still keeps how far it got.
         if (layout.isRunning()) {
           sync();
           keep();
