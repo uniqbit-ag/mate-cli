@@ -425,6 +425,7 @@ export async function planSubmittedArrivals(
     if (local.length === 0) continue;
     const changed = await lines(git, [
       ...LITERAL_PATHSPECS,
+      "--no-optional-locks",
       "status",
       "--porcelain=v1",
       "-z",

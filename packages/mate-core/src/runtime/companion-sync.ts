@@ -238,7 +238,12 @@ async function fastForward(
     () => "",
     (error: unknown) => `; putting back discarded submitted folders failed: ${errorMessage(error)}`,
   );
-  const dirty = await git.run(["status", "--porcelain=v1", "--untracked-files=all"]);
+  const dirty = await git.run([
+    "--no-optional-locks",
+    "status",
+    "--porcelain=v1",
+    "--untracked-files=all",
+  ]);
   if (dirty.status === 0 && outputLines(dirty.stdout).length > 0) {
     return fastForwardBlocked(`local changes block the fast-forward to ${ref}${lost}`);
   }
