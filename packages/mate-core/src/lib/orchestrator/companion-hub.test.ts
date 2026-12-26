@@ -240,6 +240,23 @@ describe("companion hub lifecycle", () => {
     expect(await fs.readFile(path.join(hub, member.path, "notes.md"), "utf8")).toBe("local\n");
   });
 
+  test("fast-forwards a clean child whose file has only a new timestamp", async () => {
+    const root = await makeTempDir("hub-sync-timestamp-");
+    const { source } = await makeGitCompanion(root);
+    const hub = path.join(root, "hub");
+    await initializeCompanionHub(hub, isolatedGlobalConfigStore(root));
+    const member = await addHubMember(hub, await discoverGitSource(source));
+    const touched = new Date("2001-01-01T00:00:00Z");
+    await fs.utimes(path.join(hub, member.path, "notes.md"), touched, touched);
+    await fs.writeFile(path.join(source, "notes.md"), "updated\n", "utf8");
+    git(source, "commit", "-am", "update");
+    git(source, "push");
+
+    const results = await syncHub(hub);
+
+    expect(results[0]?.status).toBe("updated");
+  });
+
   test("fast-forwards a child without a configured upstream to origin/HEAD", async () => {
     const root = await makeTempDir("hub-no-upstream-");
     const { source } = await makeGitCompanion(root);
