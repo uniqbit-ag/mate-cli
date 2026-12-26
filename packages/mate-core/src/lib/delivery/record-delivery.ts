@@ -38,7 +38,7 @@ import {
 } from "./refresh";
 import { probeMerge, type DeliveryCheckout } from "./checkout";
 import { declaredTicket } from "./overlap";
-import { resolveDeliveryBranch } from "./resolve-branch";
+import { resolveDeliveryBranch, type DeliveryBranchResolution } from "./resolve-branch";
 import { defaultRef, stagingRemote } from "./staging/refs";
 import {
   repositoryAccessFor,
@@ -87,10 +87,11 @@ export interface DeliveryRequest {
   /** Record the companion's `HEAD` as the delta base when none is recorded; needs no repository. */
   specBase?: boolean;
   /**
-   * Leave a missing `specBase` unset: the records are not in the user's checkout, such as
-   * publication's settlement in a temporary worktree, whose `HEAD` is no delta base.
+   * The environment's `companionPath` is a temporary worktree of the inbox, which holds change
+   * folders but no companion settings or Workset records: no default branch is resolved, and a
+   * missing `specBase` stays unset, since its `HEAD` is no delta base.
    */
-  leaveSpecBase?: boolean;
+  inboxWorktree?: boolean;
   /** Archived changes may be edited; otherwise only active ones are found. */
   includeArchived?: boolean;
   /** A change left without any delivery answers `needsBranch` and nothing is written. */
@@ -196,6 +197,13 @@ async function companionDeltaBase(companionPath: string): Promise<string | null>
   const base = shared.stdout.trim();
   return shared.status === 0 && isCommitId(base) ? base : commit;
 }
+
+const NO_BRANCH: DeliveryBranchResolution = {
+  branch: null,
+  source: null,
+  inheritedFrom: [],
+  diagnostics: [],
+};
 
 async function checkoutGit(
   environment: DeliveryEnvironment,
@@ -391,19 +399,21 @@ export async function recordDelivery(
 
   for (const { change, dir, archived, type } of located) {
     let record = await readOrUnlinkedRecord(dir, change);
-    const resolution = await resolveDeliveryBranch(
-      checkout,
-      { companionPath: environment.companionPath, repository, change },
-      {
-        ...(edit.ticket !== undefined ? { ticket: edit.ticket } : {}),
-        ...(edit.kind !== undefined ? { kind: edit.kind } : {}),
-      },
-    );
+    const resolution = request.inboxWorktree
+      ? NO_BRANCH
+      : await resolveDeliveryBranch(
+          checkout,
+          { companionPath: environment.companionPath, repository, change },
+          {
+            ...(edit.ticket !== undefined ? { ticket: edit.ticket } : {}),
+            ...(edit.kind !== undefined ? { kind: edit.kind } : {}),
+          },
+        );
     const firstChange = resolved.length === 0;
     const templateDiagnostic = firstChange ? resolution.templateDiagnostic : null;
     const diagnostics = templateDiagnostic
       ? [templateDiagnostic, ...resolution.diagnostics]
-      : resolution.diagnostics;
+      : [...resolution.diagnostics];
     const defaultBranch = resolution.branch;
     const recordedBranch = repository ? findDelivery(record, repository)?.branch : undefined;
     if (recordedBranch && defaultBranch && recordedBranch !== defaultBranch) {
@@ -515,7 +525,7 @@ export async function recordDelivery(
   if (!request.dryRun && (edits || request.refresh || request.specBase)) {
     let deltaBase: Promise<string | null> | undefined;
     for (const entry of resolved) {
-      if (request.leaveSpecBase || entry.archived || entry.record.specBase) continue;
+      if (request.inboxWorktree || entry.archived || entry.record.specBase) continue;
       deltaBase ??= (deps.companionDeltaBase ?? companionDeltaBase)(environment.companionPath);
       const specBase = await deltaBase;
       if (specBase) entry.record = { ...entry.record, specBase };

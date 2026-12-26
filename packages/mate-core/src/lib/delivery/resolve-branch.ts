@@ -747,7 +747,7 @@ async function branchOf(
 }
 
 /**
- * The Delivery Branch link, worktree, and factory spawning share, for a change or a Workset in
+ * The Delivery Branch link and worktree share, for a change or a Workset in
  * `repository`: the Workset identity check, then the branch its changes record when they agree,
  * a branch inherited from a `dependsOn` change, then with a ticket the template's name with it
  * (a record's ticket yields to any existing Workset branch); without one an existing branch the

@@ -42,14 +42,4 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   );
 }
 
-function SheetDescription({ className, ...props }: SheetPrimitive.Description.Props) {
-  return (
-    <SheetPrimitive.Description
-      data-slot="sheet-description"
-      className={cn("m-0 text-sm text-muted", className)}
-      {...props}
-    />
-  );
-}
-
-export { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle };
+export { Sheet, SheetClose, SheetContent, SheetTitle };

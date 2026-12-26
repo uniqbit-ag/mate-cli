@@ -15,7 +15,6 @@ import type { WorksetStageId } from "./stage";
 
 const operator = { id: "dev@acme.test", label: "Acme Developer" };
 const context = (extra: Partial<WorkContext> = {}): WorkContext => ({
-  writable: true,
   operator,
   gitBacked: true,
   ...extra,
@@ -43,7 +42,6 @@ function facts(
       changes: members,
       stage: "ready",
       createdAt: "",
-      extra: {},
     },
     members: members.map((name) => ({ name, kind: "active" as const })),
     branches: [],
@@ -171,10 +169,7 @@ describe("actions", () => {
     );
   });
 
-  test("read-only Studio refuses every mutation; claims need a Git identity", () => {
-    expect(workActionRefusal("share", facts(), context({ writable: false }))).toContain(
-      "read-only",
-    );
+  test("claims need a Git identity", () => {
     expect(
       workActionRefusal("claim", facts({ sharing: SHARED }), context({ operator: undefined })),
     ).toContain("user.name");

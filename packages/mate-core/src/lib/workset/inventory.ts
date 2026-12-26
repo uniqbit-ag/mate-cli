@@ -87,7 +87,6 @@ export function implicitRecord(
     changes: members,
     stage: "ready",
     createdAt: "",
-    extra: {},
   };
 }
 

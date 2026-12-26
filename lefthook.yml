@@ -7,6 +7,8 @@ pre-commit:
       stage_fixed: true
     lint:
       run: bun run lint -- --quiet
+    secrets:
+      run: sh scripts/scan-staged-secrets.sh {staged_files}
     pack-local-manifests:
       glob: "{apps/mate-cli,packages/mate-core}/package.json"
       # git grep exits 1 for no match; 0 is a match and above 1 an error, so both fail.

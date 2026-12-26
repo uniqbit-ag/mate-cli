@@ -8,6 +8,7 @@ import { openReportInBrowser } from "../report/delivery";
 import { normalizeAuthority, normalizeOrigin, validateStudioToken } from "./access";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
 import {
+  localOnly,
   serveUntilInterrupted,
   startStudioServer,
   STUDIO_HOSTNAME,
@@ -34,23 +35,29 @@ export interface StudioCommandDeps {
 
 const PROFILE_VALUES = STUDIO_PROFILES.join(" or ");
 
+const WRITABLE_NOTE = "--writable is no longer needed: Studio can always save.";
+
+const READ_ONLY_OPTION = "--writable=false";
+
+const READ_ONLY_REFUSAL = `${READ_ONLY_OPTION}: Studio has no read-only mode any more and can always save. Drop the option and guard Studio with an access token, or pass --writable to confirm a --no-token start others can reach`;
+
+const OPEN_STUDIO_REFUSAL =
+  "--no-token / MATE_STUDIO_NO_TOKEN lets anyone who reaches this port change and delete companions. Drop it to use an access token, or add --writable to confirm";
+
+const PROXY_WARNING =
+  " It can change and delete companions, so do not put it behind a proxy or tunnel.";
+
 export type StudioServeArgs = StudioServerOptions & { port: number; hostname: string };
 
-export type StudioInteractiveArgs = Pick<
-  StudioServerOptions,
-  "writable" | "terminal" | "detachMinutes"
->;
+export type StudioInteractiveArgs = Pick<StudioServerOptions, "terminal" | "detachMinutes">;
 
 function interactiveArgs(options: Options): StudioInteractiveArgs | { error: string } {
-  const writable = options.has("--writable");
   const terminal = options.has("--terminal");
   const detach = options.value("--detach-timeout");
   if (detach !== undefined && (!/^\d+$/.test(detach) || Number(detach) < 1)) {
     return { error: `invalid --detach-timeout value: ${detach} (whole minutes, at least 1)` };
   }
-  if (terminal && !writable) return { error: "--terminal requires --writable" };
   return {
-    writable,
     ...(terminal ? { terminal: true } : {}),
     ...(detach === undefined ? {} : { detachMinutes: Number(detach) }),
   };
@@ -61,6 +68,7 @@ export function parseStudioServeArgs(
   env: NodeJS.ProcessEnv = {},
 ): StudioServeArgs | { error: string } {
   const options = readOptions("studio serve", argv);
+  if (argv.includes(READ_ONLY_OPTION)) return { error: READ_ONLY_REFUSAL };
   const shared = interactiveArgs(options);
   if ("error" in shared) return shared;
 
@@ -108,7 +116,7 @@ export function parseStudioServeArgs(
     };
   }
 
-  return {
+  const served: StudioServeArgs = {
     port,
     hostname,
     ...shared,
@@ -121,6 +129,14 @@ export function parseStudioServeArgs(
     ...(companion !== undefined ? { launchCompanion: path.resolve(companion) } : {}),
     ...(noGit ? { noGit: true } : {}),
   };
+  if (needsConfirmation(served) && !options.has("--writable")) {
+    return { error: OPEN_STUDIO_REFUSAL };
+  }
+  return served;
+}
+
+function needsConfirmation(args: StudioServeArgs): boolean {
+  return args.tokenless === true && !localOnly(args.hostname, args);
 }
 
 function splitHosts(value: string): string[] {
@@ -138,9 +154,8 @@ function splitHosts(value: string): string[] {
  * browser at it. Runs in the foreground on an operating-system-assigned
  * loopback port and dies with the process: no daemon, no stop command, and no
  * state written anywhere.
- * @remarks Both invocations are read-only unless passed `--writable`. Every
- * start is guarded by a per-start access token, and `--terminal` adds the
- * agent terminal. Neither invocation resolves a Repository Link, so it runs
+ * @remarks Every start can save and is guarded by a per-start access token;
+ * `--terminal` adds the agent terminal. Neither invocation resolves a Repository Link, so it runs
  * from any directory.
  */
 export async function runStudioCommand(
@@ -155,13 +170,17 @@ export async function runStudioCommand(
     return;
   }
 
-  const parsed = interactiveArgs(readOptions("studio", argv));
+  const options = readOptions("studio", argv);
+  const parsed = argv.includes(READ_ONLY_OPTION)
+    ? { error: READ_ONLY_REFUSAL }
+    : interactiveArgs(options);
   if ("error" in parsed) {
     warn(commandError(parsed.error));
     process.exitCode = 1;
     return;
   }
   if (!terminalAvailable(parsed, deps, warn)) return;
+  if (options.has("--writable")) warn(`${FRAMEWORK_NAME}: ${WRITABLE_NOTE}`);
 
   const start = deps.startStudioServer ?? startStudioServer;
   const serve = deps.serveUntilInterrupted ?? serveUntilInterrupted;
@@ -216,6 +235,10 @@ async function runStudioServeCommand(
     return;
   }
   if (!terminalAvailable(parsed, deps, warn)) return;
+  const confirms = parsed.profile === "appliance" || needsConfirmation(parsed);
+  if (readOptions("studio serve", argv).has("--writable") && !confirms) {
+    warn(`${FRAMEWORK_NAME}: ${WRITABLE_NOTE}`);
+  }
 
   if (parsed.launchCompanion) {
     const inventory = await (deps.collectStudioInventory ?? collectStudioInventory)();
@@ -249,7 +272,7 @@ async function runStudioServeCommand(
   if (parsed.token) log("Access token: the value pinned by --token / MATE_STUDIO_TOKEN.");
   if (parsed.tokenless) {
     warn(
-      `${FRAMEWORK_NAME}: Studio runs without an access token; anyone who reaches this port has full access.`,
+      `${FRAMEWORK_NAME}: Studio runs without an access token; anyone who reaches this port has full access.${localOnly(parsed.hostname, parsed) ? PROXY_WARNING : ""}`,
     );
   }
   await serve(server);

@@ -517,7 +517,7 @@ export class TerminalRegistry {
     if (!this.options.resolveWorkset) {
       return send(viewer, {
         type: "error",
-        reason: "Workset sessions need the appliance's factory mode",
+        reason: "no service of this Studio starts Workset sessions",
       });
     }
     if (typeof message.workset !== "string") {

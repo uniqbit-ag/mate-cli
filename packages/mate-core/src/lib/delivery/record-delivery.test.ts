@@ -196,7 +196,7 @@ describe("spec base", () => {
     await record({
       changes: ["x"],
       edit: { delivery: { branch: "change/x", direct: false } },
-      leaveSpecBase: true,
+      inboxWorktree: true,
     });
     const settled = await written("x");
     expect(settled?.deliveries).toHaveLength(1);

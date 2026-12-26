@@ -16,7 +16,6 @@ import type { ArtifactFinisher, FinisherFactory } from "./finisher";
 import { type GitOps, RemoteFetchError } from "./git";
 import type { WorktreeCleanupDeps } from "./worktree-cleanup";
 import type { PublicationResult, PublishDeps } from "../../../../lib/delivery/staging/publish";
-import { writeCompanionSettings } from "../../../../../test/companion-settings";
 
 const COMPANION = "/companion";
 
@@ -925,7 +924,6 @@ describe("runArtifactPublishCommand — worktree cleanup", () => {
       repositories: ["acme/web"],
       changes,
       createdAt: "2026-07-01T00:00:00.000Z",
-      extra: {},
     } as unknown as WorksetRecord;
   }
 
@@ -1138,7 +1136,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     repositories = ["acme/product"],
   ): Promise<{ dir: string; change: string }> {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-publish-group-"));
-    await writeCompanionSettings(dir);
     const change = path.join(dir, "openspec", "changes", "acme-login");
     await fs.mkdir(change, { recursive: true });
     await fs.writeFile(
@@ -1460,7 +1457,9 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
         [GROUP, "--confirm-merged", "--repository", "acme/web"],
         deps,
       );
-      expect(settled.at(-1)).toContain("no-delivery-branch in acme/web");
+      expect(settled.at(-1)).toBe(
+        "mate: acme-login has no delivery branch for acme/web to confirm.",
+      );
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

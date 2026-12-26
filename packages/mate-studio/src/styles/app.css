@@ -121,31 +121,6 @@
 }
 
 @layer components {
-  .usage-table th,
-  .usage-table td {
-    border-bottom: 1px solid var(--border-soft);
-    padding: 10px 8px;
-    vertical-align: top;
-  }
-  .usage-table th {
-    text-align: left;
-    font-weight: 500;
-  }
-  .usage-table thead th {
-    color: var(--muted);
-    font-size: 12px;
-  }
-  .usage-table td,
-  .usage-table thead th:not(:first-child) {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .usage-table td {
-    font-family: var(--font-mono);
-  }
-  .usage-ledger th:first-child {
-    padding-left: 0;
-  }
   .studio-frame {
     --rail-w: 196px;
     display: grid;
@@ -536,17 +511,17 @@
     font-family: var(--font-mono);
     font-size: 0.78rem;
   }
-  .factory-sheet {
+  .credential-form {
     display: grid;
     gap: 12px;
   }
-  .factory-sheet-actions {
+  .credential-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  .factory-problems {
+  .credential-problems {
     margin: 0;
     padding: 0;
     color: var(--bad);

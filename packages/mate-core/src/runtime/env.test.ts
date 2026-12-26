@@ -352,8 +352,8 @@ describe("a managed session in a linked worktree", () => {
   test("a session whose environment already names the worktree keeps it", () => {
     const { companionPath, worktree, env } = layout();
     project(worktree, { companionPath });
-    const factory = { ...env, [MATE_ENV.repositoryPath]: worktree };
-    expect(readCompanionRuntimeContext(factory, worktree).repositoryPath).toBe(worktree);
+    const named = { ...env, [MATE_ENV.repositoryPath]: worktree };
+    expect(readCompanionRuntimeContext(named, worktree).repositoryPath).toBe(worktree);
   });
 
   test("inside the environment's repository no projection is read", () => {

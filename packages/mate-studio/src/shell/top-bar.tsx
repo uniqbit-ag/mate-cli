@@ -54,7 +54,6 @@ export function TopBar({ shell, search }: { shell: ShellData; search: StudioSear
       <CompanionSwitcher
         companions={shell.companions}
         selected={shell.selected}
-        writable={shell.writable}
         addsCompanions={shell.addsCompanions}
       />
       <div className="ml-auto flex min-w-0 flex-[0_1_auto] items-center justify-end gap-1.5">

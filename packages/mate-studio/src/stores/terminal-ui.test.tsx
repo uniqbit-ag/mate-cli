@@ -17,34 +17,34 @@ afterEach(() => {
 
 describe("a workspace view holding the agent terminal", () => {
   it("holds it until the person expands it for that view", () => {
-    expect(heldBy("factory/factory", [])).toBe("factory/factory");
-    expect(heldBy("factory/factory", ["factory/factory"])).toBeNull();
+    expect(heldBy("acme/board", [])).toBe("acme/board");
+    expect(heldBy("acme/board", ["acme/board"])).toBeNull();
     expect(heldBy(null, [])).toBeNull();
   });
 
   it("shows the terminal collapsed while held", () => {
-    const held = staticMarkup(<TerminalSidebar terminal={terminal} heldBy="factory/factory" />);
+    const held = staticMarkup(<TerminalSidebar terminal={terminal} heldBy="acme/board" />);
     expect(held).toMatch(/id="terminal-expand"[^>]*aria-expanded="false"/);
     const free = staticMarkup(<TerminalSidebar terminal={terminal} />);
     expect(free).toMatch(/id="terminal-expand"[^>]*aria-expanded="true"/);
   });
 
   it("expanding releases the view without forgetting the preference", () => {
-    useTerminalUi.getState().release("factory/factory");
-    expect(useTerminalUi.getState().released).toEqual(["factory/factory"]);
+    useTerminalUi.getState().release("acme/board");
+    expect(useTerminalUi.getState().released).toEqual(["acme/board"]);
     expect(localStorage.getItem(TERMINAL_COLLAPSED_KEY)).toBeNull();
   });
 
   it("undoes a remembered collapse when the person expands it", () => {
     useTerminalUi.getState().setCollapsed(true);
-    useTerminalUi.getState().release("factory/factory");
+    useTerminalUi.getState().release("acme/board");
     expect(useTerminalUi.getState().collapsed).toBe(false);
     expect(localStorage.getItem(TERMINAL_COLLAPSED_KEY)).toBe("false");
   });
 
   it("releases the hold when another view reveals the terminal", () => {
-    useTerminalUi.getState().setWorkspace("factory/factory");
+    useTerminalUi.getState().setWorkspace("acme/board");
     useTerminalUi.getState().reveal();
-    expect(useTerminalUi.getState().released).toEqual(["factory/factory"]);
+    expect(useTerminalUi.getState().released).toEqual(["acme/board"]);
   });
 });

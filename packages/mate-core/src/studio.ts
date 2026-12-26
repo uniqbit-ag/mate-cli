@@ -190,20 +190,6 @@ export {
 } from "./runtime/friction-vocabulary";
 export { FRAMEWORK_NAME } from "./runtime/framework";
 export { formatCommand } from "./runtime/command-arg";
-export type { UsageRequest } from "./lib/usage/cache";
-export type {
-  CompanionUsageSnapshot,
-  UsageBreakdown,
-  UsageCost,
-  UsageCoverage,
-  UsageDaily,
-  UsageMetrics,
-  UsageRepository,
-  UsageResponse,
-  UsageSource,
-  UsageSourceName,
-  UsageWindow,
-} from "./lib/usage/types";
 export {
   findAction,
   SUBJECT_PATTERN,

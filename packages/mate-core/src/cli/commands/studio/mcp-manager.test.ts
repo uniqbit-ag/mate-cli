@@ -34,22 +34,19 @@ const initial = [
 
 const SECRET = "acme-secret-value";
 
-async function studio(options: { writable?: boolean } = {}) {
+async function studio() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-studio-mcp-"));
   tempRoots.push(root);
   const file = path.join(root, ".mate", "config", "framework.yaml");
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, initial, "utf8");
-  const handler = createStudioFetch(
-    {
-      collectStudioInventory: async () => ({
-        companions: [{ path: root, health: "ready", pairings: [] }],
-      }),
-      services: [],
-      env: { ACME_TOKEN: SECRET },
-    },
-    options,
-  );
+  const handler = createStudioFetch({
+    collectStudioInventory: async () => ({
+      companions: [{ path: root, health: "ready", pairings: [] }],
+    }),
+    services: [],
+    env: { ACME_TOKEN: SECRET },
+  });
   return { file, digest: companionDigest(root), services: handler.services };
 }
 
@@ -96,15 +93,8 @@ describe("Studio mcpManager services", () => {
     expect(invalid).toMatchObject({ ok: false, reason: expect.stringContaining("variable name") });
   });
 
-  test("a read-only Studio refuses the save and writes nothing", async () => {
-    const { file, digest, services } = await studio();
-    const { token } = await services.mcpManager(digest);
-    await expect(services.mcpManagerSave(digest, withoutDb, token)).rejects.toThrow("--writable");
-    expect(await fs.readFile(file, "utf8")).toBe(initial);
-  });
-
   test("a stale token is a conflict with the current view and writes nothing", async () => {
-    const { file, digest, services } = await studio({ writable: true });
+    const { file, digest, services } = await studio();
     const { token } = await services.mcpManager(digest);
     const changed = initial.replace("acme-docs-mcp", "acme-docs-next");
     await fs.writeFile(file, changed, "utf8");
@@ -117,7 +107,7 @@ describe("Studio mcpManager services", () => {
   });
 
   test("a save removes a deleted server and every reference to it", async () => {
-    const { file, digest, services } = await studio({ writable: true });
+    const { file, digest, services } = await studio();
     const { token } = await services.mcpManager(digest);
     const result = await services.mcpManagerSave(digest, withoutDb, token);
     expect(result).toMatchObject({ kind: "saved", view: { audiences: { analyst: {} } } });

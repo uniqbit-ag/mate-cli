@@ -221,7 +221,7 @@ describe("bundled Mate pre-explore skills", () => {
     }
   });
 
-  test("skills carry no factory text; the factory's harness owns its asking policy", async () => {
+  test("skills carry no factory text", async () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
       for (const name of [
         "mate-clarify-intent",

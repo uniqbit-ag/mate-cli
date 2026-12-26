@@ -2,136 +2,68 @@ import { describe, expect, test } from "bun:test";
 import { BRAND_COLORS } from "../../../brand";
 import { DARK_PALETTE, LIGHT_PALETTE } from "./palette";
 import { inferTone, renderHTML, renderJSON, renderMarkdown } from "./renderer";
-import { REPORT_DOCUMENT_VERSION, type ReportData, type ReportDocument } from "./types";
+import { REPORT_DOCUMENT_VERSION, type ReportDocument } from "./types";
 
-const makeReport = (overrides: Partial<ReportData> = {}): ReportData => ({
-  days: 7,
+const makeReport = (overrides: Partial<ReportDocument> = {}): ReportDocument => ({
+  version: REPORT_DOCUMENT_VERSION,
+  title: "Release Report",
   generatedAt: "2025-01-15T12:00:00Z",
-  workingRepoPath: "/tmp/work",
-  companionRepoPath: "/tmp/companion",
-  activeAgents: ["claude", "opencode"],
-  enabledCapabilities: ["tokensave", "rtk"],
-  spending: [
+  period: "Last 7 days",
+  metadata: [
+    { label: "Repository", value: "acme/web" },
+    { label: "Channel", value: "stable" },
+  ],
+  summary: [
+    { label: "Total builds", value: 37 },
+    { label: "Failed builds", value: null },
+  ],
+  sections: [
     {
-      model: "claude-sonnet-5",
-      inputTokens: 100000,
-      outputTokens: 50000,
-      cacheReadTokens: 20000,
-      cacheWriteTokens: 10000,
-      cost: 12.5,
+      id: "bundles",
+      title: "Bundles",
+      type: "table",
+      columns: ["Package", "Size", "Price"],
+      rows: [
+        ["acme-web", "100.0K", "$12.50"],
+        ["acme-api", "200.0K", "$25.00"],
+      ],
     },
     {
-      model: "gpt-5.4",
-      inputTokens: 200000,
-      outputTokens: 100000,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      cost: 25.0,
+      id: "checks",
+      title: "Checks",
+      type: "statuses",
+      items: [{ label: "Typecheck", status: "ok" }],
     },
   ],
-  savings: [
-    { tool: "tokensave", tokensSaved: 500000, calls: 50, costSaved: 5.0, efficiency: "10K/call" },
-    { tool: "rtk", tokensSaved: 1000000, calls: 100, costSaved: 10.0, efficiency: "10K/call" },
-  ],
-  toolStatus: [
-    { name: "ccusage", enabled: true, status: "ok" },
-    { name: "tokensave", enabled: true, status: "ok" },
-    { name: "rtk", enabled: true, status: "ok" },
-  ],
-  totalSpending: 37.5,
-  totalSavings: 15.0,
-  netSpend: 22.5,
   ...overrides,
 });
 
+const emptyTable: ReportDocument["sections"][number] = {
+  id: "bundles",
+  title: "Bundles",
+  type: "table",
+  columns: ["Package"],
+  rows: [],
+};
+
 describe("renderMarkdown", () => {
-  test("renders header with report metadata", () => {
+  test("renders title, summary, tables, and statuses", () => {
     const md = renderMarkdown(makeReport());
-    expect(md).toContain("# Token Usage Report");
-    expect(md).toContain("Last 7 days");
-    expect(md).toContain("Capabilities");
-    expect(md).toContain("tokensave");
-    expect(md).toContain("rtk");
+    expect(md).toContain("# Release Report");
+    expect(md).toContain("\n\n## Summary\n\n- **Total builds:** 37");
+    expect(md).toContain("## Bundles");
+    expect(md).toContain("| acme-web | 100.0K | $12.50 |");
+    expect(md).toContain("## Checks\n\n- [ok] **Typecheck:** ok");
   });
 
-  test("renders spending table", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).toContain("## Spending");
-    expect(md).toContain("Model");
-    expect(md).toContain("Cost (est.)");
-    expect(md).toContain("claude-sonnet-5");
-    expect(md).toContain("$12.50");
-    expect(md).toContain("$25.00");
-    expect(md).not.toContain("Source");
+  test("renders N/A for a null value", () => {
+    expect(renderMarkdown(makeReport())).toContain("- **Failed builds:** N/A");
   });
 
-  test("renders savings table", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).toContain("## Savings");
-    expect(md).toContain("tokensave");
-    expect(md).toContain("rtk");
-  });
-
-  test("renders tool status table", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).toContain("## Tool Status");
-    expect(md).toContain("ccusage");
-    expect(md).toContain("rtk");
-  });
-
-  test("renders summary with totals", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).toContain("## Summary");
-    expect(md).toContain("$37.50");
-    expect(md).toContain("$15.00");
-    expect(md).toContain("$22.50");
-  });
-
-  test("does not render TokenSave Counter", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).not.toContain("TokenSave Counter");
-  });
-
-  test("does not render By Category section", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).not.toContain("## By Category");
-  });
-
-  test("does not render OpenCode Tool Usage section", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).not.toContain("## OpenCode Tool Usage");
-  });
-
-  test("does not render Project Context section", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).not.toContain("## Project Context");
-  });
-
-  test("handles empty spending gracefully", () => {
-    const md = renderMarkdown(makeReport({ spending: [] }));
-    expect(md).toContain("## Spending");
-    expect(md).toContain("No spending data available");
-  });
-
-  test("handles empty savings gracefully", () => {
-    const md = renderMarkdown(makeReport({ savings: [] }));
-    expect(md).toContain("## Savings");
-    expect(md).toContain("No savings data available");
-  });
-
-  test("renders N/A for zero tokens saved and zero cost saved", () => {
-    const md = renderMarkdown(
-      makeReport({
-        savings: [{ tool: "tokensave", tokensSaved: 0, calls: 0, costSaved: 0, efficiency: "n/a" }],
-      }),
+  test("names an empty table", () => {
+    expect(renderMarkdown(makeReport({ sections: [emptyTable] }))).toContain(
+      "## Bundles\n\nNo data available.",
     );
-    expect(md).not.toContain("$0.00");
-    expect(md.match(/N\/A/g)).toHaveLength(2);
-  });
-
-  test("renders a blank line above the Summary headline", () => {
-    const md = renderMarkdown(makeReport());
-    expect(md).toContain("\n\n## Summary");
   });
 });
 
@@ -141,7 +73,7 @@ describe("renderMarkdown layout", () => {
 
     expect(
       md.startsWith(
-        "# Token Usage Report\n\nLast 7 days · Generated 2025-01-15T12:00:00Z · Working repository: /tmp/work",
+        "# Release Report\n\nLast 7 days · Generated 2025-01-15T12:00:00Z · Repository: acme/web",
       ),
     ).toBe(true);
     expect(md).not.toContain("| Field");
@@ -208,30 +140,9 @@ describe("renderMarkdown layout", () => {
 });
 
 describe("renderJSON", () => {
-  test("serializes report data as JSON", () => {
-    const data = makeReport();
-    const json = renderJSON(data);
-    const parsed = JSON.parse(json);
-    expect(parsed.days).toBe(7);
-    expect(parsed.spending).toHaveLength(2);
-    expect(parsed.savings).toHaveLength(2);
-    expect(parsed.totalSpending).toBe(37.5);
-  });
-
-  test("includes all fields", () => {
-    const data = makeReport();
-    const json = renderJSON(data);
-    const parsed = JSON.parse(json);
-    expect(parsed).toHaveProperty("days");
-    expect(parsed).toHaveProperty("generatedAt");
-    expect(parsed).toHaveProperty("workingRepoPath");
-    expect(parsed).toHaveProperty("companionRepoPath");
-    expect(parsed).toHaveProperty("spending");
-    expect(parsed).toHaveProperty("savings");
-    expect(parsed).toHaveProperty("toolStatus");
-    expect(parsed).toHaveProperty("totalSpending");
-    expect(parsed).toHaveProperty("totalSavings");
-    expect(parsed).toHaveProperty("netSpend");
+  test("returns the document unchanged", () => {
+    const document = makeReport();
+    expect(JSON.parse(renderJSON(document))).toEqual(document);
   });
 });
 
@@ -242,11 +153,9 @@ describe("renderHTML", () => {
     expect(html).toContain('<meta name="viewport"');
     expect(html).toContain("<style>");
     expect(html).toContain('<section id="summary" class="report-summary"');
-    expect(html).toContain('<section id="spending">');
-    expect(html).toContain('<section id="savings">');
-    expect(html).toContain('<section id="tool-status">');
-    expect(html).toContain("claude-sonnet-5");
-    expect(html).toContain("tokensave");
+    expect(html).toContain('<section id="bundles">');
+    expect(html).toContain('<section id="checks">');
+    expect(html).toContain("acme-web");
     expect(html).not.toContain("https://");
     expect(html).not.toContain("src=");
   });
@@ -255,9 +164,9 @@ describe("renderHTML", () => {
     const html = renderHTML(makeReport());
 
     expect(html).toContain('<svg class="report-symbol"');
-    expect(html).toContain("<h1>Token Usage Report</h1>");
+    expect(html).toContain("<h1>Release Report</h1>");
     expect(html).toContain(
-      '<p class="report-meta"><span>Last 7 days</span><span>Generated 2025-01-15T12:00:00Z</span><span>Working repository: /tmp/work</span>',
+      '<p class="report-meta"><span>Last 7 days</span><span>Generated 2025-01-15T12:00:00Z</span><span>Repository: acme/web</span>',
     );
     expect(html).not.toContain('<th scope="col">Field</th>');
   });
@@ -266,7 +175,7 @@ describe("renderHTML", () => {
     const html = renderHTML(makeReport());
 
     expect(html).toContain(
-      '<div class="tile"><p class="tile-value">$37.50</p><p class="tile-label">Total spending</p></div>',
+      '<div class="tile"><p class="tile-value">37</p><p class="tile-label">Total builds</p></div>',
     );
     expect(html).not.toContain('<th scope="col">Metric</th>');
   });
@@ -282,44 +191,39 @@ describe("renderHTML", () => {
   test("right-aligns numeric-looking columns and keeps text columns left", () => {
     const html = renderHTML(makeReport());
 
-    expect(html).toContain('<td>claude-sonnet-5</td><td class="num">100.0K</td>');
-    expect(html).toContain('<th scope="col">Model</th><th scope="col" class="num">Input</th>');
+    expect(html).toContain('<td>acme-web</td><td class="num">100.0K</td>');
+    expect(html).toContain('<th scope="col">Package</th><th scope="col" class="num">Size</th>');
     expect(html).toContain('<td class="num">$12.50</td>');
     expect(html).toContain(".num { font-variant-numeric: tabular-nums; text-align: right; }");
   });
 
   test("shows explicit messages for empty collections", () => {
-    const html = renderHTML(makeReport({ spending: [], savings: [] }));
+    const html = renderHTML(makeReport({ sections: [emptyTable] }));
 
-    expect(html).toContain("No spending data available.");
-    expect(html).toContain("No savings data available.");
+    expect(html).toContain("No data available.");
   });
 
-  test("escapes report values in text and attributes", () => {
+  test("escapes report values", () => {
     const html = renderHTML(
       makeReport({
-        workingRepoPath: "/tmp/<work>&\"'",
-        companionRepoPath: "/tmp/<companion>",
-        enabledCapabilities: ["<capability>"],
-        spending: [
+        metadata: [{ label: "Repository", value: "/tmp/<work>&\"'" }],
+        sections: [
+          { ...emptyTable, rows: [["<package>&"]] },
           {
-            model: "<model>&",
-            inputTokens: 1,
-            outputTokens: 2,
-            cacheReadTokens: 3,
-            cacheWriteTokens: 4,
-            cost: 5,
+            id: "checks",
+            title: "Checks",
+            type: "statuses",
+            items: [{ label: "<tool>", status: '"broken"' }],
           },
         ],
-        toolStatus: [{ name: "<tool>", enabled: true, status: '"broken"' }],
       }),
     );
 
-    expect(html).toContain("&lt;model&gt;&amp;");
-    expect(html).toContain("&lt;capability&gt;");
+    expect(html).toContain("/tmp/&lt;work&gt;&amp;&quot;&#39;");
+    expect(html).toContain("&lt;package&gt;&amp;");
+    expect(html).toContain("&lt;tool&gt;");
     expect(html).toContain("&quot;broken&quot;");
-    expect(html).toContain('data-working-repository="/tmp/&lt;work&gt;&amp;&quot;&#39;"');
-    expect(html).not.toContain("<model>");
+    expect(html).not.toContain("<package>");
   });
 
   test("renders generic mixed sections, print control, and print styles", () => {

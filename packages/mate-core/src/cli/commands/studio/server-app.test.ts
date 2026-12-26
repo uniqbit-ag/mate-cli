@@ -48,36 +48,6 @@ function handlerFor(withApp: StudioApp | null, access?: StudioAccess) {
 const get = (route: string) => new Request(`http://localhost${route}`);
 
 describe("Studio's application behind the server", () => {
-  test("usage is lazy, read-only and restricted to a registered digest", async () => {
-    let collections = 0;
-    const handler = createStudioFetch(
-      {
-        collectStudioInventory: async () => ({
-          companions: [{ path: "/companions/acme", health: "ready", pairings: [] }],
-        }),
-        usage: {
-          read: async () => {
-            collections++;
-            return {
-              snapshot: null,
-              error: { code: "COLLECTION_FAILED", message: "Synthetic fixture" },
-            };
-          },
-        },
-      },
-      { app: app() },
-    );
-    await handler(get("/"));
-    expect(collections).toBe(0);
-    expect(handler.services.writable).toBe(false);
-    await expect(handler.services.usage("/arbitrary/path", { days: 7 })).rejects.toThrow();
-    expect(collections).toBe(0);
-    expect(
-      (await handler.services.usage(companionDigest("/companions/acme"), { days: 7 })).error?.code,
-    ).toBe("COLLECTION_FAILED");
-    expect(collections).toBe(1);
-    await handler.close();
-  });
   test("serves the application's hashed assets for a year", async () => {
     const response = await handlerFor(app())(get("/assets/index-Ab12.js"));
     expect(response?.status).toBe(200);
@@ -95,13 +65,13 @@ describe("Studio's application behind the server", () => {
   test("asks for a restart, without the application, once the build changed", async () => {
     let current = true;
     const handler = handlerFor({ ...app(), isCurrent: async () => current });
-    expect((await handler(get("/factory")))?.status).toBe(200);
+    expect((await handler(get("/acme")))?.status).toBe(200);
     const pingBefore = await handler(get("/api/ping"));
     expect(pingBefore?.status).toBe(204);
     expect(pingBefore?.headers.get(STUDIO_RESTART_HEADER)).toBeNull();
     current = false;
     const page = await handler(
-      new Request("http://localhost/factory", { headers: { accept: "text/html" } }),
+      new Request("http://localhost/acme", { headers: { accept: "text/html" } }),
     );
     expect(page?.status).toBe(503);
     expect(page?.headers.get("content-type")).toContain("text/html");
@@ -115,7 +85,7 @@ describe("Studio's application behind the server", () => {
     const ping = await handler(get("/api/ping"));
     expect(ping?.status).toBe(204);
     expect(ping?.headers.get(STUDIO_RESTART_HEADER)).toBe(STUDIO_RESTART_BUILD_CHANGED);
-    expect(calls.map((entry) => entry.path)).toEqual(["/factory"]);
+    expect(calls.map((entry) => entry.path)).toEqual(["/acme"]);
   });
 
   test("marks the ping once the build changed, before any application request", async () => {
@@ -133,9 +103,9 @@ describe("Studio's application behind the server", () => {
   });
 
   test("hands paths it does not serve to the application with the services", async () => {
-    const response = await handlerFor(app())(get("/factory"));
+    const response = await handlerFor(app())(get("/acme"));
     expect(await response?.text()).toBe("from the app");
-    expect(calls.map((call) => call.path)).toEqual(["/factory"]);
+    expect(calls.map((call) => call.path)).toEqual(["/acme"]);
     expect(typeof calls[0]!.context.studio.page).toBe("function");
   });
 
@@ -146,7 +116,7 @@ describe("Studio's application behind the server", () => {
   });
 
   test("names the missing build without an application, and carries no companion data", async () => {
-    for (const address of ["/", "/?view=factory&companion=0123456789"]) {
+    for (const address of ["/", "/?view=acme&companion=0123456789"]) {
       const response = await handlerFor(null)(get(address));
       const body = (await response?.text()) ?? "";
       expect(body).toContain("Studio's application build is missing.");
@@ -155,7 +125,7 @@ describe("Studio's application behind the server", () => {
   });
 
   test("answers unknown paths itself without an application", async () => {
-    const response = await handlerFor(null)(get("/factory"));
+    const response = await handlerFor(null)(get("/acme"));
     expect(response?.status).toBe(404);
   });
 
@@ -201,7 +171,7 @@ describe("Studio's application behind the server", () => {
 
 describe("addresses core does not answer itself", () => {
   test("an old view address goes to the application, unredirected", async () => {
-    const response = await handlerFor(app())(get("/?view=factory&companion=0123456789"));
+    const response = await handlerFor(app())(get("/?view=acme&companion=0123456789"));
     expect(response?.status).toBe(200);
     expect(calls.map((call) => call.path)).toEqual(["/"]);
   });
@@ -237,7 +207,6 @@ describe("the application under the serve subcommand", () => {
       },
       {
         app: app(),
-        writable: true,
         access: createStudioAccess({
           invocation: "serve",
           terminal: false,
@@ -260,7 +229,7 @@ describe("the application under the serve subcommand", () => {
   });
 
   test("refuses a tokenless read of a view", async () => {
-    const response = await guarded()(get("/factory"));
+    const response = await guarded()(get("/acme"));
     expect(response?.status).toBe(401);
     expect(calls).toEqual([]);
   });
@@ -337,9 +306,8 @@ describe("friction", () => {
     expect(await services.frictionRecording()).toEqual({ recording: false });
   });
 
-  test("setting the switch without --writable writes only the settings file", async () => {
+  test("setting the switch writes only the settings file", async () => {
     const handler = studio(null);
-    expect(handler.services.writable).toBe(false);
     expect(await handler.services.setFrictionRecording(true)).toEqual({ recording: true });
     expect(readFrictionSwitch(home)).toBe(true);
     expect(files(home)).toEqual([path.join(".mate", "friction", "settings.json")]);
@@ -349,7 +317,7 @@ describe("friction", () => {
     ).toBe(true);
   });
 
-  test("marking without --writable writes only the state file, by studio", async () => {
+  test("marking writes only the state file, by studio", async () => {
     recordEvent();
     const logDir = frictionLogDir(home);
     const log = () =>
@@ -360,7 +328,6 @@ describe("friction", () => {
       );
     const before = log();
     const handler = studio(null);
-    expect(handler.services.writable).toBe(false);
     expect(
       await handler.services.markFriction(FINGERPRINT, "fixed", { note: "acme fix" }),
     ).toMatchObject({ ok: true, state: { state: "fixed", by: "studio", note: "acme fix" } });

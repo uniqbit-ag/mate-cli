@@ -47,7 +47,7 @@ async function bucketIn(companion: string, id: string) {
     ...ownership,
     stage: { stage: "apply", label: "Apply", turn: "agent", problems: [] },
   };
-  const context = { writable: true, gitBacked: true, operator };
+  const context = { gitBacked: true, operator };
   return {
     bucket: bucketOf(facts),
     ownership,

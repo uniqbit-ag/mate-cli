@@ -29,7 +29,6 @@ const shell: ShellData = {
   profile: "standard",
   collectedAt: null,
   metrics: null,
-  writable: false,
   chat: false,
   addsCompanions: false,
   pluginViews: [],

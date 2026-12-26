@@ -267,7 +267,6 @@ function NavLink({
     <Tooltip label={title} disabled={!collapsed}>
       <Link
         to={VIEW_PATHS[view]}
-        preload={view === "usage" ? false : undefined}
         search={search}
         className={cn(
           "sidebar-nav-link relative flex h-8 items-center gap-2.5 rounded-[6px] px-2.5 text-sm whitespace-nowrap text-[color-mix(in_srgb,var(--text)_82%,var(--muted))] no-underline hover:bg-surface hover:text-text rail-min:justify-center rail-min:px-0",
