@@ -479,10 +479,8 @@ export async function prepareSession(input: PrepareSessionInput): Promise<Prepar
   });
 
   const prepare = async (): Promise<void> => {
-    if (input.mode === "sync") {
-      deps.requireSettings(input.companionPath);
-      return runSync(input, run);
-    }
+    if (input.mode === "sync" || !input.config) deps.requireSettings(input.companionPath);
+    if (input.mode === "sync") return runSync(input, run);
     const config = input.config ?? (await deps.readCompanionConfig(input.companionPath));
     return input.mode === "attended"
       ? runAttended(input, config, run)

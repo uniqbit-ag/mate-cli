@@ -5,7 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { FRAMEWORK_NAME } from "../../framework";
+import { repoLocalRegistryPath } from "../../runtime/repo-local";
+import { CompanionRegistryStore } from "./companion-registry-store";
 import { GlobalConfigStore } from "./global-config-store";
+import { RepoLocalRegistryStore } from "./repo-local-store";
 import { resolveRootContext } from "./root-context";
 
 const tempRoots: string[] = [];
@@ -212,4 +215,26 @@ test("names the missing folder when no linked companion exists", async () => {
   expect(context.kind).toBe("working");
   expect(context.unavailable).toContain(companion);
   expect(context.unavailable).toContain("mate companion link");
+});
+
+test("takes the repository ID of the companion that stands in for a missing one", async () => {
+  const root = await makeTempDir("root-context-stand-in-");
+  const repoPath = path.join(root, "acme-app");
+  const other = path.join(root, "acme-other-companion");
+  await writeFrameworkConfig(other, "allowedAgents:\n  - claude\n");
+  await new CompanionRegistryStore(path.join(other, ".mate", "config", "registry.yaml")).save({
+    repos: [{ id: "other-id", path: repoPath }],
+  });
+  await fs.mkdir(repoPath, { recursive: true });
+  await new RepoLocalRegistryStore(repoLocalRegistryPath(repoPath)).save({
+    repository: { id: "acme-app", path: repoPath },
+    companions: [{ path: path.join(root, "acme-companion"), repositoryId: "acme-app" }],
+  });
+  const globalConfigStore = globalStoreIn(root);
+  await globalConfigStore.register(other);
+
+  const context = await resolveRootContext(repoPath, { globalConfigStore });
+
+  expect(context.rootPath).toBe(other);
+  expect(context.repositoryId).toBe("other-id");
 });

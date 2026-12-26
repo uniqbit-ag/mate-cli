@@ -888,6 +888,31 @@ describe("CompanionResolver link contract", () => {
     expect(await fs.readFile(repoLocalRegistryPath(repoPath), "utf8")).toBe(before);
   });
 
+  test("keeps a link that was recorded while the scan ran", async () => {
+    const root = await makeTempDir("resolver-linked-meanwhile-");
+    const repoPath = path.join(root, "project");
+    const scanned = path.join(root, "companion-scanned");
+    const chosen = path.join(root, "companion-chosen");
+    await fs.mkdir(repoPath, { recursive: true });
+    await fs.mkdir(chosen);
+    await writeCompanionRegistry(scanned, [{ id: "app", path: repoPath }]);
+    const globalStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalStore.register(scanned);
+    const store = new RepoLocalRegistryStore(repoLocalRegistryPath(repoPath));
+    const list = globalStore.list.bind(globalStore);
+    spyOn(globalStore, "list").mockImplementation(async () => {
+      await store.save({
+        repository: { id: "app", path: repoPath },
+        companions: [{ path: chosen, repositoryId: "app" }],
+      });
+      return list();
+    });
+
+    await new CompanionResolver(globalStore).resolve(repoPath);
+
+    expect((await store.load()).companions).toEqual([{ path: chosen, repositoryId: "app" }]);
+  });
+
   test("walks up from a subdirectory to the nearest repo-local registry", async () => {
     const root = await makeTempDir("resolver-contract-ancestor-");
     const repoPath = path.join(root, "project");

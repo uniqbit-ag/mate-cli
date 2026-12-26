@@ -104,7 +104,8 @@ export async function resolveRootContext(
       rootPath,
       config,
       unavailable,
-      repositoryId: linkedRepository?.id ?? resolution.match.repositoryId,
+      repositoryId:
+        (resolution.standIn ? undefined : linkedRepository?.id) ?? resolution.match.repositoryId,
       linkedRepository,
       resolution,
     };
