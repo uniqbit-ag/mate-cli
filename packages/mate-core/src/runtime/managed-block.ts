@@ -1,4 +1,5 @@
 import { fencedRanges, trimBlankLines } from "./markdown-scan";
+import { escapeRegExp } from "./escape-regexp";
 
 export interface ManagedBlockMarkers {
   start: string;
@@ -27,10 +28,6 @@ export function companionBlockMarkers(frameworkName: string): ManagedBlockMarker
 export function managedBlockPluginId(blockKey: string): string {
   const separator = blockKey.lastIndexOf(":");
   return separator === -1 ? blockKey : blockKey.slice(0, separator);
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Matches a start marker; group 1 is the key. Given `pluginId`, only that plugin's blocks match. */

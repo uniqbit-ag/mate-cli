@@ -98,6 +98,13 @@
       }
     },
     {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/runtime/escape-regexp.ts"],
+      "rules": {
+        "mate/no-inline-regexp-escape": "error"
+      }
+    },
+    {
       "files": [
         "packages/mate-core/src/**/*.ts",
         "packages/mate-core/src/**/*.tsx",
