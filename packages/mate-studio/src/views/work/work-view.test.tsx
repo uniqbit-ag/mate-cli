@@ -140,6 +140,25 @@ describe("Work on a plain installation", () => {
     );
   });
 
+  it("names the change on a prompt only when several changes offer the same action", () => {
+    const offer = (subject: string) => ({
+      action: "apply-change",
+      subject,
+      label: "Apply",
+      prompts: { claude: `/mate-apply-change ${subject}` },
+    });
+    const several = render(
+      payload({ cards: [card({ offers: [offer("acme-a"), offer("acme-b")] })] }),
+      "local",
+    );
+    for (const subject of ["acme-a", "acme-b"]) {
+      expect(several).toContain(`Apply prompt for Claude Code: ${subject}</button>`);
+      expect(several).toContain(`data-copy-label="Apply prompt for Claude Code: ${subject}"`);
+    }
+    const one = render(payload({ cards: [card({ offers: [offer("acme-a")] })] }), "local");
+    expect(one).toContain("Apply prompt for Claude Code</button>");
+  });
+
   it("says nothing is left to claim when all shared work is in Local work", () => {
     const mine = card({ claim: { kind: "mine", label: "Acme Developer" }, sharing: SHARED });
     expect(render(payload({ cards: [mine] }), "remote")).toContain("No shared work to claim.");

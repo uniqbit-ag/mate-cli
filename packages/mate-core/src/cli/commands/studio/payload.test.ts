@@ -328,26 +328,6 @@ describe("assembleCompanionPayload", () => {
     });
   });
 
-  test("names the runtimes the companion allows, none without a config", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-studio-payload-"));
-    const allowed = async () => {
-      const payload = await assembleCompanionPayload(root, deps());
-      if ("error" in payload) throw new Error(payload.error.reason);
-      return payload.allowedAgents;
-    };
-    try {
-      expect(await allowed()).toEqual([]);
-      await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
-      await fs.writeFile(
-        path.join(root, ".mate", "config", "framework.yaml"),
-        "allowedAgents: [pi, claude]\n",
-      );
-      expect(await allowed()).toEqual(["pi", "claude"]);
-    } finally {
-      await fs.rm(root, { recursive: true, force: true });
-    }
-  });
-
   test("resolves spec Areas under the planning home the status reports", async () => {
     const roots: string[] = [];
     await assembleCompanionPayload(

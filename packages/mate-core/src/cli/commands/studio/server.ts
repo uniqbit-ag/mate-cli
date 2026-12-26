@@ -17,6 +17,7 @@ import {
   deleteRegisteredCompanion,
 } from "./companion-removal";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
+import { readPromptSource } from "./mate-inventory";
 import { assembleCompanionPayload, type StudioCompanionResponse } from "./payload";
 import { createReportStore, isReportId, publishableReport, type ReportStore } from "./reports";
 import { WorksetError } from "../../../lib/workset/record";
@@ -604,8 +605,7 @@ export function createStudioFetch(
       return {
         changes: payload?.changes ?? [],
         shipped: payload?.shipped ?? [],
-        ...(payload?.skillInventory ? { skills: payload.skillInventory } : {}),
-        allowedAgents: payload?.allowedAgents ?? [],
+        ...(page.promptSource ?? { allowedAgents: [] }),
         linkedRepositories: payload?.linkedRepositories ?? [],
         ...(payload?.ticketFormat ? { ticketFormat: payload.ticketFormat } : {}),
       };
@@ -1052,7 +1052,11 @@ async function collectStudioPage(
     const snapshot = await snapshots.read(companion.path, selection.refresh);
     const collected = { ...page, collectedAt: snapshot.collectedAt };
     if ("error" in snapshot.response) return { ...collected, error: snapshot.response.error };
-    return { ...collected, payload: snapshot.response };
+    return {
+      ...collected,
+      payload: snapshot.response,
+      promptSource: await readPromptSource(companion.path),
+    };
   } catch (error) {
     return {
       ...page,

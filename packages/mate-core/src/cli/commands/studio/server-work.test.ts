@@ -37,11 +37,19 @@ function link(clone: string): void {
   fs.appendFileSync(path.join(clone, ".git", "info", "exclude"), ".mate/\n");
 }
 
+function allow(...agents: string[]): void {
+  write(companion, ".mate/config/framework.yaml", `allowedAgents: [${agents.join(", ")}]\n`);
+}
+
 beforeEach(async () => {
   team = await gitTeam();
   companion = team.clone("author", { name: "Acme Author", email: "author@acme.test" });
   teammate = team.clone("teammate", { name: "Acme Teammate", email: "mate@acme.test" });
   link(companion);
+  allow("claude");
+  for (const skill of ["mate-apply-change", "mate-explore-change", "mate-propose-change"]) {
+    fs.mkdirSync(path.join(companion, ".claude/skills", skill), { recursive: true });
+  }
   digest = companionDigest(companion);
 });
 
@@ -71,12 +79,6 @@ function handlerFor(options: { token?: string; app?: StudioApp } = {}) {
           ticketFormat: "none",
           worksetProblems: [],
           warnings: [],
-          allowedAgents: ["claude"],
-          skillInventory: {
-            claude: ["mate-apply-change", "mate-explore-change", "mate-propose-change"],
-            opencode: [],
-            agents: [],
-          },
         } as unknown as StudioCompanionPayload;
       },
     },
@@ -250,6 +252,22 @@ describe("manual continuation", () => {
     });
     expect(started).toEqual({ ok: true, prompts: [{ claude: "/mate-apply-change acme-login" }] });
     expect(git(companion, "status", "--porcelain")).toBe(status);
+    handler.close();
+  });
+
+  test("a changed runtime selection and its skills count without a refresh", async () => {
+    writeChange(companion, "acme-login");
+    const handler = handlerFor();
+    const prompts = async () =>
+      (await handler.services.work(digest)).cards.find((card) => card.id === "acme-login")!
+        .offers[0]?.prompts;
+    expect(await prompts()).toEqual({ claude: "/mate-apply-change acme-login" });
+    allow("opencode");
+    expect(await prompts()).toBeUndefined();
+    fs.mkdirSync(path.join(companion, ".agents/skills/mate-apply-change"), { recursive: true });
+    expect(await prompts()).toEqual({
+      opencode: "Use the mate-apply-change skill on change acme-login.",
+    });
     handler.close();
   });
 

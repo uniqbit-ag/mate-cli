@@ -4,7 +4,7 @@
 
 ### Studio has no agent terminal any more (breaking)
 
-- Studio no longer starts Claude Code or OpenCode sessions. **Work** and **Specs** keep the prompts to copy, one button each for Claude Code and OpenCode when the companion allows the runtime and has the skill, or one button without a runtime name when it allows only pi or Antigravity CLI: paste them into a session you start with `mate claude` or `mate opencode`. The read-only Chat stays.
+- Studio no longer starts Claude Code or OpenCode sessions. **Work** and **Specs** keep the prompts to copy, one button each for Claude Code and OpenCode when the companion allows the runtime and has the skill, and one button without a runtime name when it allows pi or Antigravity CLI: paste them into a session you start with `mate claude`, `mate opencode`, `mate pi` or `mate agy`. The read-only Chat stays.
 - `mate studio` and `mate studio serve` still accept `--terminal` and `--detach-timeout`; both do nothing and print a note. `studio.terminal.agent` in `framework.yaml` still loads and has no effect.
 - `mate report` always writes a local file. Its receipt no longer has the delivery kind `studio`, and `MATE_STUDIO_REPORT_URL` and `MATE_STUDIO_REPORT_TOKEN` are ignored. `POST /api/reports` is gone; service plugins publish through `host.reports.publish`, which now also tells open pages, refuses more than 10 MiB of HTML and cuts titles to 200 characters.
 - Service plugins: `host.terminal` stays but reports no terminal and no sessions; Studio ignores `worksetSessions` and `pluginTerminals`, and `@uniqbit/mate-core/plugin-api` no longer exports their types. The service API version stays `1`. Studio pings their WebSockets and closes one that stops answering.
@@ -14,7 +14,7 @@
 ### mate publishes no container image any more (breaking)
 
 - The appliance image `mate-appliance` and its setup are gone. Published images stay available but get no updates. Run `mate studio serve` instead, behind a proxy with TLS when others need to reach it.
-- `bun run appliance:local` and its `down`, `reset` and `logs` are gone. To remove a leftover local appliance with its volumes, which hold its agent logins and its companion checkout: `docker compose -p mate-appliance-local down --volumes` (or `podman compose`), then delete `apps/mate-container/.local/`.
+- `bun run appliance:local` and its `down`, `reset` and `logs` are gone. To remove a leftover local appliance with its volumes, which hold its agent logins and its companion checkout: run `docker compose --file apps/mate-container/.local/compose.yaml down --volumes` (or `podman compose`) in the repository root, and delete `apps/mate-container/.local/` only after that succeeds.
 - **`mate studio serve --profile` is gone** and refused as an unknown option. Engineering and Analysis are both always offered, and Chat only on a Studio that listens on localhost alone.
 - `@uniqbit/mate-core/studio` no longer exports `modePolicy`, `effectiveMode`, `STUDIO_PROFILES`, `StudioModePolicy` and `StudioProfile`. `StudioServices.modePolicy` is now `offers`, of type `StudioOffers`.
 

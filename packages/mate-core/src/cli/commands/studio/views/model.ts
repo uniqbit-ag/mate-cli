@@ -1,4 +1,5 @@
 import type { StudioInventory, StudioInventoryCompanion } from "../inventory";
+import type { StudioPromptSource } from "../mate-inventory";
 import type { StudioCompanionPayload } from "../payload";
 import type { StoredReport } from "../reports";
 import type { StudioSelection } from "../selection";
@@ -15,6 +16,8 @@ export interface StudioPage {
   selection: StudioSelection;
   companion: StudioInventoryCompanion | null;
   payload: StudioCompanionPayload | null;
+  /** Absent without a payload. */
+  promptSource?: StudioPromptSource;
   error: { companionPath: string; reason: string } | null;
   collectedAt: number | null;
   vault: StudioVaultPage | null;

@@ -9,7 +9,6 @@ export function emptyStudioPayload(
     changes,
     specs: [],
     shipped: [],
-    allowedAgents: [],
     topology: null,
     worksets: [],
     linkedRepositories: [],

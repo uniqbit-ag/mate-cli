@@ -112,13 +112,24 @@ function TextList({
 }
 
 function CardOffers({ card }: { card: StudioWorkCard }) {
-  return card.offers.map((offer) => (
-    <CopyPrompts
-      key={`${offer.action}:${offer.subject}`}
-      {...offer}
-      className={cn(QUIET_BUTTON, "work-copy")}
-    />
-  ));
+  return card.offers.map((offer) => {
+    const showSubject = card.offers.some(
+      ({ action, subject }) => action === offer.action && subject !== offer.subject,
+    );
+    return (
+      <CopyPrompts
+        key={`${offer.action}:${offer.subject}`}
+        {...offer}
+        className={cn(
+          QUIET_BUTTON,
+          "work-copy",
+          showSubject &&
+            "h-auto min-h-7 max-w-full shrink text-left wrap-anywhere whitespace-normal",
+        )}
+        showSubject={showSubject}
+      />
+    );
+  });
 }
 
 function CardActions({ card, actions }: { card: StudioWorkCard; actions: WorkActionId[] }) {

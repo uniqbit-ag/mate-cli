@@ -43,7 +43,7 @@ import {
 } from "../../../lib/workset/stages";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { errorMessage } from "../../../runtime/error-message";
-import { companionHasOpenSpec, readCompanionPolicy } from "../../../runtime/policy";
+import { companionHasOpenSpec } from "../../../runtime/policy";
 import {
   pendingSubmittedChanges,
   type PendingSubmittedChange,
@@ -170,8 +170,6 @@ export interface StudioCompanionPayload {
   /** Flattened names retained for the workflow's skill-availability check. */
   skills?: string[];
   skillInventory?: StudioSkillInventory;
-  /** Runtimes the companion allows; empty when its config cannot be read. */
-  allowedAgents: string[];
   topology: WorkflowTopology | null;
   worksets: StudioWorkset[];
   /** `org/repository` identities linked to the companion: what a new Workset may name. */
@@ -209,7 +207,6 @@ export interface CompanionPayloadDeps {
   readWorkflowTopology?: typeof readWorkflowTopology;
   readSpecScopes?: typeof readSpecScopes;
   collectSkillInventory?: typeof collectSkillInventory;
-  allowedAgents?: (companionPath: string) => string[];
   discoverArchives?: typeof discoverArchives;
   canonicalSpecsFor?: typeof canonicalSpecsFor;
   /** Porcelain paths with uncommitted changes; throws when status cannot be read. */
@@ -655,9 +652,6 @@ export async function assembleCompanionPayload(
         : [],
     skillInventory:
       "skills" in skillInventory ? skillInventory.skills : { claude: [], opencode: [], agents: [] },
-    allowedAgents: (
-      deps.allowedAgents ?? ((root: string) => readCompanionPolicy(root).allowedAgents)
-    )(companionPath),
     topology: topology?.ok ? topology.value : null,
     worksets: worksets.worksets,
     linkedRepositories: catalog.identities,

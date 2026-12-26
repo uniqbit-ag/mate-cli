@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { collectSkillInventory } from "./mate-inventory";
+import { collectSkillInventory, readPromptSource } from "./mate-inventory";
 
 const roots: string[] = [];
 
@@ -42,4 +42,19 @@ describe("collectSkillInventory", () => {
       agents: [],
     });
   });
+});
+
+test("readPromptSource names the runtimes the companion allows, none without a config", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-studio-prompts-"));
+  roots.push(root);
+  await fs.mkdir(path.join(root, ".agents", "skills", "acme-skill"), { recursive: true });
+  const skills = { claude: [], opencode: [], agents: ["acme-skill"] };
+
+  expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: [] });
+  await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
+  await fs.writeFile(
+    path.join(root, ".mate", "config", "framework.yaml"),
+    "allowedAgents: [pi, claude]\n",
+  );
+  expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: ["pi", "claude"] });
 });

@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
+import { readCompanionPolicy } from "../../../runtime/policy";
+
 export interface StudioSkillInventory {
   claude: string[];
   opencode: string[];
@@ -37,4 +39,18 @@ export async function collectSkillInventory(companionPath: string): Promise<Stud
     skillNamesAt(companionPath, SKILL_DIRS.agents),
   ]);
   return { claude, opencode, agents };
+}
+
+/** What decides which prompts a companion offers; read live, never from a snapshot. */
+export interface StudioPromptSource {
+  skills: StudioSkillInventory;
+  /** Runtimes the companion allows; empty when its config cannot be read. */
+  allowedAgents: string[];
+}
+
+export async function readPromptSource(companionPath: string): Promise<StudioPromptSource> {
+  return {
+    skills: await collectSkillInventory(companionPath),
+    allowedAgents: readCompanionPolicy(companionPath).allowedAgents,
+  };
 }

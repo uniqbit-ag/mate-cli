@@ -93,9 +93,14 @@ export function skillInstalledFor(
   return SKILL_TREES[agent].some((tree) => inventory[tree].includes(skill));
 }
 
+/** Runtimes that load the shared skill tree and get no prompt by name. */
+const UNNAMED_READERS = runtimesOfTrait("sharedSkillRoot").filter((id) =>
+  runtimesWith("studioPrompts").every((named) => named !== id),
+);
+
 /**
- * The allowed runtimes with `skill`, each by name; `shared` when there is none and the companion
- * allows another runtime that reads the shared skill tree.
+ * The allowed runtimes with `skill`, each by name; then `shared` when the companion allows another
+ * runtime that reads the shared skill tree and that tree has `skill`.
  */
 export function promptTargetsFor(
   skill: string,
@@ -105,9 +110,9 @@ export function promptTargetsFor(
   const named = runtimesWith("studioPrompts").filter(
     (agent) => allowedAgents.includes(agent) && skillInstalledFor(inventory, skill, agent),
   );
-  if (named.length > 0) return [...named];
-  const reads = runtimesOfTrait("sharedSkillRoot").some((id) => allowedAgents.includes(id));
-  return reads && inventory.agents.includes(skill) ? ["shared"] : [];
+  const shared =
+    inventory.agents.includes(skill) && UNNAMED_READERS.some((id) => allowedAgents.includes(id));
+  return shared ? [...named, "shared"] : [...named];
 }
 
 export function promptsFor(

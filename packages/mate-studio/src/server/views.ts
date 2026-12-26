@@ -91,12 +91,10 @@ export const getCompanionView = createServerFn({ method: "GET" })
       return {
         ...base,
         specs: payload.specs,
-        actions: specActionOffers(payload.skillInventory, payload.allowedAgents).map(
-          ({ action, copyAgents }) => ({
-            id: action.id,
-            copyAgents,
-          }),
-        ),
+        actions: specActionOffers(
+          page.promptSource?.skills,
+          page.promptSource?.allowedAgents ?? [],
+        ).map(({ action, copyAgents }) => ({ id: action.id, copyAgents })),
       };
     }
     return studioMode === "analysis"
