@@ -19,6 +19,7 @@ import { inspectClaudePluginFolders } from "../providers/claude-plugin-folders";
 import { createOpenCodePlugin, reconcileOpenCodeContributions } from "../providers/opencode";
 import { CONTEXT_MODE_OPENCODE_GUIDANCE, createContextModePlugin } from "./context-mode";
 import { writeExecutable } from "../../../../../../test/executable";
+import { removeTree } from "../../../../../../test/remove-tree";
 
 const tempRoots: string[] = [];
 
@@ -54,10 +55,8 @@ async function makeContext(): Promise<SetupContext> {
   };
 }
 
-afterEach(async () => {
-  await Promise.all(
-    tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) removeTree(root);
 });
 
 describe("createContextModePlugin", () => {
