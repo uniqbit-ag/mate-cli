@@ -746,7 +746,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
       companion: gone,
     });
 
-    expect(reason).toStartWith("companion folder not found: /tmp/companion-gone");
+    expect(reason).toStartWith(`companion folder not found: ${gone}`);
     expect(process.env.MATE_ARTIFACT_PATH).toBeUndefined();
   });
 
