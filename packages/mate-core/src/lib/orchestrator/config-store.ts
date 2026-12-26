@@ -44,6 +44,7 @@ import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
 import { isRecord } from "../../runtime/is-record";
+import { errnoCode } from "../../runtime/errno";
 import { readFileIfExists } from "../../runtime/read-file-if-exists";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
@@ -524,5 +525,10 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
 }
 
 export async function readCompanionConfig(companionPath: string): Promise<FrameworkConfig> {
-  return mergeWithDefaults(await new ConfigStore(frameworkConfigPath(companionPath)).load());
+  const configPath = frameworkConfigPath(companionPath);
+  try {
+    return mergeWithDefaults(await new ConfigStore(configPath).load());
+  } catch (error) {
+    throw errnoCode(error) === "ENOTDIR" ? missingSettingsError(configPath) : error;
+  }
 }

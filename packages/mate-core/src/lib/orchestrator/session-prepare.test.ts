@@ -9,7 +9,7 @@ import { FRAMEWORK_NAME } from "../../framework";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
 import { PluginRegistry } from "../../tools/setup/registry";
 import { initRepo } from "../../../test/git-checkouts";
-import { missingSettingsError } from "./companion-unavailable";
+import { missingFoldersError, missingSettingsError } from "./companion-unavailable";
 import { runtimeDocumentDeps } from "./projection-runtime-documents";
 import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { UnattendedSyncOutcome } from "../../runtime/companion-sync";
@@ -458,6 +458,30 @@ describe("local", () => {
     expect(calls).toEqual(["config", "files", "wrap", "preflight"]);
     expect(result.ok).toBe(true);
   });
+
+  test.each(["local", "sync"] as const)(
+    "a %s prepare names a companion path that is a file as a missing folder",
+    async (mode) => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "prepare-companion-file-"));
+      const companion = path.join(root, "acme-companion");
+      await fs.writeFile(companion, "", "utf8");
+      const { readCompanionConfig, requireSettings } = original;
+      Object.assign(sessionPrepareDeps, { readCompanionConfig, requireSettings });
+      try {
+        const result = await prepareSession({
+          runtime: "claude",
+          companionPath: companion,
+          repository,
+          mode,
+        });
+
+        expect(result.warnings).toEqual([missingFoldersError([companion]).message]);
+        expect(calls).toEqual([]);
+      } finally {
+        await fs.rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   test.each(["local", "sync"] as const)(
     "a %s prepare without framework.yaml warns and projects nothing",

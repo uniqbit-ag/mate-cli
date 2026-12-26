@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { frameworkConfigPath } from "../../runtime/framework";
+import { isDirectory } from "../../runtime/git-layout";
 import { ConfigError } from "./types";
 
 /** A linked companion's folder, or its `framework.yaml`, is missing; the message names the remedies. */
@@ -21,7 +22,7 @@ export function missingFoldersError(folders: readonly string[]): CompanionUnavai
 
 export function missingSettingsError(configPath: string): CompanionUnavailableError {
   const companionPath = path.resolve(path.dirname(configPath), "..", "..");
-  if (!existsSync(companionPath)) return missingFoldersError([companionPath]);
+  if (!isDirectory(companionPath)) return missingFoldersError([companionPath]);
   return new CompanionUnavailableError(
     `${configPath} is missing.\nRestore it from the companion's Git history, or run \`${FRAMEWORK_NAME} companion setup\` in ${companionPath} to set it up again.`,
   );
