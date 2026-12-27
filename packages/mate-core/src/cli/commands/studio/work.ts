@@ -143,21 +143,37 @@ function wantedOffers(facts: WorkFacts): WantedOffer[] {
   return [];
 }
 
-function offersFor(wanted: readonly WantedOffer[], input: WorkInput): WorkLaunchOffer[] {
-  if (!input.skills) return [];
-  return wanted.flatMap(({ id, subject }) => {
+function offersFor(
+  wanted: readonly WantedOffer[],
+  { skills, allowedAgents }: WorkInput,
+): { offers: WorkLaunchOffer[]; problems: string[] } {
+  if (!skills) return { offers: [], problems: [] };
+  const targetsOf = (skill: string) => promptTargetsFor(skill, skills, allowedAgents);
+  const offers: WorkLaunchOffer[] = [];
+  const lacking = new Set<string>();
+  for (const { id, subject } of wanted) {
     const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-    const copy = promptTargetsFor(action.skill, input.skills!, input.allowedAgents);
-    if (copy.length === 0) return [];
-    return [
-      {
+    const copy = targetsOf(action.skill);
+    if (copy.length === 0) lacking.add(action.skill);
+    else {
+      offers.push({
         action: action.id,
         subject,
         label: action.label,
         prompts: promptsFor(action, copy, subject),
-      },
-    ];
-  });
+      });
+    }
+  }
+  const someInstalled = WORK_ACTIONS.some(({ skill }) => targetsOf(skill).length > 0);
+  return {
+    offers,
+    problems: someInstalled
+      ? [...lacking].map(
+          (skill) =>
+            `the agents this companion allows lack the ${skill} skill; run \`mate companion setup\` in the companion with the openspec capability selected to install it, then reload`,
+        )
+      : [],
+  };
 }
 
 async function startableOffers(
@@ -165,28 +181,19 @@ async function startableOffers(
   facts: WorkFacts,
   input: WorkInput,
 ): Promise<{ offers: WorkLaunchOffer[]; problems: string[]; blocked: boolean }> {
-  const wantedNow = wantedOffers(facts);
-  if (input.changesProblem && facts.inventory.record.changes.length > 0 && wantedNow.length > 0) {
-    return {
-      offers: [],
-      blocked: true,
-      problems: [
-        `its stage is unknown because the companion's changes could not be read: ${input.changesProblem}`,
-      ],
-    };
-  }
   const wanted = await Promise.all(
-    wantedNow.map(async (offer) => ({
+    wantedOffers(facts).map(async (offer) => ({
       ...offer,
       problems:
         offer.id === "apply-change" ? ((await planGaps(companionPath, offer.subject)) ?? []) : [],
     })),
   );
   const startable = wanted.filter(({ problems }) => problems.length === 0);
+  const { offers, problems } = offersFor(startable, input);
   return {
-    offers: offersFor(startable, input),
+    offers,
     blocked: wanted.length > 0 && startable.length === 0,
-    problems: wanted.flatMap(({ problems }) => problems),
+    problems: [...wanted.flatMap((offer) => offer.problems), ...problems],
   };
 }
 
@@ -217,18 +224,21 @@ async function readWorkModel(
   const remote = remoteOnlyEntries(backlog, local, inventory.idOf);
   const shadowed = new Set(remote.filter((entry) => localIds.has(entry.id)).map((e) => e.id));
   const entries = [
-    ...inventory.worksets.map((entry) =>
-      shadowed.has(entry.id)
-        ? {
-            ...entry,
-            diagnostics: [
-              ...entry.diagnostics,
-              `shared work on the inbox is also named ${entry.id}; rename one of them`,
-            ],
-            actionable: false,
-          }
-        : entry,
-    ),
+    ...inventory.worksets.map((entry) => {
+      const problems = [
+        ...(shadowed.has(entry.id)
+          ? [`shared work on the inbox is also named ${entry.id}; rename one of them`]
+          : []),
+        ...entry.members
+          .filter((member) => member.kind === "missing" && backlog.changes.has(member.name))
+          .map(
+            ({ name }) => `${name} is on the inbox; take it with \`mate artifact take ${name}\``,
+          ),
+      ];
+      return problems.length > 0
+        ? { ...entry, diagnostics: [...entry.diagnostics, ...problems], actionable: false }
+        : entry;
+    }),
     ...remote.filter((entry) => !shadowed.has(entry.id)),
   ];
   const published = new Set(input.shipped.map((change) => change.anchor));
@@ -282,7 +292,20 @@ async function readWorkModel(
             : {}),
         };
       });
-      facts.set(entry.id, { inventory: entry, stage, members, ...ownership });
+      const unread =
+        !ownership.sharing.remoteOnly &&
+        activeMembers(entry).some((name) => !changeFacts.has(name));
+      facts.set(entry.id, {
+        inventory: entry,
+        stage,
+        members,
+        ...ownership,
+        ...(input.changesProblem && unread
+          ? {
+              stageProblem: `its stage is unknown because the companion's changes could not be read: ${input.changesProblem}`,
+            }
+          : {}),
+      });
     }),
   );
   return {

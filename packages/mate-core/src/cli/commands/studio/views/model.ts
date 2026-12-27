@@ -16,7 +16,7 @@ export interface StudioPage {
   selection: StudioSelection;
   companion: StudioInventoryCompanion | null;
   payload: StudioCompanionPayload | null;
-  /** Absent without a payload. */
+  /** Absent without a selected companion. */
   promptSource?: StudioPromptSource;
   error: { companionPath: string; reason: string } | null;
   collectedAt: number | null;

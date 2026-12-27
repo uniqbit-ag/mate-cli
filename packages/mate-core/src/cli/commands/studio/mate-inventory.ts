@@ -7,6 +7,7 @@ import { parse } from "yaml";
 import { isRecord } from "../../../runtime/is-record";
 import {
   companionFrameworkConfigPath,
+  companionHasOpenSpec,
   declaredAllowedAgents,
   readCompanionPolicy,
 } from "../../../runtime/policy";
@@ -55,7 +56,7 @@ export interface StudioPromptSource {
   skills: StudioSkillInventory;
   /** Runtimes the companion allows; empty when its config cannot be read. */
   allowedAgents: string[];
-  /** Why no runtime can get a prompt of that view, with the remedy. */
+  /** Why no runtime can get a prompt of that view, with the remedy; no `work` problem without OpenSpec. */
   promptProblems: { work?: string; specs?: string };
 }
 
@@ -109,7 +110,9 @@ export async function readPromptSource(companionPath: string): Promise<StudioPro
     skills,
     allowedAgents,
     promptProblems: {
-      ...(offered(WORK_ACTIONS) ? {} : { work: NO_WORK_SKILLS }),
+      ...(offered(WORK_ACTIONS) || !companionHasOpenSpec(companionPath)
+        ? {}
+        : { work: NO_WORK_SKILLS }),
       ...(offered(STUDIO_ACTIONS) ? {} : { specs: NO_SPEC_SKILLS }),
     },
   };

@@ -73,6 +73,8 @@ test("readPromptSource names the runtimes the companion allows, none without a c
     allowedAgents: ["pi", "claude"],
     promptProblems: { work: expect.stringMatching(/explore, propose and apply.*openspec/) },
   });
+  await fs.writeFile(file, "allowedAgents: [claude]\ncapabilities:\n  - name: rtk\n");
+  expect(await problems()).toEqual({});
   await fs.writeFile(file, "allowedAgents: [pi]\n");
   expect(await problems()).toEqual({
     work: expect.stringMatching(/explore, propose and apply.*mate companion setup/),

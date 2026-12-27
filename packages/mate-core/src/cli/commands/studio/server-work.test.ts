@@ -457,6 +457,97 @@ describe("manual continuation", () => {
     handler.close();
   });
 
+  const idea = (...changes: string[]) =>
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      `id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [${changes.join(", ")}]\ncreatedAt: 2026-12-21T00:00:00.000Z\n`,
+    );
+
+  test.each([undefined, "openspec list failed"])(
+    "an idea whose change is gone keeps its propose prompt (changes unreadable: %p)",
+    async (unreadable) => {
+      idea("acme-login");
+      const card = (await handlerFor({ unreadable }).services.work(digest)).cards[0]!;
+      expect(card).toMatchObject({
+        diagnostics: ["acme-login is neither active nor archived"],
+        offers: [{ action: "propose-workset", subject: "acme-a" }],
+      });
+    },
+  );
+
+  test("an idea whose change is only on the inbox is told to take it, not to propose", async () => {
+    writeChange(companion, "acme-login");
+    const handler = handlerFor();
+    const preview = await act(handler, { action: "share-preview", workset: "acme-login" });
+    if (!preview.ok) throw new Error(preview.reason);
+    expect(
+      await act(handler, {
+        action: "share",
+        workset: "acme-login",
+        hash: preview.preview!.hash,
+        key: "acme-share-1",
+      }),
+    ).toEqual({ ok: true });
+    fs.rmSync(path.join(companion, "openspec/changes/acme-login"), { recursive: true });
+    idea("acme-login");
+    const card = (await handler.services.work(digest)).cards.find((each) => each.id === "acme-a")!;
+    expect(card.offers).toEqual([]);
+    expect(card.diagnostics).toContain(
+      "acme-login is on the inbox; take it with `mate artifact take acme-login`",
+    );
+    handler.close();
+  });
+
+  test("a submitted change does not hide that its unread sibling's stage is unknown", async () => {
+    writeChange(companion, "acme-login");
+    writeChange(companion, "acme-logout");
+    idea("acme-login", "acme-logout");
+    const work = createWorkServices({
+      inputFor: async () => ({
+        allowedAgents: ["claude"],
+        changes: [complete("acme-login")],
+        shipped: [],
+        changesProblem: "openspec list failed",
+        skills: { claude: ["mate-apply-change"], opencode: [], agents: [] },
+      }),
+    });
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
+    );
+    const card = (await work.work(companion)).cards[0]!;
+    expect(card.stage).toBe("merge-wait");
+    expect(card.offers).toEqual([]);
+    expect(card.diagnostics).toEqual([expect.stringContaining("its stage is unknown")]);
+    expect(
+      await work.act(companion, {
+        action: "start-manual",
+        workset: "acme-a",
+        members: card.memberNames,
+      }),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining("its stage is unknown") });
+  });
+
+  test("a card names the one skill its prompt lacks", async () => {
+    writeChange(companion, "acme-login");
+    fs.rmSync(path.join(companion, ".claude/skills/mate-apply-change"), { recursive: true });
+    const handler = handlerFor();
+    const work = await handler.services.work(digest);
+    const problem = expect.stringMatching(/lack the mate-apply-change skill.*mate companion setup/);
+    expect(work.promptProblem).toBeUndefined();
+    expect(work.cards[0]).toMatchObject({ offers: [], diagnostics: [problem] });
+    expect(
+      await act(handler, {
+        action: "start-manual",
+        workset: "acme-login",
+        members: ["acme-login"],
+      }),
+    ).toEqual({ ok: true, offers: [], problems: [problem] });
+    handler.close();
+  });
+
   test("a broken companion config is named with its remedy", async () => {
     writeChange(companion, "acme-login");
     const handler = handlerFor();
