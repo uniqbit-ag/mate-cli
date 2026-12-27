@@ -5,6 +5,10 @@ const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
 
+// Windows starts a bare name from the current folder before PATH, unless this variable exists.
+// `mate` marks it as set here, so that agents and shells start without it.
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath ??= "mate";
+
 function runsBun(command) {
   try {
     execFileSync(command, ["--version"], { stdio: "ignore" });

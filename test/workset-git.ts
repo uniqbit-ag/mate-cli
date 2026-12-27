@@ -4,6 +4,7 @@ import path from "node:path";
 
 import type { ArtifactType } from "../packages/mate-core/src/lib/delivery/staging/artifact-type";
 import { createTempDir } from "./fixtures";
+import { removeTree } from "./remove-tree";
 
 export interface GitTeam {
   root: string;
@@ -91,7 +92,7 @@ export async function gitTeam(): Promise<GitTeam> {
       return target;
     },
     cleanup() {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     },
   };
 }

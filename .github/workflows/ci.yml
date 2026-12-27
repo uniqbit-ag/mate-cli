@@ -1,7 +1,7 @@
 name: CI
 
-# mate-cli's integration/e2e suite stays out: it drives a TTY through `expect`,
-# which the ubuntu-latest runner image does not ship.
+# mate-cli's integration/e2e suite stays out to keep pull requests fast:
+# integration.yml runs it on Linux, macOS, Windows and WSL.
 on:
   pull_request:
   push:

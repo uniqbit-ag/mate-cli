@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 function projectedRepo(wrappedFor: "claude" | "opencode" | null): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "acme-prepare-hook-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "acme-prepare-hook-")));
   tempRoots.push(root);
   const repo = path.join(root, "acme");
   const companion = path.join(root, "acme-companion");
@@ -398,7 +398,9 @@ describe("session-start hook", () => {
   test("the instructions are read from the folder the prepare ran in, the input's cwd first", async () => {
     const repo = projectedRepo("claude");
     companionOf(repo);
-    const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "acme-elsewhere-")));
+    const elsewhere = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "acme-elsewhere-")),
+    );
     tempRoots.push(elsewhere);
     const { deps, order } = fakeDeps();
 

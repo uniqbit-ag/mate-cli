@@ -1,10 +1,12 @@
+import path from "node:path";
+
 import { describe, expect, test } from "bun:test";
 import { parse } from "jsonc-parser";
 
 import { mergeWorkspaceDocument, type WorkspaceDocumentMerge } from "./workspace-document";
 
-const documentDir = "/acme/repo/.mate";
-const managedFolders = ["/acme/repo", "/acme/companion"];
+const documentDir = path.resolve("/acme/repo/.mate");
+const managedFolders = [path.resolve("/acme/repo"), path.resolve("/acme/companion")];
 
 function mergedText(merge: WorkspaceDocumentMerge): string {
   if (merge.kind !== "changed") throw new Error(`expected a change, got ${merge.kind}`);
@@ -20,14 +22,18 @@ describe("mergeWorkspaceDocument", () => {
 
     expect(text.endsWith("}\n")).toBe(true);
     expect(JSON.parse(text)).toEqual({
-      folders: [{ path: "/acme/repo" }, { path: "/acme/companion" }],
+      folders: [{ path: path.resolve("/acme/repo") }, { path: path.resolve("/acme/companion") }],
       settings: { "git.detectWorktrees": true, "scm.alwaysShowRepositories": true },
     });
   });
 
   test("keeps a folder the developer added and adds no managed folder twice", () => {
     const existing = JSON.stringify({
-      folders: [{ path: "/acme/repo" }, { path: "/acme/extra" }, { path: "/acme/companion" }],
+      folders: [
+        { path: path.resolve("/acme/repo") },
+        { path: path.resolve("/acme/extra") },
+        { path: path.resolve("/acme/companion") },
+      ],
       settings: { "git.detectWorktrees": true, "scm.alwaysShowRepositories": true },
     });
 
@@ -35,12 +41,14 @@ describe("mergeWorkspaceDocument", () => {
   });
 
   test("appends a newly linked companion after the existing entries", () => {
-    const existing = JSON.stringify({ folders: [{ path: "/acme/repo" }, { path: "/acme/extra" }] });
+    const existing = JSON.stringify({
+      folders: [{ path: path.resolve("/acme/repo") }, { path: path.resolve("/acme/extra") }],
+    });
 
     expect(parse(mergedText(merged(existing))).folders).toEqual([
-      { path: "/acme/repo" },
-      { path: "/acme/extra" },
-      { path: "/acme/companion" },
+      { path: path.resolve("/acme/repo") },
+      { path: path.resolve("/acme/extra") },
+      { path: path.resolve("/acme/companion") },
     ]);
   });
 
@@ -57,7 +65,7 @@ describe("mergeWorkspaceDocument", () => {
     const existing = `{
   // acme note
   "folders": [
-    { "path": "/acme/repo", },
+    { "path": ${JSON.stringify(path.resolve("/acme/repo"))}, },
   ],
   "settings": {
     "editor.tabSize": 4,
@@ -70,7 +78,7 @@ describe("mergeWorkspaceDocument", () => {
     expect(text).toContain('"editor.tabSize": 4,');
     expect(text).toMatch(/},\n {2}\],/);
     expect(parse(text)).toEqual({
-      folders: [{ path: "/acme/repo" }, { path: "/acme/companion" }],
+      folders: [{ path: path.resolve("/acme/repo") }, { path: path.resolve("/acme/companion") }],
       settings: {
         "editor.tabSize": 4,
         "git.detectWorktrees": true,

@@ -115,7 +115,7 @@ async function writeCompanion(options: { outFile: string }): Promise<string> {
       `  - package: "${PACKAGE}"`,
       '    version: "^1.0.0"',
       "    config:",
-      `      outFile: "${options.outFile}"`,
+      `      outFile: ${JSON.stringify(options.outFile)}`,
       "      greeting: ${ACME_GREETING}",
       "",
     ].join("\n"),

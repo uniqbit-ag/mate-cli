@@ -71,12 +71,15 @@ export function isSessionTerminal(session: Session, name: string): boolean {
   return parsed?.runtime === session.runtime && parsed.shortId === shortId(session.id);
 }
 
-const openCodeBackground = (id: string) => `mate opencode -- --bg --session ${id}`;
+/** PowerShell drops a bare `--` it hands to a script. */
+export const DASHES = process.platform === "win32" ? "'--'" : "--";
+
+const openCodeBackground = (id: string) => `mate opencode ${DASHES} --bg --session ${id}`;
 
 /** `prompt` becomes the first turn: Claude's positional, OpenCode's `--prompt`. */
 export function launchCommand(session: Pick<Session, "id" | "runtime">, prompt?: string): string {
   if (session.runtime === "claude") {
-    const command = `mate claude -- --session-id ${session.id}`;
+    const command = `mate claude ${DASHES} --session-id ${session.id}`;
     return prompt ? `${command} ${shellQuote(prompt)}` : command;
   }
   const command = openCodeBackground(session.id);
@@ -85,7 +88,7 @@ export function launchCommand(session: Pick<Session, "id" | "runtime">, prompt?:
 
 export function resumeCommand(session: Pick<Session, "id" | "runtime">): string {
   return session.runtime === "claude"
-    ? `mate claude -- --resume ${session.id}`
+    ? `mate claude ${DASHES} --resume ${session.id}`
     : openCodeBackground(session.id);
 }
 

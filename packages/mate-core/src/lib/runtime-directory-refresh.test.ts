@@ -7,6 +7,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import {
   ensureRuntimeDirectory,
+  launcherContent,
   refreshRuntimeDirectory,
   stableInterpreterPath,
   type RuntimeDirectoryTargets,
@@ -129,6 +130,78 @@ describe("stableInterpreterPath", () => {
   });
 });
 
+describe("the Windows launcher", () => {
+  const LAUNCHER = "C:\\Users\\Jörg\\.mate\\runtime\\bin\\mate.cmd";
+
+  function windowsTargets(execPath: string, cliEntry: string): RuntimeDirectoryTargets {
+    return {
+      pluginRoot: "C:\\acme\\opencode-plugin",
+      claudePluginRoot: "C:\\acme\\claude-plugin",
+      claudeCapabilityPluginsRoot: "C:\\acme\\claude-capability-plugins",
+      piExtensionRoot: "C:\\acme\\pi-extension",
+      wrapperBinPath: "C:\\acme\\wrappers\\bin",
+      execPath,
+      cliEntry,
+    };
+  }
+
+  test("names ASCII paths as they are", () => {
+    const targets = windowsTargets("C:\\Tools\\bun.exe", "C:\\acme\\cli.mjs");
+    expect(launcherContent(targets, LAUNCHER, "win32")).toBe(
+      '@echo off\r\n"C:\\Tools\\bun.exe" "C:\\acme\\cli.mjs" %*\r\n',
+    );
+  });
+
+  test("names a path under a non-ASCII user folder from the launcher's folder, in ASCII", () => {
+    const targets = windowsTargets(
+      "C:\\Users\\Jörg\\.bun\\bin\\bun.exe",
+      "C:\\Users\\Jörg\\AppData\\Roaming\\npm\\node_modules\\acme\\cli.mjs",
+    );
+    const content = launcherContent(targets, LAUNCHER, "win32");
+    expect(content).toBe(
+      '@echo off\r\n"%~dp0..\\..\\..\\.bun\\bin\\bun.exe" "%~dp0..\\..\\..\\AppData\\Roaming\\npm\\node_modules\\acme\\cli.mjs" %*\r\n',
+    );
+    expect(content).not.toMatch(/[\u0080-\uffff]/);
+  });
+
+  test("switches to UTF-8 for a non-ASCII path elsewhere and restores the code page", () => {
+    const targets = windowsTargets("C:\\Tools\\bun.exe", "D:\\Werkzeuge\\Jörg\\cli.mjs");
+    const lines = launcherContent(targets, LAUNCHER, "win32").split("\r\n");
+    const run = lines.indexOf('"C:\\Tools\\bun.exe" "D:\\Werkzeuge\\Jörg\\cli.mjs" %*');
+    expect(run).toBeGreaterThan(lines.indexOf("chcp 65001 >nul 2>&1"));
+    expect(lines.slice(0, run).join("\n")).not.toMatch(/[\u0080-\uffff]/);
+    expect(lines.slice(run + 1)).toEqual([
+      'set "mate_exit=%ERRORLEVEL%"',
+      "if defined mate_codepage chcp %mate_codepage% >nul 2>&1",
+      "exit /b %mate_exit%",
+      "",
+    ]);
+  });
+
+  test("doubles a percent sign, which a batch file would expand", () => {
+    const targets = windowsTargets("C:\\100%\\bun.exe", "C:\\acme\\cli.mjs");
+    expect(launcherContent(targets, LAUNCHER, "win32")).toContain('"C:\\100%%\\bun.exe"');
+  });
+
+  const onWindows = test.skipIf(process.platform !== "win32");
+
+  onWindows.each(["install", "install-ö"])(
+    "starts the CLI from a home under a non-ASCII folder, the CLI in %s",
+    async (installFolder) => {
+      const root = await makeTempDir("acme-jörg-");
+      const home = path.join(root, "home");
+      const targets = await install(path.join(root, installFolder));
+
+      await refreshRuntimeDirectory(targets, home);
+
+      const run = spawnSync(runtimeMateBin(home), ["--version"], { encoding: "utf8", shell: true });
+      expect(run.stderr).toBe("");
+      expect(run.status).toBe(0);
+      expect(run.stdout.trim()).toBe("acme-version");
+    },
+  );
+});
+
 describe("refreshRuntimeDirectory", () => {
   test("links the plugin root and wrappers, and writes a launcher", async () => {
     const home = await makeTempDir("acme-home-");
@@ -137,7 +210,7 @@ describe("refreshRuntimeDirectory", () => {
     const result = await refreshRuntimeDirectory(targets, home);
 
     expect(result.changed.sort()).toEqual([
-      "bin/mate",
+      process.platform === "win32" ? "bin/mate.cmd" : "bin/mate",
       "claude-capability-plugins",
       "claude-plugin",
       "opencode-plugin",
@@ -222,7 +295,7 @@ describe("refreshRuntimeDirectory", () => {
     const result = await refreshRuntimeDirectory(next, home);
 
     expect(result.changed.sort()).toEqual([
-      "bin/mate",
+      process.platform === "win32" ? "bin/mate.cmd" : "bin/mate",
       "claude-capability-plugins",
       "claude-plugin",
       "opencode-plugin",

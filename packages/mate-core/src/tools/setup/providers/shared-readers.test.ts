@@ -9,7 +9,7 @@ import { companionBlockMarkers } from "../../../runtime/managed-block";
 import { applySetupCompatibilities } from "../../setup";
 import { createReactDoctorPlugin } from "../capabilities/react-doctor";
 import type { CapabilityPlugin, SetupContext } from "../plugin";
-import { createClaudePlugin } from "./claude";
+import { claudeRulePath, createClaudePlugin } from "./claude";
 import { createOpenCodePlugin } from "./opencode";
 import { createAgyPlugin } from "./agy";
 import { createPiPlugin } from "./pi";
@@ -94,10 +94,10 @@ async function snapshot(root: string, dir = root): Promise<Record<string, string
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) Object.assign(result, await snapshot(root, full));
     else
-      result[path.relative(root, full)] = (await fs.readFile(full, "utf8")).replaceAll(
-        root,
-        "<root>",
-      );
+      result[path.relative(root, full)] = (await fs.readFile(full, "utf8"))
+        .replaceAll(JSON.stringify(root).slice(1, -1), "<root>")
+        .replaceAll(claudeRulePath(root), "<root>")
+        .replaceAll(root, "<root>");
   }
   return result;
 }

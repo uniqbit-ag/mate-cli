@@ -422,7 +422,15 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     const result = await runMate(scenario, {
       cwd: scenario.root,
       args: ["triage", "--no-launch"],
-      env: { PATH: `${scenario.bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` },
+      env: {
+        PATH: [
+          scenario.bin,
+          path.dirname(process.execPath),
+          ...(process.platform === "win32"
+            ? [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32")]
+            : ["/usr/bin", "/bin"]),
+        ].join(path.delimiter),
+      },
     });
 
     expect(result.exitCode).toBe(0);

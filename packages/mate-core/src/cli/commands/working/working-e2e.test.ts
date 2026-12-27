@@ -53,6 +53,7 @@ async function runMate(cwd: string, home: string, args: string[]): Promise<RunRe
       env: {
         ...process.env,
         HOME: home,
+        USERPROFILE: home,
         TERM_PROGRAM: "",
         VSCODE_IPC_HOOK: "",
         __CFBundleIdentifier: "",

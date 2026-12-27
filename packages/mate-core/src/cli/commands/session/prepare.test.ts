@@ -81,7 +81,7 @@ function capture() {
 describe("parseSessionPrepareArgs", () => {
   test("defaults to the current directory and the local phase", () => {
     expect(parseSessionPrepareArgs([], "/work/acme")).toEqual({
-      repo: "/work/acme",
+      repo: path.resolve("/work/acme"),
       json: false,
       sync: false,
     });
@@ -89,7 +89,7 @@ describe("parseSessionPrepareArgs", () => {
 
   test("accepts --repo, --json and --sync", () => {
     expect(parseSessionPrepareArgs(["--repo=acme", "--json", "--sync"], "/work")).toEqual({
-      repo: "/work/acme",
+      repo: path.resolve("/work/acme"),
       json: true,
       sync: true,
     });

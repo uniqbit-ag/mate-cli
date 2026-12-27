@@ -26,6 +26,7 @@ import {
   removeScenarios,
 } from "./cli-e2e-support";
 import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
+import { executablePath, writeExecutable } from "../../../../test/executable";
 
 setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
 afterEach(removeScenarios);
@@ -34,12 +35,12 @@ afterAll(unlockStudioDist);
 
 async function writeBrowserStub(scenario: E2EScenario): Promise<string> {
   const capturePath = path.join(scenario.root, "browser-capture.txt");
-  const source = ["#!/usr/bin/env bash", `printf '%s\\n' "$@" >> ${capturePath}`, ""].join("\n");
-  for (const name of ["open", "xdg-open"]) {
-    const stubPath = path.join(scenario.bin, name);
-    await fs.writeFile(stubPath, source, "utf8");
-    await fs.chmod(stubPath, 0o755);
-  }
+  const source = [
+    'import fs from "node:fs";',
+    `fs.appendFileSync(${JSON.stringify(capturePath)}, process.argv.slice(2).map((arg) => arg + "\\n").join(""));`,
+    "",
+  ].join("\n");
+  for (const name of ["open", "xdg-open", "rundll32"]) writeExecutable(scenario.bin, name, source);
   return capturePath;
 }
 
@@ -57,7 +58,8 @@ async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioPr
     env: {
       ...process.env,
       HOME: scenario.home,
-      PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
+      USERPROFILE: scenario.home,
+      PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
       ...openSpecStubEnv(scenario),
       CI: "",
       MATE_ARTIFACT_PATH: "",
@@ -110,7 +112,7 @@ async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioPr
 
 function companionDigestFrom(markup: string, companionPath: string): string {
   const match = markup.match(
-    new RegExp(`digest:"([0-9a-f]+)",path:"${escapeRegex(companionPath)}"`),
+    new RegExp(`digest:"([0-9a-f]+)",path:${escapeRegex(JSON.stringify(companionPath))}`),
   );
   if (!match?.[1]) throw new Error(`no companion option for ${companionPath}`);
   return match[1];
@@ -295,17 +297,28 @@ describe("mate studio e2e", () => {
 describe("openspec wrapper e2e", () => {
   const WRAPPER = path.resolve(APP_ROOT, "../../packages/mate-core/wrappers/bin/openspec");
 
+  /** On Windows through `openspec.cmd`, as PowerShell or cmd.exe would find it on PATH. */
   function runWrapper(scenario: E2EScenario, cwd: string, args: string[]) {
-    const decoy = path.join(scenario.bin, "openspec");
-    return spawnSync(WRAPPER, args, {
+    const decoy = executablePath(scenario.bin, "openspec");
+    const [command, commandArgs, verbatim] =
+      process.platform === "win32"
+        ? ([
+            "cmd.exe",
+            ["/d", "/s", "/c", `""${WRAPPER}.cmd" ${args.map((arg) => `"${arg}"`).join(" ")}"`],
+            true,
+          ] as const)
+        : ([WRAPPER, args, false] as const);
+    return spawnSync(command, commandArgs, {
+      windowsVerbatimArguments: verbatim,
       cwd,
       encoding: "utf8",
       env: {
         ...process.env,
         HOME: scenario.home,
+        USERPROFILE: scenario.home,
         XDG_CONFIG_HOME: path.join(scenario.home, ".config"),
         XDG_DATA_HOME: path.join(scenario.home, ".local", "share"),
-        PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
+        PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
         CI: "1",
         BUN_OPTIONS: "",
         MATE_E2E_OPENSPEC_BIN: decoy,
@@ -320,12 +333,7 @@ describe("openspec wrapper e2e", () => {
 
   test("runs the pinned bundled CLI in the companion, never a decoy or the former override", async () => {
     const scenario = await createScenario("mate-cli-e2e-openspec-wrapper-");
-    await fs.writeFile(
-      path.join(scenario.bin, "openspec"),
-      '#!/bin/sh\necho "9.9.9-decoy"\n',
-      "utf8",
-    );
-    await fs.chmod(path.join(scenario.bin, "openspec"), 0o755);
+    writeExecutable(scenario.bin, "openspec", 'console.log("9.9.9-decoy");\n');
     const corePackage = JSON.parse(
       await fs.readFile(path.resolve(path.dirname(WRAPPER), "../../package.json"), "utf8"),
     ) as { dependencies: Record<string, string> };

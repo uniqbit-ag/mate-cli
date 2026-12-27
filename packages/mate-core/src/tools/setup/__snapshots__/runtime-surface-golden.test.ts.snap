@@ -33,8 +33,8 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
     "permissions": {
       "allow": [
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(context-mode:context-mode)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
@@ -352,8 +352,8 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(context-mode:context-mode)",
           "mcp__plugin_context-mode_context-mode__*",
           "Skill(mate-clarify-intent)",
@@ -851,8 +851,8 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "permissions": {
       "allow": [
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(context-mode:context-mode)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
@@ -1249,8 +1249,8 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(context-mode:context-mode)",
           "mcp__plugin_context-mode_context-mode__*",
           "Skill(mate-clarify-intent)",
@@ -1617,8 +1617,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
       "allow": [
         "Bash(<react-doctor-bin>:*)",
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
         "Skill(mate-grill-me)",
@@ -1935,8 +1935,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(mate-react-doctor)",
           "Bash(<react-doctor-bin>:*)",
           "Skill(mate-clarify-intent)",
@@ -2417,8 +2417,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
       "allow": [
         "Bash(<react-doctor-bin>:*)",
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
         "Skill(mate-grill-me)",
@@ -2813,8 +2813,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(mate-react-doctor)",
           "Bash(<react-doctor-bin>:*)",
           "Skill(mate-clarify-intent)",
@@ -3181,8 +3181,8 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
         "Bash(<wrapper-bin>/openspec:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-apply-change)",
         "Skill(mate-archive-change)",
         "Skill(mate-backfill-spec)",
@@ -3516,8 +3516,8 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(mate-explore-change)",
           "Skill(mate-propose-change)",
           "Skill(mate-apply-change)",
@@ -4017,8 +4017,8 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
         "Bash(<wrapper-bin>/openspec:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-apply-change)",
         "Skill(mate-archive-change)",
         "Skill(mate-backfill-spec)",
@@ -4443,8 +4443,8 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(mate-explore-change)",
           "Skill(mate-propose-change)",
           "Skill(mate-apply-change)",
@@ -4825,8 +4825,8 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Bash(<wrapper-bin>/openspec:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(context-mode:context-mode)",
         "Skill(mate-apply-change)",
         "Skill(mate-archive-change)",
@@ -5263,8 +5263,8 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
         "kind": "list",
         "values": [
           "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
+          "Read(/<root>/companion/**)",
+          "Edit(/<root>/companion/**)",
           "Skill(mate-explore-change)",
           "Skill(mate-propose-change)",
           "Skill(mate-apply-change)",
@@ -5639,8 +5639,8 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "permissions": {
       "allow": [
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
         "Skill(mate-grill-me)",
@@ -5795,8 +5795,8 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "permissions": {
       "allow": [
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
         "Skill(mate-grill-me)",
@@ -5951,8 +5951,8 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "permissions": {
       "allow": [
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
         "Skill(mate-grill-me)",
@@ -6109,8 +6109,8 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
         "Bash(<wrapper-bin>/openspec:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
         "Skill(mate-apply-change)",
         "Skill(mate-archive-change)",
         "Skill(mate-backfill-spec)",
@@ -6326,8 +6326,8 @@ exports[`working repo golden fixtures hub roots set up providers only without co
     "permissions": {
       "allow": [
         "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
+        "Edit(/<root>/companion/**)",
+        "Read(/<root>/companion/**)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",

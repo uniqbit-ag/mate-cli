@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "bun:test";
 
 import {
@@ -6,8 +8,8 @@ import {
   deleteRegisteredCompanion,
 } from "./companion-removal";
 
-const COMPANION = "/home/dev/.mate/companions/acme-companion";
-const CONFIG = `${COMPANION}/.mate/config/framework.yaml`;
+const COMPANION = path.resolve("/home/dev/.mate/companions/acme-companion");
+const CONFIG = path.join(COMPANION, ".mate", "config", "framework.yaml");
 
 function fakes(options: {
   registered?: string[];
@@ -20,7 +22,7 @@ function fakes(options: {
     registry,
     removed,
     deps: {
-      home: "/home/dev",
+      home: path.resolve("/home/dev"),
       store: {
         list: async () => registry,
         unregister: async (target: string) => {
@@ -69,7 +71,7 @@ describe("deleteRegisteredCompanion", () => {
   });
 
   it("never deletes the home folder, a folder holding it, or a folder without companion configuration", async () => {
-    for (const target of ["/home/dev", "/home", "/"]) {
+    for (const target of ["/home/dev", "/home", "/"].map((dir) => path.resolve(dir))) {
       const { deps, removed, registry } = fakes({ registered: [target], dirs: [target] });
       await expect(deleteRegisteredCompanion(target, deps)).rejects.toBeInstanceOf(
         CompanionRemovalError,
@@ -109,12 +111,13 @@ describe("deleteRegisteredCompanion", () => {
   });
 
   it("with deleteWithin, never deletes the directory itself", async () => {
+    const dir = path.resolve("/companions");
     const root = fakes({
-      registered: ["/companions"],
-      dirs: ["/companions"],
-      files: { "/companions/.mate/config/framework.yaml": "type: companion\n" },
+      registered: [dir],
+      dirs: [dir],
+      files: { [path.join(dir, ".mate", "config", "framework.yaml")]: "type: companion\n" },
     });
-    const result = await deleteRegisteredCompanion("/companions", {
+    const result = await deleteRegisteredCompanion(dir, {
       ...root.deps,
       deleteWithin: "/companions",
     });
@@ -138,7 +141,7 @@ describe("deletableWithin", () => {
   });
 
   it("never deletes a mount point inside the directory, such as a host folder bound in", () => {
-    const mounted = (target: string) => target === "/companions/acme-companion";
+    const mounted = (target: string) => target === path.resolve("/companions/acme-companion");
     expect(deletableWithin("/companions/acme-companion", "/companions", mounted)).toBe(false);
     expect(deletableWithin("/companions/acme-other", "/companions", mounted)).toBe(true);
   });

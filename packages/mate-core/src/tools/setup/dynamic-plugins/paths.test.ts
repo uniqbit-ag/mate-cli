@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -15,31 +16,35 @@ import {
 
 describe("plugin paths", () => {
   test("the shared workspace lives under .mate/plugins", () => {
-    expect(dynamicPluginsWorkspaceRoot("/companion")).toBe("/companion/.mate/plugins");
+    expect(dynamicPluginsWorkspaceRoot("/companion")).toBe(
+      path.normalize("/companion/.mate/plugins"),
+    );
   });
 
   test("package roots resolve into the shared workspace's node_modules", () => {
     expect(pluginPackageRoot("/companion", "@acme/custom-plugin")).toBe(
-      "/companion/.mate/plugins/node_modules/@acme/custom-plugin",
+      path.normalize("/companion/.mate/plugins/node_modules/@acme/custom-plugin"),
     );
     expect(pluginPackageRoot("/companion", "plain-plugin")).toBe(
-      "/companion/.mate/plugins/node_modules/plain-plugin",
+      path.normalize("/companion/.mate/plugins/node_modules/plain-plugin"),
     );
   });
 
   test("an audience workspace lives under .mate/plugins/audiences/<name>", () => {
     expect(dynamicPluginsWorkspaceRoot("/companion", audienceOrigin(null))).toBe(
-      "/companion/.mate/plugins",
+      path.normalize("/companion/.mate/plugins"),
     );
     expect(dynamicPluginsWorkspaceRoot("/companion", audienceOrigin("ba"))).toBe(
-      "/companion/.mate/plugins/audiences/ba",
+      path.normalize("/companion/.mate/plugins/audiences/ba"),
     );
-    expect(audienceWorkspacesRoot("/companion")).toBe("/companion/.mate/plugins/audiences");
+    expect(audienceWorkspacesRoot("/companion")).toBe(
+      path.normalize("/companion/.mate/plugins/audiences"),
+    );
   });
 
   test("an audience plugin's package root resolves into its audience workspace", () => {
     expect(pluginPackageRoot("/companion", "@acme/reader", audienceOrigin("ba"))).toBe(
-      "/companion/.mate/plugins/audiences/ba/node_modules/@acme/reader",
+      path.normalize("/companion/.mate/plugins/audiences/ba/node_modules/@acme/reader"),
     );
   });
 
@@ -48,12 +53,14 @@ describe("plugin paths", () => {
     process.env.HOME = "/tmp/acme-home";
     try {
       expect(dynamicPluginsWorkspaceRoot("/companion", USER_PLUGIN_ORIGIN)).toBe(
-        "/tmp/acme-home/.mate/user-plugins",
+        path.normalize("/tmp/acme-home/.mate/user-plugins"),
       );
       expect(pluginPackageRoot("/other", "@acme/notes", USER_PLUGIN_ORIGIN)).toBe(
-        "/tmp/acme-home/.mate/user-plugins/node_modules/@acme/notes",
+        path.normalize("/tmp/acme-home/.mate/user-plugins/node_modules/@acme/notes"),
       );
-      expect(userPluginsFilePath()).toBe("/tmp/acme-home/.mate/config/plugins.yaml");
+      expect(userPluginsFilePath()).toBe(
+        path.normalize("/tmp/acme-home/.mate/config/plugins.yaml"),
+      );
     } finally {
       process.env.HOME = home;
     }
@@ -61,7 +68,7 @@ describe("plugin paths", () => {
 
   test("local overrides live in .mate/config/plugins.local.yaml", () => {
     expect(pluginLocalOverridesPath("/companion")).toBe(
-      "/companion/.mate/config/plugins.local.yaml",
+      path.normalize("/companion/.mate/config/plugins.local.yaml"),
     );
   });
 

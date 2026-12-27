@@ -304,7 +304,7 @@ describe("merge check", () => {
     async () => {
       const { fixture, product, companion, environment } = await squashMerged();
       git(product.clone, "config", "protocol.ext.allow", "always");
-      git(product.clone, "remote", "set-url", "origin", "ext::sleep 25");
+      git(product.clone, "remote", "set-url", "origin", "ext::sleep 12");
 
       const started = Date.now();
       const found = await check(fixture, companion, environment, 1_000);

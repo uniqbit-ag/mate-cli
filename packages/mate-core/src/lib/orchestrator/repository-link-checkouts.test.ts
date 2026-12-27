@@ -25,6 +25,7 @@ import {
 import { registeredCheckoutOf } from "./registry-checkouts";
 import type { LinkedRepository } from "./types";
 import { projectWorkingRepository } from "./working-repo-projection";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const roots: string[] = [];
 
@@ -162,7 +163,7 @@ describe("gitCommonDir in the companion registry", () => {
     ]);
     expect(
       normalizeLinkedRepository({ id: "acme", path: "/acme", gitCommonDir: "/acme/.git" }),
-    ).toEqual({ id: "acme", path: "/acme" });
+    ).toEqual({ id: "acme", path: path.resolve("/acme") });
   });
 });
 
@@ -310,7 +311,7 @@ describe("registerRepository with Checkouts", () => {
       { id: "acme", path: main },
       { id: "acme-fix", path: worktree },
     ]);
-    await fs.chmod(worktree, 0o555);
+    await makeFolderUnwritable(worktree);
     const errors = spyOn(console, "error").mockImplementation(() => {});
     let output = "";
 
@@ -319,7 +320,7 @@ describe("registerRepository with Checkouts", () => {
       output = errors.mock.calls.map((call) => String(call[0])).join("\n");
     } finally {
       errors.mockRestore();
-      await fs.chmod(worktree, 0o755);
+      await makeFolderWritable(worktree);
     }
 
     expect((await readRegistry(companionPath)).map((entry) => entry.id)).toEqual(["acme", "other"]);

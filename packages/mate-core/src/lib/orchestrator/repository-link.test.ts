@@ -530,7 +530,7 @@ describe("readCompanionRegistry", () => {
     const companionPath = "/tmp/example-companion";
 
     expect(companionRegistryPath(companionPath)).toBe(
-      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "registry.yaml"),
+      path.join(path.resolve(companionPath), `.${FRAMEWORK_NAME}`, "config", "registry.yaml"),
     );
   });
 });

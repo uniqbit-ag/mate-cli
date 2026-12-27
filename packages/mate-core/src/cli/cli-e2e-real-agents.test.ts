@@ -160,6 +160,7 @@ async function runMate(
       env: withoutParentClaudeSession({
         ...process.env,
         HOME: scenario.home,
+        USERPROFILE: scenario.home,
         PWD: cwd,
         PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
         TERM_PROGRAM: "",
@@ -287,6 +288,7 @@ async function runMateInTty(
       env: {
         ...process.env,
         HOME: scenario.home,
+        USERPROFILE: scenario.home,
         PWD: cwd,
         PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
         TERM_PROGRAM: "",
@@ -1158,6 +1160,7 @@ function plainEnv(scenario: E2EScenario): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: scenario.home,
+    USERPROFILE: scenario.home,
     PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
     MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH: "1",
   };

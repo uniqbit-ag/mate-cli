@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { isCommandOnPath, mergeDir, pruneEmptyAncestors, resolveCommandOnPath } from "./utils";
+import { writeExecutable } from "../../../../../test/executable";
 
 const tempRoots: string[] = [];
 
@@ -185,9 +186,7 @@ describe("isCommandOnPath", () => {
     const root = await makeTempDir("mate-isonpath-found-");
     const binPath = path.join(root, "bin");
     await fs.mkdir(binPath);
-    const cmd = path.join(binPath, "my-tool");
-    await fs.writeFile(cmd, "#!/bin/sh\n", "utf8");
-    await fs.chmod(cmd, 0o755);
+    writeExecutable(binPath, "my-tool", "");
 
     expect(isCommandOnPath("my-tool", binPath)).toBe(true);
   });
@@ -200,16 +199,20 @@ describe("isCommandOnPath", () => {
     expect(isCommandOnPath("sh", "")).toBe(false);
   });
 
-  test("returns false when directory exists but file is not executable", async () => {
-    const root = await makeTempDir("mate-isonpath-noexec-");
-    const binPath = path.join(root, "bin");
-    await fs.mkdir(binPath);
-    const cmd = path.join(binPath, "no-exec");
-    await fs.writeFile(cmd, "#!/bin/sh\n", "utf8");
-    await fs.chmod(cmd, 0o644);
+  // Windows has no executable bit: a file is a command by its extension.
+  test.skipIf(process.platform === "win32")(
+    "returns false when directory exists but file is not executable",
+    async () => {
+      const root = await makeTempDir("mate-isonpath-noexec-");
+      const binPath = path.join(root, "bin");
+      await fs.mkdir(binPath);
+      const cmd = path.join(binPath, "no-exec");
+      await fs.writeFile(cmd, "#!/bin/sh\n", "utf8");
+      await fs.chmod(cmd, 0o644);
 
-    expect(isCommandOnPath("no-exec", binPath)).toBe(false);
-  });
+      expect(isCommandOnPath("no-exec", binPath)).toBe(false);
+    },
+  );
 });
 
 describe("resolveCommandOnPath on Windows", () => {

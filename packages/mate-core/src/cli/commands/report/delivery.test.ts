@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { ChildProcess, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -16,7 +17,7 @@ describe("writeTemporaryReport", () => {
       },
     });
 
-    expect(reportPath).toBe("/tmp/mate-report-unique/report.html");
+    expect(reportPath).toBe(path.normalize("/tmp/mate-report-unique/report.html"));
     expect(writtenPath).toBe(reportPath);
     expect(writtenHTML).toBe("<html></html>");
   });

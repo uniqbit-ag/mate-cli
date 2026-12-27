@@ -68,25 +68,49 @@ describe("reconcileServingClaudeWrap", () => {
     expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(false);
   });
 
-  test("creates it when asked, and reconciles an existing one either way", async () => {
-    const clone = await servedClone();
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "creates it when asked, and reconciles an existing one either way",
+    async () => {
+      const clone = await servedClone();
 
-    const created = await reconcileServingClaudeWrap(
-      clone.companionPath,
-      worktreeRepository(clone),
-      { create: true },
-    );
-    const reconciled = await reconcileServingClaudeWrap(
-      clone.companionPath,
-      worktreeRepository(clone),
-      { create: false },
-    );
+      const created = await reconcileServingClaudeWrap(
+        clone.companionPath,
+        worktreeRepository(clone),
+        { create: true },
+      );
+      const reconciled = await reconcileServingClaudeWrap(
+        clone.companionPath,
+        worktreeRepository(clone),
+        { create: false },
+      );
 
-    expect(created?.repository).toEqual(mainRepository(clone));
-    expect(created?.result.kind).toBe("written");
-    expect(reconciled?.result.kind).toBe("current");
-    expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(true);
-  });
+      expect(created?.repository).toEqual(mainRepository(clone));
+      expect(created?.result.kind).toBe("written");
+      expect(reconciled?.result.kind).toBe("current");
+      expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(true);
+    },
+  );
+
+  test.if(process.platform === "win32")(
+    "on Windows creates no serving wrap: the worktree wraps itself",
+    async () => {
+      const clone = await servedClone();
+
+      expect(
+        await reconcileServingClaudeWrap(clone.companionPath, worktreeRepository(clone), {
+          create: true,
+        }),
+      ).toBeNull();
+      const own = await runWrapPass(clone.companionPath, worktreeRepository(clone), {
+        runtimes: ["claude"],
+      });
+
+      expect(own.kind).not.toBe("failed");
+      expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(false);
+      expect(JSON.stringify(await settingsHooks(clone.worktree))).toContain("session-prepare");
+    },
+  );
 
   test.skipIf(process.getuid?.() === 0)(
     "writes nothing under a main worktree Mate cannot write",
@@ -124,19 +148,38 @@ describe("reconcileServingClaudeWrap", () => {
 });
 
 describe("a worktree's own Claude wrap beside the serving one", () => {
-  test("leaves out every hook group the serving wrap carries, so each loads once", async () => {
-    const clone = await servedClone();
-    await runWrapPass(clone.companionPath, mainRepository(clone), { runtimes: ["claude"] });
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "leaves out every hook group the serving wrap carries, so each loads once",
+    async () => {
+      const clone = await servedClone();
+      await runWrapPass(clone.companionPath, mainRepository(clone), { runtimes: ["claude"] });
 
-    await runWrapPass(clone.companionPath, worktreeRepository(clone), { runtimes: ["claude"] });
+      await runWrapPass(clone.companionPath, worktreeRepository(clone), { runtimes: ["claude"] });
 
-    const main = groupKeys(await settingsHooks(clone.main));
-    const own = groupKeys(await settingsHooks(clone.worktree));
-    expect(main.length).toBeGreaterThan(0);
-    expect(own.filter((key) => main.includes(key))).toEqual([]);
-    expect(readWrapStateSync(clone.worktree).carriedClaudeHookGroups).toEqual([]);
-    expect(readWrapStateSync(clone.worktree).runtimes.has("claude")).toBe(true);
-  });
+      const main = groupKeys(await settingsHooks(clone.main));
+      const own = groupKeys(await settingsHooks(clone.worktree));
+      expect(main.length).toBeGreaterThan(0);
+      expect(own.filter((key) => main.includes(key))).toEqual([]);
+      expect(readWrapStateSync(clone.worktree).carriedClaudeHookGroups).toEqual([]);
+      expect(readWrapStateSync(clone.worktree).runtimes.has("claude")).toBe(true);
+    },
+  );
+
+  test.if(process.platform === "win32")(
+    "on Windows carries every hook group itself beside a wrapped main worktree",
+    async () => {
+      const clone = await servedClone();
+      await runWrapPass(clone.companionPath, mainRepository(clone), { runtimes: ["claude"] });
+
+      await runWrapPass(clone.companionPath, worktreeRepository(clone), { runtimes: ["claude"] });
+
+      expect(JSON.stringify(await settingsHooks(clone.worktree))).toContain("session-prepare");
+      expect(readWrapStateSync(clone.worktree).carriedClaudeHookGroups).toEqual(
+        readWrapStateSync(clone.main).carriedClaudeHookGroups,
+      );
+    },
+  );
 
   test("carries the hook groups itself while no serving wrap exists", async () => {
     const clone = await servedClone();
@@ -174,18 +217,36 @@ describe("companion skill links in a served worktree", () => {
 
   const skills = (checkout: string) => path.join(checkout, ".claude", "skills");
 
-  test("none in the worktree while the main worktree carries them, withdrawing earlier ones", async () => {
-    const clone = await servedClone();
-    await companionSkill(clone);
-    await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
-    expect(await fs.readdir(skills(clone.worktree))).toEqual(["acme-skill"]);
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "none in the worktree while the main worktree carries them, withdrawing earlier ones",
+    async () => {
+      const clone = await servedClone();
+      await companionSkill(clone);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
+      expect(await fs.readdir(skills(clone.worktree))).toEqual(["acme-skill"]);
 
-    await reconcileWorkingRepoClaudeSkillLinks(clone.main, clone.companionPath, true);
-    await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.main, clone.companionPath, true);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
 
-    expect(await fs.readdir(skills(clone.main))).toEqual(["acme-skill"]);
-    expect(await fs.exists(skills(clone.worktree))).toBe(false);
-  });
+      expect(await fs.readdir(skills(clone.main))).toEqual(["acme-skill"]);
+      expect(await fs.exists(skills(clone.worktree))).toBe(false);
+    },
+  );
+
+  test.if(process.platform === "win32")(
+    "on Windows links them in the worktree as well as in the main worktree",
+    async () => {
+      const clone = await servedClone();
+      await companionSkill(clone);
+
+      await reconcileWorkingRepoClaudeSkillLinks(clone.main, clone.companionPath, true);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
+
+      expect(await fs.readdir(skills(clone.main))).toEqual(["acme-skill"]);
+      expect(await fs.readdir(skills(clone.worktree))).toEqual(["acme-skill"]);
+    },
+  );
 
   test("links as before in a worktree whose .claude/skills holds the operator's own", async () => {
     const clone = await servedClone();

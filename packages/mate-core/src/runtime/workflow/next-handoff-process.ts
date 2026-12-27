@@ -71,10 +71,10 @@ export function spawnNextHandoff(
         resolve(null);
         return;
       }
-      const launch = launcherInvocation(mateBin, args);
       let stdout = "";
       let child: ReturnType<typeof spawn>;
       try {
+        const launch = launcherInvocation(mateBin, args);
         child = spawn(launch.command, launch.args, {
           cwd: folder,
           env: withoutSessionIds(env),

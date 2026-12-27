@@ -131,10 +131,12 @@ const { worksetItem, activate } = await import("./extension");
 const { Section } = await import("./section");
 const { readOpenChanges } = await import("./changes");
 const { worksetsOf } = await import("./groups");
+const { DASHES } = await import("./sessions");
 import type { OpenChange } from "./changes";
 import type { Session } from "./sessions";
 import { RELOAD_MIN_GAP_MS } from "./reload";
 import { umbrellaFixture } from "./umbrella.fixture";
+import { writeExecutable } from "../../../test/executable";
 
 afterAll(() => mock.restore());
 
@@ -256,7 +258,14 @@ describe("workspace gate wiring", () => {
   const subscriptions: { dispose(): unknown }[] = [];
   afterEach(async () => {
     for (const subscription of subscriptions.splice(0)) subscription.dispose();
-    if (root) await fs.rm(root, { recursive: true, force: true });
+    if (root) {
+      await fs
+        .rm(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 })
+        .catch((error: NodeJS.ErrnoException) => {
+          // On Windows a Git process the extension started can still hold the folder open.
+          if (process.platform !== "win32" || error.code !== "EBUSY") throw error;
+        });
+    }
     root = undefined;
     workspace.workspaceFolders = [];
     workspace.workspaceFile = undefined;
@@ -456,10 +465,18 @@ describe("workspace gate wiring", () => {
     jest.useFakeTimers();
     const bin = await fs.mkdtemp(path.join(os.tmpdir(), "acme-git-"));
     const log = path.join(bin, "git.log");
-    await fs.writeFile(
-      path.join(bin, "git"),
-      `#!/bin/sh\nprintf '%s\\n' "$1" >> '${log}'\nexec '${Bun.which("git")}' "$@"\n`,
-      { mode: 0o755 },
+    writeExecutable(
+      bin,
+      "git",
+      [
+        'import fs from "node:fs";',
+        'import { spawnSync } from "node:child_process";',
+        "const args = process.argv.slice(2);",
+        `fs.appendFileSync(${JSON.stringify(log)}, args[0] + "\\n");`,
+        `const result = spawnSync(${JSON.stringify(Bun.which("git"))}, args, { stdio: "inherit" });`,
+        "process.exit(result.status ?? 1);",
+        "",
+      ].join("\n"),
     );
     const originalPath = process.env.PATH;
     try {
@@ -477,7 +494,7 @@ describe("workspace gate wiring", () => {
           "prepareWorkspace",
         ] as const
       ).map((name) => spyOn(mate, name));
-      process.env.PATH = `${bin}:${originalPath}`;
+      process.env.PATH = [bin, originalPath].join(path.delimiter);
       show(...SECTIONS);
       jest.advanceTimersByTime(30_000);
       expect(Object.values(loads())).toEqual([1, 1, 1, 1, 1]);
@@ -588,7 +605,7 @@ describe("workspace gate wiring", () => {
       expect(add.mock.calls[0]![0]).toMatchObject({ runtime: "opencode", cwd: repo });
       expect(terminals.at(-1)!.cwd).toBe(repo);
       expect(terminals.at(-1)!.sent[0]).toMatch(
-        /^mate opencode -- --bg --session ses_\S+ --prompt 'Use the mate-publish-artifact skill to publish 2026-11-06-acme-queue\.'$/,
+        /^mate opencode (?:--|'--') --bg --session ses_\S+ --prompt 'Use the mate-publish-artifact skill to publish 2026-11-06-acme-queue\.'$/,
       );
     });
 
@@ -704,7 +721,7 @@ describe("workspace gate wiring", () => {
     expect(add).toHaveBeenCalledTimes(1);
     expect(add.mock.calls[0]![0]).toMatchObject({ runtime: "opencode", cwd: repo });
     expect(terminals.at(-1)!.cwd).toBe(repo);
-    expect(terminals.at(-1)!.sent[0]).toStartWith("mate opencode -- --bg --session ses_");
+    expect(terminals.at(-1)!.sent[0]).toStartWith(`mate opencode ${DASHES} --bg --session ses_`);
   });
 
   test("an umbrella window spans its children in every section", async () => {

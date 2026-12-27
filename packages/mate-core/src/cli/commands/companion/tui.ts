@@ -9,6 +9,7 @@ import { CompanionUnavailableError } from "../../../lib/orchestrator/companion-u
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
 import { ensureUnambiguousCompanion } from "../launch/shared";
+import { commandShell, withoutCurrentFolderGuard } from "../../../runtime/windows-programs";
 
 export function renderBanner(
   repoPath: string,
@@ -37,7 +38,7 @@ export function resolveShell(): string {
       return shell;
     } catch {}
   }
-  return "/bin/sh";
+  return process.platform === "win32" ? commandShell() : "/bin/sh";
 }
 
 export async function resolveCompanionPath(
@@ -101,7 +102,7 @@ export async function runCompanionTuiCommand(): Promise<void> {
   const child = spawn(shell, [], {
     cwd: companionPath,
     stdio: "inherit",
-    env: { ...process.env },
+    env: withoutCurrentFolderGuard(process.env),
   });
 
   child.on("error", (error) => {

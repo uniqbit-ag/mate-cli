@@ -7,6 +7,8 @@ import { spawn } from "node:child_process";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
 import { errnoCode } from "../../../runtime/errno";
+import { slashPath } from "../../../runtime/slash-path";
+import { realpathSync } from "../../../runtime/real-path";
 import { isStrictlyWithin, isWithin } from "../../../runtime/physical-path";
 
 export interface VaultTreeNode {
@@ -170,7 +172,11 @@ export async function resolveVaultPath(
     if (errnoCode(error) !== "ENOENT") throw error;
   }
 
-  return { root, absolute, relative: path.relative(root, absolute) || requestedPath };
+  return {
+    root,
+    absolute,
+    relative: slashPath(path.relative(root, absolute)) || requestedPath,
+  };
 }
 
 function runGit(args: string[], input?: string): Promise<VaultGitResult> {
@@ -424,7 +430,7 @@ const rootKey = async (root: string) => fsp.realpath(root);
 const observeNow = (root: string, relative: string): Promise<VaultFile | null> => {
   try {
     const candidate = path.resolve(root, relative);
-    const resolved = fs.realpathSync(candidate);
+    const resolved = realpathSync(candidate);
     if (!isWithin(resolved, root) || !isMarkdown(relative)) return Promise.resolve(null);
     const content = fs.readFileSync(resolved, "utf8");
     return Promise.resolve({

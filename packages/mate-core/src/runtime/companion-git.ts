@@ -2,6 +2,8 @@ import { spawn, type ChildProcess, type StdioOptions } from "node:child_process"
 import fs from "node:fs";
 import path from "node:path";
 
+import { installedProgram } from "./windows-programs";
+
 export interface GitResult {
   status: number;
   stdout: string;
@@ -266,7 +268,7 @@ function spawnGit(
 
     let child: ChildProcess;
     try {
-      child = spawn("git", [...args], {
+      child = spawn(installedProgram("git", env), [...args], {
         cwd,
         env,
         stdio: options.interactive

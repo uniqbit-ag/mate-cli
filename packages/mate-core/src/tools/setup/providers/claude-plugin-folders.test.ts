@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { makeFolderUnwritable, makeFolderWritable } from "../../../../test/folder-access";
 import { MATE_CLAUDE_PLUGIN_NAME } from "../../../lib/package-paths";
 import type { CapabilityContributionInput } from "../plugin";
 import {
@@ -69,11 +70,11 @@ async function marketplaceText(dir: string): Promise<string | undefined> {
 
 async function withReadOnlyPluginDir<T>(dir: string, run: () => Promise<T>): Promise<T> {
   const pluginDir = path.join(dir, ".claude-plugin");
-  await fs.chmod(pluginDir, 0o555);
+  await makeFolderUnwritable(pluginDir);
   try {
     return await run();
   } finally {
-    await fs.chmod(pluginDir, 0o755);
+    await makeFolderWritable(pluginDir);
   }
 }
 

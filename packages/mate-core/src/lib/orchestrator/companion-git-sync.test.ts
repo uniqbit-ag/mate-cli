@@ -13,6 +13,7 @@ import {
 import { submittedLayouts } from "../delivery/staging/registry";
 import { companionGitDeps } from "../../runtime/companion-git";
 import { companionLockPath } from "../../runtime/companion-lock";
+import { writeExecutable } from "../../../../../test/executable";
 import { makeSshStub, stubSshUrl } from "../../../../../test/ssh-stub";
 
 const tempRoots: string[] = [];
@@ -57,7 +58,7 @@ async function makeRepository(): Promise<{ root: string; companion: string; upst
   return { root, companion, upstream };
 }
 
-const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+const realGit = Bun.which("git") ?? "git";
 
 async function recordingGit(root: string): Promise<{
   env: Record<string, string | undefined>;
@@ -65,11 +66,18 @@ async function recordingGit(root: string): Promise<{
 }> {
   const bin = path.join(root, "recording-bin");
   const log = path.join(root, "git-calls.log");
-  await fs.mkdir(bin, { recursive: true });
-  await fs.writeFile(
-    path.join(bin, "git"),
-    `#!/bin/sh\nprintf '%s\\t%s\\n' "\${GIT_TERMINAL_PROMPT-unset}" "$*" >> '${log}'\nexec '${realGit}' "$@"\n`,
-    { mode: 0o755 },
+  writeExecutable(
+    bin,
+    "git",
+    [
+      'import fs from "node:fs";',
+      'import { spawnSync } from "node:child_process";',
+      "const args = process.argv.slice(2);",
+      `fs.appendFileSync(${JSON.stringify(log)}, \`\${process.env.GIT_TERMINAL_PROMPT ?? "unset"}\\t\${args.join(" ")}\\n\`);`,
+      `const result = spawnSync(${JSON.stringify(realGit)}, args, { stdio: "inherit" });`,
+      "process.exit(result.status ?? 1);",
+      "",
+    ].join("\n"),
   );
   return {
     env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` },

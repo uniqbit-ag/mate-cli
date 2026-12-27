@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { isPreinstalledPluginPath } from "./preinstalled-plugins";
 import { PUBLIC_NPM_REGISTRY } from "./public-npm";
+import { commandInvocation } from "./command-invocation";
 
 const OPENCODE_PLUGIN_PACKAGE_NAME = "@uniqbit/mate-opencode-plugin";
 
@@ -37,12 +38,19 @@ export interface WarmPluginCacheResult {
 }
 
 export const opencodePluginCacheDeps = {
-  runInstall: (cwd: string, registry: string) =>
-    spawnSync(
+  runInstall: (cwd: string, registry: string) => {
+    const npm = commandInvocation(
       "npm",
       ["install", "--no-audit", "--no-fund", "--loglevel=error", "--registry", registry],
-      { cwd, encoding: "utf8" as const, stdio: ["ignore", "pipe", "pipe"] as const },
-    ),
+      process.env.PATH ?? "",
+    );
+    return spawnSync(npm.command, npm.args, {
+      cwd,
+      encoding: "utf8" as const,
+      stdio: ["ignore", "pipe", "pipe"] as const,
+      windowsVerbatimArguments: npm.verbatim,
+    });
+  },
 };
 
 export async function warmOpenCodePackageCache(

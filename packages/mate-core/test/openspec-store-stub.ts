@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { writeExecutable } from "../../../test/executable";
+
 export function openSpecRegistryPath(dataHome: string): string {
   return path.join(dataHome, "openspec", "stores", "registry.yaml");
 }
@@ -29,21 +31,27 @@ export async function stubOpenSpec(
   const dir = path.join(root, "stub-bin");
   const log = path.join(root, "calls.log");
   const registry = openSpecRegistryPath(dataHome);
-  await fs.mkdir(dir, { recursive: true });
   const register = behaviour.stderr
-    ? [`echo "${behaviour.stderr}" >&2`, "exit 1"]
+    ? [`process.stderr.write(${JSON.stringify(`${behaviour.stderr}\n`)});`, "process.exit(1);"]
     : [
-        'mkdir -p "$2/.openspec-store"',
-        'printf "version: 1\\nid: %s\\n" "$4" > "$2/.openspec-store/store.yaml"',
-        `mkdir -p "${path.dirname(registry)}"`,
-        `printf "version: 1\\nstores:\\n  %s:\\n    backend:\\n      type: git\\n      local_path: %s\\n" "$4" "$2" > "${registry}"`,
+        "const [, storePath, , id] = args.slice(1);",
+        'fs.mkdirSync(path.join(storePath, ".openspec-store"), { recursive: true });',
+        'fs.writeFileSync(path.join(storePath, ".openspec-store", "store.yaml"), `version: 1\\nid: ${id}\\n`);',
+        `fs.mkdirSync(${JSON.stringify(path.dirname(registry))}, { recursive: true });`,
+        `fs.writeFileSync(${JSON.stringify(registry)}, \`version: 1\\nstores:\\n  \${id}:\\n    backend:\\n      type: git\\n      local_path: \${storePath}\\n\`);`,
       ];
-  const bin = path.join(dir, "openspec");
-  await fs.writeFile(
-    bin,
-    ["#!/usr/bin/env bash", `echo "$*" >> "${log}"`, "shift", ...register, ""].join("\n"),
+  const bin = writeExecutable(
+    dir,
+    "openspec",
+    [
+      'import fs from "node:fs";',
+      'import path from "node:path";',
+      "const args = process.argv.slice(2);",
+      `fs.appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");`,
+      ...register,
+      "",
+    ].join("\n"),
   );
-  await fs.chmod(bin, 0o755);
   return {
     bin,
     calls: async () => (await fs.readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean),

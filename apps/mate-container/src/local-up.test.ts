@@ -114,7 +114,7 @@ describe("the command line", () => {
   test("defaults to up, the mate-cli companion, and port 4097", () => {
     expect(parseArgs([], home)).toEqual({
       command: "up",
-      companion: "/home/dev/.mate/companions/mate-cli-companion",
+      companion: path.join(home, ".mate", "companions", "mate-cli-companion"),
       rebuildBase: false,
       port: 4097,
     });
@@ -127,11 +127,18 @@ describe("the command line", () => {
   test("reads every option", () => {
     expect(
       parseArgs(["up", "--companion", "/tmp/acme", "--rebuild-base", "--port", "4100"], home),
-    ).toEqual({ command: "up", companion: "/tmp/acme", rebuildBase: true, port: 4100 });
+    ).toEqual({
+      command: "up",
+      companion: path.resolve("/tmp/acme"),
+      rebuildBase: true,
+      port: 4100,
+    });
   });
 
   test("resolves a relative companion path and expands ~", () => {
-    expect(parseArgs(["--companion", "~/c/acme"], home).companion).toBe("/home/dev/c/acme");
+    expect(parseArgs(["--companion", "~/c/acme"], home).companion).toBe(
+      path.join(home, "c", "acme"),
+    );
     expect(parseArgs(["--companion", "acme"], home).companion).toBe(path.resolve("acme"));
   });
 

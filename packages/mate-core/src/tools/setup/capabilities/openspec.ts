@@ -11,6 +11,7 @@ import {
   type RunOpenSpec,
 } from "../../../lib/openspec-cli";
 import { getWrapperBinPath } from "../../../lib/package-paths";
+import { wrapperCommand } from "../../../runtime/companion-guidance";
 import {
   DEFAULT_SCHEMA,
   LEGACY_SCHEMA_ALIASES,
@@ -421,7 +422,7 @@ export function createOpenspecPlugin(deps: OpenSpecPluginDeps = {}): CapabilityP
           permissionEntries: [
             ...MATE_OPENSPEC_SKILLS.map((skill) => `Skill(${skill})`),
             "Bash(openspec:*)",
-            `Bash(${path.join(depsWithDefaults.wrapperBinPath(), "openspec")}:*)`,
+            `Bash(${wrapperCommand(depsWithDefaults.wrapperBinPath(), "openspec")}:*)`,
           ],
         },
       };

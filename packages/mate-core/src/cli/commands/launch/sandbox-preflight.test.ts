@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { sandboxAccessWarning } from "./sandbox-preflight";
 
-const HOME = "/home/ada";
+const HOME = path.normalize("/home/ada");
 
 function denying(...blocked: string[]) {
   const calls: [string, number][] = [];
@@ -15,26 +15,27 @@ function denying(...blocked: string[]) {
   return { access, calls };
 }
 
-describe("sandboxAccessWarning", () => {
+// nono, the sandbox this is about, runs on macOS and Linux only.
+describe.skipIf(process.platform === "win32")("sandboxAccessWarning", () => {
   test("is silent when every path is reachable", async () => {
     const { access, calls } = denying();
 
     expect(await sandboxAccessWarning({ home: HOME, access })).toBeUndefined();
     expect(calls).toEqual([
-      ["/home/ada/.mate/runtime/bin/mate", constants.X_OK],
-      ["/home/ada/.mate", constants.W_OK],
-      ["/home/ada/.local/share/openspec", constants.R_OK],
+      [path.normalize("/home/ada/.mate/runtime/bin/mate"), constants.X_OK],
+      [path.normalize("/home/ada/.mate"), constants.W_OK],
+      [path.normalize("/home/ada/.local/share/openspec"), constants.R_OK],
 
-      ["/home/ada/.config/openspec", constants.R_OK],
+      [path.normalize("/home/ada/.config/openspec"), constants.R_OK],
     ]);
   });
 
   test("names the blocked paths and the nono profile entries on EPERM", async () => {
-    const { access } = denying("/home/ada/.mate/runtime/bin/mate");
+    const { access } = denying(path.normalize("/home/ada/.mate/runtime/bin/mate"));
 
     const warning = await sandboxAccessWarning({ home: HOME, access });
 
-    expect(warning).toContain("/home/ada/.mate/runtime/bin/mate");
+    expect(warning).toContain(path.normalize("/home/ada/.mate/runtime/bin/mate"));
     expect(warning).toContain(
       '"read": ["$HOME/.mate", "$HOME/.local/share/openspec", "$HOME/.config/openspec"]',
     );
@@ -47,7 +48,9 @@ describe("sandboxAccessWarning", () => {
       throw Object.assign(new Error("no"), { code: "EACCES" });
     };
 
-    expect(await sandboxAccessWarning({ home: HOME, access })).toContain("/home/ada/.mate");
+    expect(await sandboxAccessWarning({ home: HOME, access })).toContain(
+      path.normalize("/home/ada/.mate"),
+    );
   });
 
   test("skips a path that does not exist", async () => {
@@ -63,11 +66,11 @@ describe("sandboxAccessWarning", () => {
 
     await sandboxAccessWarning({ home: HOME, access, env: { XDG_CONFIG_HOME: "/c" } });
 
-    expect(calls).toContainEqual(["/c/openspec", constants.R_OK]);
+    expect(calls).toContainEqual([path.normalize("/c/openspec"), constants.R_OK]);
   });
 
   test("names the XDG dirs in the profile advice, not the hardcoded defaults", async () => {
-    const { access } = denying("/c/openspec", "/x/openspec");
+    const { access } = denying(path.normalize("/c/openspec"), path.normalize("/x/openspec"));
 
     const warning = await sandboxAccessWarning({
       home: HOME,
@@ -75,17 +78,17 @@ describe("sandboxAccessWarning", () => {
       env: { XDG_CONFIG_HOME: "/c", XDG_DATA_HOME: "/x" },
     });
 
-    expect(warning).toContain('"/c/openspec"');
-    expect(warning).toContain('"/x/openspec"');
+    expect(warning).toContain(JSON.stringify(path.normalize("/c/openspec")));
+    expect(warning).toContain(JSON.stringify(path.normalize("/x/openspec")));
     expect(warning).not.toContain("$HOME/.config/openspec");
     expect(warning).not.toContain("$HOME/.local/share/openspec");
   });
 
   test("names a blocked openspec config dir", async () => {
-    const { access } = denying("/home/ada/.config/openspec");
+    const { access } = denying(path.normalize("/home/ada/.config/openspec"));
 
     expect(await sandboxAccessWarning({ home: HOME, access, env: {} })).toContain(
-      "blocks /home/ada/.config/openspec",
+      `blocks ${path.normalize("/home/ada/.config/openspec")}`,
     );
   });
 
@@ -94,7 +97,7 @@ describe("sandboxAccessWarning", () => {
 
     await sandboxAccessWarning({ home: HOME, access, env: { XDG_DATA_HOME: "/x" } });
 
-    expect(calls.map(([target]) => target)).toContain("/x/openspec");
+    expect(calls.map(([target]) => target)).toContain(path.normalize("/x/openspec"));
   });
 
   test("never builds a relative openspec path when HOME is unset", async () => {

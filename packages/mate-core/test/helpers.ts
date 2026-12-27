@@ -1,5 +1,6 @@
-import path from "node:path";
 import { PassThrough } from "node:stream";
+
+import { bunFolder } from "../../../test/bun-on-path";
 
 export function createTtyInput(): NodeJS.ReadStream & PassThrough {
   const stdin = new PassThrough() as NodeJS.ReadStream & PassThrough;
@@ -19,5 +20,5 @@ export function createTtyOutput(): NodeJS.WriteStream & PassThrough {
 }
 
 export function satisfyCoreRequirementWithBunAlone(): void {
-  process.env.PATH = path.dirname(process.execPath);
+  process.env.PATH = bunFolder();
 }

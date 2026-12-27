@@ -27,6 +27,20 @@ export const AGY_MCP_DOCUMENT = ".agents/mcp_config.json";
 export const CLAUDE_LOCAL_CONFIG_DOCUMENT = "~/.claude.json";
 
 /**
+ * The `projects` keys of an absolute repository root, the one Claude Code reads first.
+ * On Windows, Claude Code keys a project with `/` separators (`C:/acme/repo`); earlier
+ * Claude Code and Mate releases wrote `C:\acme\repo`, still recognised so it can be withdrawn.
+ */
+export function claudeProjectKeys(
+  repoRoot: string,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  if (platform !== "win32") return [repoRoot];
+  const forward = repoRoot.replaceAll("\\", "/");
+  return forward === repoRoot ? [repoRoot] : [forward, repoRoot];
+}
+
+/**
  * The closed set of documents a wrap places. A manifest naming any other is
  * ignored at parse, and a surface rendering one fails to compile.
  */
@@ -221,11 +235,11 @@ function isPlaceableLinkKey(key: string): boolean {
   return name !== undefined && isPlainSegment(name);
 }
 
-function isOwnLocalConfigRegion(region: unknown, localConfigAt: readonly string[]): boolean {
+function isOwnLocalConfigRegion(region: unknown, localConfigAts: readonly string[][]): boolean {
   return (
     isRecord(region) &&
     region.kind === "map" &&
-    isAt(region.at, localConfigAt) &&
+    localConfigAts.some((at) => isAt(region.at, at)) &&
     isRecord(region.entries) &&
     !Object.hasOwn(region, "stripPrefix")
   );
@@ -241,7 +255,11 @@ function confinedDocuments(
   repoRoot: string,
   rejected: string[],
 ): Record<string, ManagedRegion[]> {
-  const localConfigAt = ["projects", path.resolve(repoRoot), "mcpServers"];
+  const localConfigAts = claudeProjectKeys(path.resolve(repoRoot)).map((key) => [
+    "projects",
+    key,
+    "mcpServers",
+  ]);
   const kept: Record<string, ManagedRegion[]> = {};
   for (const [documentPath, regions] of Object.entries(recorded)) {
     if (!PLACED_DOCUMENTS.has(documentPath)) {
@@ -255,7 +273,7 @@ function confinedDocuments(
     const all: unknown[] = Array.isArray(regions) ? regions : [];
     const own: unknown[] = [];
     for (const region of all) {
-      if (isOwnLocalConfigRegion(region, localConfigAt)) own.push(region);
+      if (isOwnLocalConfigRegion(region, localConfigAts)) own.push(region);
       else rejected.push(regionLabel(documentPath, region));
     }
     if (own.length > 0) kept[documentPath] = own as ManagedRegion[];

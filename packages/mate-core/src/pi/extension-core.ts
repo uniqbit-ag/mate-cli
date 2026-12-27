@@ -19,6 +19,7 @@ import type { ExtensionAPI, PiContextFile } from "./pi-api";
 import { failedStatusText, startFailure } from "./start-failure";
 import { registerTurnHook } from "./turn-hook";
 import { errorMessage } from "../runtime/error-message";
+import { realpathSync } from "../runtime/real-path";
 import { isWithin } from "../runtime/physical-path";
 
 export type ContextFile = PiContextFile;
@@ -47,7 +48,7 @@ export function contextFilesDisabled(argv: readonly string[]): boolean {
 
 function realPathOf(file: string): string {
   try {
-    return fs.realpathSync(file);
+    return realpathSync(file);
   } catch {
     return path.resolve(file);
   }

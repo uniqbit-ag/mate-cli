@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { shellQuote } from "./mate";
 import { repositoryRoots, resolveRepository } from "./repository";
 import { umbrellaFixture } from "./umbrella.fixture";
 
 import {
   attachable,
   attachCommand,
+  DASHES,
   daemonId,
   isSessionTerminal,
   launchCommand,
@@ -61,24 +63,24 @@ describe("terminal names", () => {
 
 describe("command lines", () => {
   test("launch and resume per runtime", () => {
-    expect(launchCommand(claude)).toBe(`mate claude -- --session-id ${claude.id}`);
-    expect(resumeCommand(claude)).toBe(`mate claude -- --resume ${claude.id}`);
-    expect(launchCommand(opencode)).toBe(`mate opencode -- --bg --session ${opencode.id}`);
-    expect(resumeCommand(opencode)).toBe(`mate opencode -- --bg --session ${opencode.id}`);
+    expect(launchCommand(claude)).toBe(`mate claude ${DASHES} --session-id ${claude.id}`);
+    expect(resumeCommand(claude)).toBe(`mate claude ${DASHES} --resume ${claude.id}`);
+    expect(launchCommand(opencode)).toBe(`mate opencode ${DASHES} --bg --session ${opencode.id}`);
+    expect(resumeCommand(opencode)).toBe(`mate opencode ${DASHES} --bg --session ${opencode.id}`);
   });
 
   test("launch with a first-turn prompt per runtime", () => {
     expect(launchCommand(claude, "/mate-submit-change acme-queue")).toBe(
-      `mate claude -- --session-id ${claude.id} '/mate-submit-change acme-queue'`,
+      `mate claude ${DASHES} --session-id ${claude.id} '/mate-submit-change acme-queue'`,
     );
     expect(launchCommand(opencode, "Use the acme skill on change it's.")).toBe(
-      `mate opencode -- --bg --session ${opencode.id} --prompt 'Use the acme skill on change it'\\''s.'`,
+      `mate opencode ${DASHES} --bg --session ${opencode.id} --prompt ${shellQuote("Use the acme skill on change it's.")}`,
     );
   });
 
   test("attach per runtime", () => {
     expect(attachCommand(claude)).toBe("claude attach 0b7c1d2e");
-    expect(attachCommand(opencode)).toBe(`mate opencode -- --bg --session ${opencode.id}`);
+    expect(attachCommand(opencode)).toBe(`mate opencode ${DASHES} --bg --session ${opencode.id}`);
   });
 
   test("the daemon id Mate listed wins over the id's prefix", () => {

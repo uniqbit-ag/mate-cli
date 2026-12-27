@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
 import { readWorkflowTopology, type WorkflowTopologyDeps } from "./topology";
@@ -34,7 +36,8 @@ function deps(overrides: Partial<WorkflowTopologyDeps> = {}): WorkflowTopologyDe
   return {
     readProjectSchemaName: () => "acme-v1",
     readFile: async (filePath) => {
-      if (filePath === "/companions/acme/openspec/schemas/acme-v1/schema.yaml") return ACME_SCHEMA;
+      if (filePath === path.normalize("/companions/acme/openspec/schemas/acme-v1/schema.yaml"))
+        return ACME_SCHEMA;
       throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
     },
     locateSchema: async () => ({
@@ -105,7 +108,9 @@ describe("readWorkflowTopology", () => {
     );
 
     if (!result.ok) throw new Error("expected a topology");
-    expect(paths).toEqual(["/companions/beta/openspec/schemas/beta-v2/schema.yaml"]);
+    expect(paths).toEqual([
+      path.normalize("/companions/beta/openspec/schemas/beta-v2/schema.yaml"),
+    ]);
     expect(result.value.schemaName).toBe("beta-v2");
     expect(result.value.artifacts.map((artifact) => artifact.id)).toEqual(["only"]);
   });
@@ -122,7 +127,8 @@ describe("readWorkflowTopology", () => {
           return { ok: true, value: { path: "/packages/openspec/schemas/spec-driven" } };
         },
         readFile: async (filePath) => {
-          if (filePath === "/packages/openspec/schemas/spec-driven/schema.yaml") return ACME_SCHEMA;
+          if (filePath === path.normalize("/packages/openspec/schemas/spec-driven/schema.yaml"))
+            return ACME_SCHEMA;
           throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
         },
       }),

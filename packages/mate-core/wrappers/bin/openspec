@@ -32,7 +32,7 @@ _mate_same_dir() {
 }
 
 _mate_absolute() {
-  case "$2" in /*) printf '%s' "$2" ;; *) printf '%s' "$1/$2" ;; esac
+  case "$2" in /* | [A-Za-z]:[\\/]*) printf '%s' "$2" ;; *) printf '%s' "$1/$2" ;; esac
 }
 
 _mate_worktree_git_dir() {
@@ -82,7 +82,7 @@ _mate_borrow_projection() {
     dot_git=""
     [ -f "$admin/gitdir" ] && { IFS= read -r dot_git < "$admin/gitdir" || true; }
     [ -n "$dot_git" ] || continue
-    case "$dot_git" in /*) ;; *) dot_git="$admin/$dot_git" ;; esac
+    dot_git="$(_mate_absolute "$admin" "$dot_git")"
     case "$dot_git" in */.git) ;; *) continue ;; esac
     [ -f "${dot_git%/.git}/.mate/projection.env" ] || continue
     lender="$(cd "${dot_git%/.git}/" 2>/dev/null && pwd -P)" || continue
@@ -140,11 +140,13 @@ fi
 # Never an openspec on PATH, so a global install of another version is ignored.
 # Physical path: the runtime directory reaches wrappers/ through a symlink.
 _real=""
-_dir="$(cd -P "$_this_dir" && cd ../.. && pwd -P)"
+# Git Bash's cd -P does not follow a link to another drive; realpath does.
+_dir="$(realpath "$_this_dir" 2>/dev/null || (cd -P "$_this_dir" && pwd -P))"
+_dir="$(dirname "$(dirname "$_dir")")"
 while [ -z "$_real" ]; do
   for _candidate in \
-    "$_dir/node_modules/@fission-ai/openspec/bin/openspec.js" \
-    "$_dir/node_modules/@uniqbit/mate-core/node_modules/@fission-ai/openspec/bin/openspec.js"; do
+    "${_dir%/}/node_modules/@fission-ai/openspec/bin/openspec.js" \
+    "${_dir%/}/node_modules/@uniqbit/mate-core/node_modules/@fission-ai/openspec/bin/openspec.js"; do
     if [ -f "$_candidate" ]; then
       _real="$_candidate"
       break 2

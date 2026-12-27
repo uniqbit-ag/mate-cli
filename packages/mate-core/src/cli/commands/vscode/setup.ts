@@ -1,9 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
 import { usageHint } from "../../usage";
 import { readOptions } from "../../options";
 import { version as coreVersion } from "../../../../package.json";
 import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
+import { errorMessage } from "../../../runtime/error-message";
 import { launcherInvocation } from "../../../runtime/session-prepare-runner";
 import { facts, success } from "../../output";
 import { print } from "../../print";
@@ -67,8 +68,22 @@ export interface VscodeSetupDeps {
   releaseVsix: { version: string | null; sha512: string | null };
 }
 
-function runEditor(binary: string, args: string[], timeout?: number) {
-  const invocation = launcherInvocation(binary, args);
+function runEditor(binary: string, args: string[], timeout?: number): SpawnSyncReturns<string> {
+  let invocation: ReturnType<typeof launcherInvocation>;
+  try {
+    invocation = launcherInvocation(binary, args);
+  } catch (error) {
+    const message = errorMessage(error);
+    return {
+      pid: 0,
+      output: [],
+      stdout: "",
+      stderr: message,
+      status: null,
+      signal: null,
+      error: error as Error,
+    };
+  }
   return spawnSync(invocation.command, invocation.args, {
     encoding: "utf8",
     windowsVerbatimArguments: invocation.verbatim,

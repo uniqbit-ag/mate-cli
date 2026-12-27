@@ -17,7 +17,7 @@ const realGit: GitRunner = async (cwd, args, options = {}) => {
 };
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-include-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-include-")));
   main = initRepo(path.join(root, "acme"));
 });
 
@@ -160,7 +160,9 @@ describe("copyIncludedFiles", () => {
     expect(fs.readFileSync(path.join(worktree, "apps", "acme", ".env.local"), "utf8")).toBe(
       "ACME_LOCAL=1\n",
     );
-    expect(fs.statSync(path.join(worktree, ".env")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect(fs.statSync(path.join(worktree, ".env")).mode & 0o777).toBe(0o600);
+    }
   });
 
   test("an existing path is kept and not reported", async () => {

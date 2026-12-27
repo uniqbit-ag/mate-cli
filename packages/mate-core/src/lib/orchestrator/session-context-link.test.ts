@@ -38,7 +38,7 @@ function fixture(
     linked?: (f: { repoRoot: string }) => Array<{ id: string; path: string }>;
   } = {},
 ): Fixture {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-link-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "session-link-")));
   tempRoots.push(root);
   const repoRoot = path.join(root, "acme-app");
   const companionPath = path.join(root, "acme");

@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
 import { parseStudioServeArgs, runStudioCommand, type StudioCommandDeps } from "./index";
@@ -450,7 +452,7 @@ describe("terminal flags", () => {
     const recorded = recording({
       terminalUnsupportedReason: () => null,
       collectStudioInventory: async () => ({
-        companions: [{ path: "/companions/acme", health: "ready", pairings: [] }],
+        companions: [{ path: path.resolve("/companions/acme"), health: "ready", pairings: [] }],
       }),
       startStudioServer: (_deps, next) => {
         options = next;
@@ -465,7 +467,7 @@ describe("terminal flags", () => {
         "--writable",
         "--terminal",
         "--companion",
-        "/companions/acme",
+        path.resolve("/companions/acme"),
         "--allowed-host",
         "studio.acme.test",
         "--public-origin",
@@ -484,7 +486,7 @@ describe("terminal flags", () => {
       terminal: true,
       allowedHosts: ["studio.acme.test"],
       publicOrigin: "https://studio.acme.test",
-      launchCompanion: "/companions/acme",
+      launchCompanion: path.resolve("/companions/acme"),
       noGit: true,
     });
     expect(process.exitCode).toBe(0);
@@ -501,11 +503,11 @@ describe("terminal flags", () => {
       },
     });
     await runStudioCommand(
-      ["serve", "--port", "4180", "--terminal", "--companion", "/companions/acme"],
+      ["serve", "--port", "4180", "--terminal", "--companion", path.resolve("/companions/acme")],
       recorded.deps,
     );
     expect(started).toBe(false);
-    expect(recorded.err.join("\n")).toContain("/companions/acme");
+    expect(recorded.err.join("\n")).toContain(path.resolve("/companions/acme"));
     expect(process.exitCode).toBe(1);
   });
 

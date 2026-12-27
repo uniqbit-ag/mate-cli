@@ -12,6 +12,7 @@ import { ConfigStore } from "./lib/orchestrator/config-store";
 import { GlobalConfigStore } from "./lib/orchestrator/global-config-store";
 import { createOpenspecPlugin, MATE_SPECS_RULE } from "./tools/setup/capabilities/openspec";
 import { findRealOpenSpec } from "../test/real-openspec";
+import { bundledCliCommand } from "./lib/openspec-cli";
 
 /**
  * Mate's OpenSpec conventions end to end against the real OpenSpec CLI: the
@@ -53,7 +54,9 @@ interface Sandbox {
 
 /** A companion seeded by Mate's own capability sync with `mate-full` selected. */
 async function makeSandbox(): Promise<Sandbox> {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "openspec-conventions-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "openspec-conventions-")),
+  );
   tempRoots.push(root);
   const companion = path.join(root, "acme-companion");
   fs.mkdirSync(companion);
@@ -73,7 +76,10 @@ async function makeSandbox(): Promise<Sandbox> {
   return {
     root,
     companion,
-    openspec: (args) => spawnSync(REAL_OPENSPEC!, args, { cwd: companion, env, encoding: "utf8" }),
+    openspec: (args) => {
+      const [command, commandArgs] = bundledCliCommand(REAL_OPENSPEC!, args);
+      return spawnSync(command, commandArgs, { cwd: companion, env, encoding: "utf8" });
+    },
   };
 }
 

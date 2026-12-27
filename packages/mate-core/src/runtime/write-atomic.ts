@@ -7,7 +7,8 @@ import { errnoCode } from "./errno";
  * Writes via a sibling temp file + `fs.rename()` so an interrupted write cannot
  * leave a half-written document behind. A reader racing this one — a Claude
  * Code session holding `~/.claude.json` open — observes the old file or the new
- * one, never a truncated one.
+ * one, never a truncated one. The exception is a file a program on Windows keeps
+ * locked, which `replaceTarget` writes in place.
  */
 export async function writeAtomic(
   target: string,
@@ -32,10 +33,76 @@ async function replaceViaTemp(
       mode === undefined ? "utf8" : { encoding: "utf8", mode },
     );
     if (exactMode && mode !== undefined) await fs.chmod(tempPath, mode);
-    await fs.rename(tempPath, target);
+    await replaceTarget(tempPath, target);
   } catch (error) {
-    await fs.rm(tempPath, { force: true }).catch(() => {});
+    if (!(error instanceof DamagedTargetError)) {
+      await fs.rm(tempPath, { force: true }).catch(() => {});
+    }
     throw error;
+  }
+}
+
+/** An in-place write failed midway: `target` is damaged, and `completeCopy` holds the new contents. */
+export class DamagedTargetError extends Error {
+  constructor(target: string, completeCopy: string, cause: unknown) {
+    super(
+      `${target} was only partly written, as another program keeps it open. Its complete new contents are in ${completeCopy}; copy them over it.`,
+      { cause },
+    );
+    this.name = "DamagedTargetError";
+  }
+}
+
+const LOCKED_TARGET = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RENAME_ATTEMPTS = 5;
+
+export interface ReplaceTargetDeps {
+  platform: NodeJS.Platform;
+  rename: (from: string, to: string) => Promise<void>;
+  copyFile: (from: string, to: string) => Promise<void>;
+  wait: (ms: number) => Promise<void>;
+}
+
+/** Read per call: Studio's browser build holds this module, and a browser has no `process`. */
+const defaultReplaceTargetDeps = (): ReplaceTargetDeps => ({
+  platform: process.platform,
+  rename: (from, to) => fs.rename(from, to),
+  copyFile: (from, to) => fs.copyFile(from, to),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+});
+
+/**
+ * Moves the written temp file `tempPath` over `target`. On Windows, where another program holding
+ * `target` open makes the rename fail, it retries briefly and then writes `target` in place, so the
+ * update lands while a reader there sees the new contents rather than keeping the old ones. When
+ * that write fails midway, `tempPath` stays and the `DamagedTargetError` names it.
+ */
+export async function replaceTarget(
+  tempPath: string,
+  target: string,
+  deps: ReplaceTargetDeps = defaultReplaceTargetDeps(),
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await deps.rename(tempPath, target);
+      return;
+    } catch (error) {
+      if (deps.platform !== "win32" || !LOCKED_TARGET.has(errnoCode(error) ?? "")) throw error;
+      if (attempt < RENAME_ATTEMPTS) {
+        await deps.wait(20 * attempt);
+        continue;
+      }
+      const before = await fs.readFile(target).catch(() => null);
+      try {
+        await deps.copyFile(tempPath, target);
+      } catch (copyError) {
+        const after = await fs.readFile(target).catch(() => null);
+        const untouched = before === null ? after === null : after !== null && before.equals(after);
+        throw untouched ? error : new DamagedTargetError(target, tempPath, copyError);
+      }
+      await fs.rm(tempPath, { force: true }).catch(() => {});
+      return;
+    }
   }
 }
 

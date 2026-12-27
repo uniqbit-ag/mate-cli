@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { releaseTerminal } from "../../lib/live-progress";
 import { isWithin } from "../../runtime/physical-path";
-import { executableInvocation } from "../../runtime/session-prepare-runner";
+import { executableInvocation, invocationEnv } from "../../runtime/session-prepare-runner";
 
 /** Rewrites a copied file's text; gets the file's base name. */
 export type MergeTransform = (fileName: string, content: string) => string;
@@ -73,7 +73,12 @@ export function installedVersionOutput(binary: string): Promise<string | null> {
     execFile(
       invocation.command,
       invocation.args,
-      { encoding: "utf8", timeout: 5_000, windowsVerbatimArguments: invocation.verbatim },
+      {
+        encoding: "utf8",
+        env: invocationEnv(invocation, process.env),
+        timeout: 5_000,
+        windowsVerbatimArguments: invocation.verbatim,
+      },
       (error, stdout) => resolve(error ? null : stdout),
     );
   });

@@ -24,7 +24,9 @@ afterEach(() => {
 });
 
 function tempRoot(): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-pending-records-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "mate-pending-records-")),
+  );
   roots.push(root);
   return root;
 }

@@ -163,7 +163,7 @@ describe("companion hub lifecycle", () => {
     expect(member.source.kind).toBe("git");
     expect(member.materializedCommit).toBeTruthy();
     expect(await fs.stat(path.join(hub, member.path, ".git")).catch(() => null)).not.toBeNull();
-    expect(git(path.join(hub, member.path), "rev-parse", "--show-toplevel")).toBe(
+    expect(path.normalize(git(path.join(hub, member.path), "rev-parse", "--show-toplevel"))).toBe(
       await fs.realpath(path.join(hub, member.path)),
     );
   });

@@ -3,7 +3,9 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
+import { writeExecutable } from "../../../../../test/executable";
 import { createTempDir } from "../../../../../test/fixtures";
+import { removeTree } from "../../../../../test/remove-tree";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
 import type { FoundAgent, launchAgent } from "../../lib/triage/launch";
 import { launchedTriageSessionDir, triageRoot } from "../../lib/triage/session";
@@ -38,7 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   while (spies.length > 0) spies.pop()?.mockRestore();
   resetActiveDistribution();
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) removeTree(root);
 });
 
 async function setup(installed: string[]) {
@@ -47,7 +49,7 @@ async function setup(installed: string[]) {
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
   for (const name of installed) {
-    fs.writeFileSync(path.join(bin, name), "#!/bin/sh\necho 1.0.0\n", { mode: 0o755 });
+    writeExecutable(bin, name, 'console.log("1.0.0");\n');
   }
   const launches: Array<Parameters<typeof launchAgent>[0]> = [];
   const deps: TriageDeps = {

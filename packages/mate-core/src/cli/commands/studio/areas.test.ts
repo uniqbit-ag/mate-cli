@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import path from "node:path";
+
 import { readSpecScopes } from "./areas";
 
 const read = (content: string) => readSpecScopes("/specs", "acme-docs", async () => content);
@@ -26,7 +28,9 @@ describe("readSpecScopes", () => {
       "/companions/acme/openspec/specs",
       "acme-checkout",
       async (filePath) => {
-        expect(filePath).toBe("/companions/acme/openspec/specs/acme-checkout/spec.md");
+        expect(filePath).toBe(
+          path.normalize("/companions/acme/openspec/specs/acme-checkout/spec.md"),
+        );
         return content;
       },
     );

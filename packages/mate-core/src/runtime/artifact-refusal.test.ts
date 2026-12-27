@@ -25,7 +25,7 @@ afterEach(() => {
  * to `repo/spec.md` — the spelling alone would collapse it into the companion.
  */
 function linkFixture() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "artifact-refusal-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "artifact-refusal-")));
   tempRoots.push(root);
   const repo = path.join(root, "repo");
   const linkHome = path.join(root, "companion");

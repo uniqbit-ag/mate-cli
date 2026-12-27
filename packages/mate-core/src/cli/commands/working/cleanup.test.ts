@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, spyOn, test } from "bun:test";
 
 import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-inventory";
@@ -27,16 +28,16 @@ function cleanupResult(
 
 function deps(overrides: Partial<WorkingCleanupCommandDeps> = {}): WorkingCleanupCommandDeps {
   return {
-    cwd: "/repo/src",
-    resolveGitRoot: async () => "/repo",
+    cwd: path.resolve("/repo/src"),
+    resolveGitRoot: async () => path.resolve("/repo"),
     resolveUmbrella: async () => null,
     localRootKind: async () => "working",
     collectInventory: async () => ({
       ...emptyInventory,
       pairings: [
         {
-          companionPath: "/companion",
-          repository: { id: "app", path: "/repo" },
+          companionPath: path.resolve("/companion"),
+          repository: { id: "app", path: path.resolve("/repo") },
           health: "ready",
           ambiguous: false,
         },
@@ -66,7 +67,9 @@ describe("runWorkingCleanupCommand", () => {
       log.mockRestore();
     }
 
-    expect(cleanupCalls).toEqual([{ repoPath: "/repo", companions: ["/companion"] }]);
+    expect(cleanupCalls).toEqual([
+      { repoPath: path.resolve("/repo"), companions: [path.resolve("/companion")] },
+    ]);
     expect(logs).toEqual(["✓ Cleaned working repository", "  Removed  .mate, git-excludes"]);
   });
 
@@ -80,7 +83,7 @@ describe("runWorkingCleanupCommand", () => {
           cleanup: async () =>
             cleanupResult({
               removed: [".mate"],
-              kept: [{ label: "git-excludes", keptFor: ["/repo-feature"] }],
+              kept: [{ label: "git-excludes", keptFor: [path.resolve("/repo-feature")] }],
             }),
         }),
       );
@@ -90,7 +93,7 @@ describe("runWorkingCleanupCommand", () => {
 
     expect(logs).toEqual([
       "✓ Cleaned working repository",
-      "  Removed  .mate\n  Kept     git-excludes (still needed by /repo-feature)",
+      `  Removed  .mate\n  Kept     git-excludes (still needed by ${path.resolve("/repo-feature")})`,
     ]);
   });
 

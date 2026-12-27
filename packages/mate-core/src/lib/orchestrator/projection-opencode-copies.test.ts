@@ -19,6 +19,7 @@ import {
   removeCompanionCopies,
   withdrawCompanionCopies,
 } from "./projection-opencode-copies";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const tempRoots: string[] = [];
 
@@ -294,8 +295,8 @@ describe("copying the companion .opencode folder", () => {
 async function readOnlyDirectory(repoPath: string, rel: string): Promise<() => Promise<void>> {
   const dir = path.join(repoPath, rel);
   await fs.mkdir(dir, { recursive: true });
-  await fs.chmod(dir, 0o555);
-  return () => fs.chmod(dir, 0o755);
+  await makeFolderUnwritable(dir);
+  return () => makeFolderWritable(dir);
 }
 
 describe("an interrupted reconcile", () => {
@@ -346,7 +347,7 @@ describe("an interrupted reconcile", () => {
     const { companionPath, repoPath } = await fixture();
     await put(companionPath, ".opencode/commands/acme.md", "acme\n");
     await reconcileCompanionCopies(repoPath, companionPath);
-    await fs.chmod(path.join(repoPath, ".opencode", "commands"), 0o555);
+    await makeFolderUnwritable(path.join(repoPath, ".opencode", "commands"));
 
     try {
       await expect(removeCompanionCopies(repoPath)).rejects.toThrow();
@@ -354,7 +355,7 @@ describe("an interrupted reconcile", () => {
       expect(await exists(path.join(repoPath, ".opencode", "commands", "acme.md"))).toBe(true);
       expect(gitStatus(repoPath)).not.toContain("acme.md");
     } finally {
-      await fs.chmod(path.join(repoPath, ".opencode", "commands"), 0o755);
+      await makeFolderWritable(path.join(repoPath, ".opencode", "commands"));
     }
   });
 });

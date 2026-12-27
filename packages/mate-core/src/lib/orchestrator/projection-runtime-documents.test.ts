@@ -26,6 +26,7 @@ import {
 } from "../../runtime/runtime-document-manifest";
 import { readWrapState } from "../../runtime/wrap-state";
 import { project, unwrapWorkingRuntimeDocuments } from "./working-repo-projection";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const tempRoots: string[] = [];
 
@@ -537,7 +538,7 @@ describe("a document write that fails", () => {
     const repoPath = await makeRepo("runtime-document-failed-write-");
     const holder = path.join(repoPath, ".opencode");
     await fs.mkdir(holder, { recursive: true });
-    await fs.chmod(holder, 0o555);
+    await makeFolderUnwritable(holder);
 
     try {
       await expect(
@@ -548,7 +549,7 @@ describe("a document write that fails", () => {
         ),
       ).rejects.toThrow();
     } finally {
-      await fs.chmod(holder, 0o755);
+      await makeFolderWritable(holder);
     }
 
     expect(await exists(path.join(holder, "opencode.json"))).toBe(false);

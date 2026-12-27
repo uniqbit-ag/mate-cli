@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { signalProcessGroup, within } from "../../../runtime/host-process";
+import { withoutCurrentFolderGuard } from "../../../runtime/windows-programs";
 import type { LiveSessions, SessionCloseReason } from "./live-sessions";
 import { tokensEqual } from "./access";
 
@@ -588,7 +589,9 @@ export class TerminalRegistry {
     } = {},
   ): Session {
     const env: Record<string, string> = {};
-    for (const [key, value] of Object.entries(this.options.env ?? process.env)) {
+    for (const [key, value] of Object.entries(
+      withoutCurrentFolderGuard(this.options.env ?? process.env),
+    )) {
       if (value !== undefined) env[key] = value;
     }
     delete env.MATE_REPO_PATH;

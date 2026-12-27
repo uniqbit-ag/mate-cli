@@ -1,3 +1,5 @@
+import { ignoreProgramsInCurrentFolder } from "@uniqbit/mate-core/mcp-host";
+
 import { defaultMcpConfigPath, loadMcpConfig } from "./config";
 import { describeProblem, readCredentials } from "./credentials";
 import { runDoctor } from "./doctor";
@@ -54,6 +56,7 @@ function refuse(message: string, redact: Redactor = (text) => text): void {
 const isHelp = (arg?: string) => arg === "--help" || arg === "-h";
 
 export async function runMcpCommand(args: string[], deps: McpCommandDeps = {}): Promise<void> {
+  ignoreProgramsInCurrentFolder();
   const [subcommand, ...rest] = args;
   if (isHelp(subcommand) || subcommand === "help" || rest.some(isHelp)) {
     process.stdout.write(`${USAGE}\n`);

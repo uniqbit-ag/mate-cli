@@ -18,6 +18,8 @@ import { createClaudePlugin } from "../providers/claude";
 import { inspectClaudePluginFolders } from "../providers/claude-plugin-folders";
 import { createOpenCodePlugin, reconcileOpenCodeContributions } from "../providers/opencode";
 import { CONTEXT_MODE_OPENCODE_GUIDANCE, createContextModePlugin } from "./context-mode";
+import { writeExecutable } from "../../../../../../test/executable";
+import { removeTree } from "../../../../../../test/remove-tree";
 
 const tempRoots: string[] = [];
 
@@ -53,10 +55,8 @@ async function makeContext(): Promise<SetupContext> {
   };
 }
 
-afterEach(async () => {
-  await Promise.all(
-    tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) removeTree(root);
 });
 
 describe("createContextModePlugin", () => {
@@ -536,7 +536,7 @@ describe("context-mode Claude preflight", () => {
   async function withNode<T>(version: string, fn: () => Promise<T>): Promise<T> {
     const bin = await fs.mkdtemp(path.join(os.tmpdir(), "mate-fake-node-"));
     tempRoots.push(bin);
-    await fs.writeFile(path.join(bin, "node"), `#!/bin/sh\necho ${version}\n`, { mode: 0o755 });
+    writeExecutable(bin, "node", `console.log(${JSON.stringify(version)});\n`);
     const previous = process.env.PATH;
     process.env.PATH = `${bin}${path.delimiter}${previous ?? ""}`;
     try {

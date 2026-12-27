@@ -25,8 +25,8 @@ let openEditorWorkspace: ReturnType<typeof mock>;
 
 beforeEach(() => {
   openEditorWorkspace = mock(async () => true);
-  workspaceOpenCommandDeps.cwd = () => "/tmp/repo-a";
-  workspaceOpenCommandDeps.findRepoRoot = async () => "/tmp/repo-a";
+  workspaceOpenCommandDeps.cwd = () => path.resolve("/tmp/repo-a");
+  workspaceOpenCommandDeps.findRepoRoot = async () => path.resolve("/tmp/repo-a");
   workspaceOpenCommandDeps.resolveProjection = () => null;
   workspaceOpenCommandDeps.getPreferredEditorCli = () => "cursor";
   workspaceOpenCommandDeps.openEditorWorkspace = openEditorWorkspace as never;
@@ -43,87 +43,103 @@ afterEach(async () => {
 
 describe("runWorkspaceOpenCommand", () => {
   test("injects the working repo and its single companion into the preferred editor", async () => {
-    workspaceOpenCommandDeps.resolveCompanions = async () => [match("/tmp/companion")];
-
-    await runWorkspaceOpenCommand();
-
-    expect(openEditorWorkspace).toHaveBeenCalledWith(["/tmp/companion"], "/tmp/repo-a", "cursor");
-  });
-
-  test("names the opened document after the repository", async () => {
-    workspaceOpenCommandDeps.resolveCompanions = async () => [match("/tmp/companion")];
-    const log = spyOn(console, "log").mockImplementation(() => {});
-
-    await runWorkspaceOpenCommand();
-
-    expect(log).toHaveBeenCalledWith(
-      `✓ Workspace: opened .${FRAMEWORK_NAME}/repo-a.mate.code-workspace in the editor`,
-    );
-  });
-
-  test("passes every Linked Companion, sorted by resolved path", async () => {
     workspaceOpenCommandDeps.resolveCompanions = async () => [
-      match("/tmp/companion-c"),
-      match("/tmp/companion-a"),
-      match("/tmp/companion-b"),
+      match(path.resolve("/tmp/companion")),
     ];
 
     await runWorkspaceOpenCommand();
 
     expect(openEditorWorkspace).toHaveBeenCalledWith(
-      ["/tmp/companion-a", "/tmp/companion-b", "/tmp/companion-c"],
-      "/tmp/repo-a",
+      [path.resolve("/tmp/companion")],
+      path.resolve("/tmp/repo-a"),
+      "cursor",
+    );
+  });
+
+  test("names the opened document after the repository", async () => {
+    workspaceOpenCommandDeps.resolveCompanions = async () => [
+      match(path.resolve("/tmp/companion")),
+    ];
+    const log = spyOn(console, "log").mockImplementation(() => {});
+
+    await runWorkspaceOpenCommand();
+
+    expect(log).toHaveBeenCalledWith(
+      `✓ Workspace: opened ${path.join(`.${FRAMEWORK_NAME}`, "repo-a.mate.code-workspace")} in the editor`,
+    );
+  });
+
+  test("passes every Linked Companion, sorted by resolved path", async () => {
+    workspaceOpenCommandDeps.resolveCompanions = async () => [
+      match(path.resolve("/tmp/companion-c")),
+      match(path.resolve("/tmp/companion-a")),
+      match(path.resolve("/tmp/companion-b")),
+    ];
+
+    await runWorkspaceOpenCommand();
+
+    expect(openEditorWorkspace).toHaveBeenCalledWith(
+      [
+        path.resolve("/tmp/companion-a"),
+        path.resolve("/tmp/companion-b"),
+        path.resolve("/tmp/companion-c"),
+      ],
+      path.resolve("/tmp/repo-a"),
       "cursor",
     );
   });
 
   test("lists the projected companion right after the repository", async () => {
     workspaceOpenCommandDeps.resolveCompanions = async () => [
-      match("/tmp/companion-a"),
-      match("/tmp/companion-b"),
-      match("/tmp/companion-c"),
+      match(path.resolve("/tmp/companion-a")),
+      match(path.resolve("/tmp/companion-b")),
+      match(path.resolve("/tmp/companion-c")),
     ];
     workspaceOpenCommandDeps.resolveProjection = () =>
-      ({ companionPath: "/tmp/companion-b" }) as never;
+      ({ companionPath: path.resolve("/tmp/companion-b") }) as never;
 
     await runWorkspaceOpenCommand();
 
     expect(openEditorWorkspace).toHaveBeenCalledWith(
-      ["/tmp/companion-b", "/tmp/companion-a", "/tmp/companion-c"],
-      "/tmp/repo-a",
+      [
+        path.resolve("/tmp/companion-b"),
+        path.resolve("/tmp/companion-a"),
+        path.resolve("/tmp/companion-c"),
+      ],
+      path.resolve("/tmp/repo-a"),
       "cursor",
     );
   });
 
   test("ignores a projected companion that no longer links the repository", async () => {
     workspaceOpenCommandDeps.resolveCompanions = async () => [
-      match("/tmp/companion-b"),
-      match("/tmp/companion-a"),
+      match(path.resolve("/tmp/companion-b")),
+      match(path.resolve("/tmp/companion-a")),
     ];
     workspaceOpenCommandDeps.resolveProjection = () =>
-      ({ companionPath: "/tmp/companion-gone" }) as never;
+      ({ companionPath: path.resolve("/tmp/companion-gone") }) as never;
 
     await runWorkspaceOpenCommand();
 
     expect(openEditorWorkspace).toHaveBeenCalledWith(
-      ["/tmp/companion-a", "/tmp/companion-b"],
-      "/tmp/repo-a",
+      [path.resolve("/tmp/companion-a"), path.resolve("/tmp/companion-b")],
+      path.resolve("/tmp/repo-a"),
       "cursor",
     );
   });
 
   test("MATE_ARTIFACT_PATH does not narrow the folder set", async () => {
-    process.env.MATE_ARTIFACT_PATH = "/tmp/companion-a";
+    process.env.MATE_ARTIFACT_PATH = path.resolve("/tmp/companion-a");
     workspaceOpenCommandDeps.resolveCompanions = async () => [
-      match("/tmp/companion-a"),
-      match("/tmp/companion-b"),
+      match(path.resolve("/tmp/companion-a")),
+      match(path.resolve("/tmp/companion-b")),
     ];
 
     await runWorkspaceOpenCommand();
 
     expect(openEditorWorkspace).toHaveBeenCalledWith(
-      ["/tmp/companion-a", "/tmp/companion-b"],
-      "/tmp/repo-a",
+      [path.resolve("/tmp/companion-a"), path.resolve("/tmp/companion-b")],
+      path.resolve("/tmp/repo-a"),
       "cursor",
     );
   });
@@ -132,8 +148,8 @@ describe("runWorkspaceOpenCommand", () => {
     const projectWorkingRepository = spyOn(projection, "projectWorkingRepository");
     const projectBestEffort = spyOn(launchAmbiguityDeps, "projectWorkingRepository");
     workspaceOpenCommandDeps.resolveCompanions = async () => [
-      match("/tmp/companion-a"),
-      match("/tmp/companion-b"),
+      match(path.resolve("/tmp/companion-a")),
+      match(path.resolve("/tmp/companion-b")),
     ];
 
     await runWorkspaceOpenCommand();
@@ -143,7 +159,9 @@ describe("runWorkspaceOpenCommand", () => {
   });
 
   test("sets exitCode 1 when the editor CLI is unavailable or the workspace file is broken", async () => {
-    workspaceOpenCommandDeps.resolveCompanions = async () => [match("/tmp/companion")];
+    workspaceOpenCommandDeps.resolveCompanions = async () => [
+      match(path.resolve("/tmp/companion")),
+    ];
     workspaceOpenCommandDeps.openEditorWorkspace = async () => false;
 
     await runWorkspaceOpenCommand();
@@ -161,14 +179,14 @@ describe("runWorkspaceOpenCommand", () => {
   describe("preparation flags", () => {
     test("dispatches flags and returns the absolute path without choosing an editor", async () => {
       workspaceOpenCommandDeps.resolveCompanions = async () => [
-        match("/work/acme-notes-b"),
-        match("/work/acme-notes-a"),
+        match(path.resolve("/work/acme-notes-b")),
+        match(path.resolve("/work/acme-notes-a")),
       ];
       workspaceOpenCommandDeps.resolveProjection = () =>
-        ({ companionPath: "/work/acme-notes-b" }) as never;
-      workspaceOpenCommandDeps.findRepoRoot = async () => "/work/acme";
+        ({ companionPath: path.resolve("/work/acme-notes-b") }) as never;
+      workspaceOpenCommandDeps.findRepoRoot = async () => path.resolve("/work/acme");
       const prepare = mock(async () => ({
-        workspacePath: "/work/acme/.mate/acme.mate.code-workspace",
+        workspacePath: path.resolve("/work/acme/.mate/acme.mate.code-workspace"),
       }));
       workspaceOpenCommandDeps.prepareEditorWorkspace = prepare;
       const preferred = mock(() => "code" as const);
@@ -178,11 +196,11 @@ describe("runWorkspaceOpenCommand", () => {
       await runCompanionCommand("open", ["--no-open", "--json"]);
 
       expect(prepare).toHaveBeenCalledWith(
-        ["/work/acme-notes-b", "/work/acme-notes-a"],
-        "/work/acme",
+        [path.resolve("/work/acme-notes-b"), path.resolve("/work/acme-notes-a")],
+        path.resolve("/work/acme"),
       );
       expect(output).toHaveBeenCalledWith({
-        workspacePath: "/work/acme/.mate/acme.mate.code-workspace",
+        workspacePath: path.resolve("/work/acme/.mate/acme.mate.code-workspace"),
       });
       expect(preferred).not.toHaveBeenCalled();
       expect(openEditorWorkspace).not.toHaveBeenCalled();
@@ -190,9 +208,11 @@ describe("runWorkspaceOpenCommand", () => {
     });
 
     test("reports preparation failure on stderr without success JSON", async () => {
-      workspaceOpenCommandDeps.resolveCompanions = async () => [match("/work/acme-notes")];
+      workspaceOpenCommandDeps.resolveCompanions = async () => [
+        match(path.resolve("/work/acme-notes")),
+      ];
       workspaceOpenCommandDeps.prepareEditorWorkspace = async () => ({
-        workspacePath: "/work/acme/.mate/acme.mate.code-workspace",
+        workspacePath: path.resolve("/work/acme/.mate/acme.mate.code-workspace"),
         error: new Error("invalid JSONC"),
       });
       const output = spyOn(jsonOutput, "writeJsonStdout").mockResolvedValue();
@@ -208,7 +228,7 @@ describe("runWorkspaceOpenCommand", () => {
 
     test("missing links fail without preparing or opening", async () => {
       workspaceOpenCommandDeps.resolveCompanions = async () => [];
-      const prepare = mock(async () => ({ workspacePath: "/work/acme" }));
+      const prepare = mock(async () => ({ workspacePath: path.resolve("/work/acme") }));
       workspaceOpenCommandDeps.prepareEditorWorkspace = prepare;
       await expect(runWorkspaceOpenCommand(["--no-open", "--json"])).rejects.toThrow(
         WorkingRepoRequiredError,
@@ -218,20 +238,22 @@ describe("runWorkspaceOpenCommand", () => {
     });
 
     test("supports human preparation and JSON editor-open output", async () => {
-      workspaceOpenCommandDeps.resolveCompanions = async () => [match("/work/acme-notes")];
-      workspaceOpenCommandDeps.findRepoRoot = async () => "/work/acme";
+      workspaceOpenCommandDeps.resolveCompanions = async () => [
+        match(path.resolve("/work/acme-notes")),
+      ];
+      workspaceOpenCommandDeps.findRepoRoot = async () => path.resolve("/work/acme");
       workspaceOpenCommandDeps.prepareEditorWorkspace = async () => ({
-        workspacePath: "/work/acme/.mate/acme.mate.code-workspace",
+        workspacePath: path.resolve("/work/acme/.mate/acme.mate.code-workspace"),
       });
       await runWorkspaceOpenCommand(["--no-open"]);
       expect(console.log).toHaveBeenCalledWith(
-        "✓ Workspace: prepared .mate/acme.mate.code-workspace",
+        `✓ Workspace: prepared ${path.join(".mate", "acme.mate.code-workspace")}`,
       );
       const output = spyOn(jsonOutput, "writeJsonStdout").mockResolvedValue();
       await runWorkspaceOpenCommand(["--json"]);
       expect(openEditorWorkspace).toHaveBeenCalledTimes(1);
       expect(output).toHaveBeenCalledWith({
-        workspacePath: "/work/acme/.mate/acme.mate.code-workspace",
+        workspacePath: path.resolve("/work/acme/.mate/acme.mate.code-workspace"),
       });
     });
   });

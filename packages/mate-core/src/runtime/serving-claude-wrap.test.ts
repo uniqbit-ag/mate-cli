@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 function tempRoot(): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "serving-wrap-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "serving-wrap-")));
   roots.push(root);
   return root;
 }
@@ -70,19 +70,23 @@ describe("servingClaudeWrapRoot", () => {
     expect(servingClaudeWrapRoot(mirrored, "darwin")).toBe(mirrored);
   });
 
-  test.skipIf(asRoot)("a main worktree Mate cannot write does not serve", () => {
-    const root = tempRoot();
-    const main = initRepo(path.join(root, "acme"));
-    const sibling = addWorktree(main, path.join(root, "acme-fix"));
-    fs.chmodSync(main, 0o555);
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(asRoot || process.platform === "win32")(
+    "a main worktree Mate cannot write does not serve",
+    () => {
+      const root = tempRoot();
+      const main = initRepo(path.join(root, "acme"));
+      const sibling = addWorktree(main, path.join(root, "acme-fix"));
+      fs.chmodSync(main, 0o555);
 
-    try {
-      expect(otherServingClaudeWrapRoot(sibling, "darwin")).toBeNull();
-      expect(servingClaudeWrapRoot(sibling, "darwin")).toBe(sibling);
-    } finally {
-      fs.chmodSync(main, 0o755);
-    }
-  });
+      try {
+        expect(otherServingClaudeWrapRoot(sibling, "darwin")).toBeNull();
+        expect(servingClaudeWrapRoot(sibling, "darwin")).toBe(sibling);
+      } finally {
+        fs.chmodSync(main, 0o755);
+      }
+    },
+  );
 
   test("a writable main worktree serves", () => {
     const root = tempRoot();

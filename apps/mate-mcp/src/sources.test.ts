@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
@@ -140,7 +141,7 @@ function fileForge(forgeRoot: string): McpForgeConfig {
   return {
     id: "acme-gitlab",
     kind: "gitlab",
-    url: `file://${forgeRoot}`,
+    url: pathToFileURL(forgeRoot).href,
     tokenEnv: "ACME_GITLAB_TOKEN",
     refreshMinutes: 15,
   };

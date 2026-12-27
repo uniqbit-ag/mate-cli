@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { addWorktree, git, initRepo } from "../../../test/git-checkouts";
 import { runUnwrapCommand } from "../../cli/commands/unwrap";
 import { FRAMEWORK_NAME } from "../../framework";
-import { manifestPath } from "../../runtime/runtime-document-manifest";
+import { claudeProjectKeys, manifestPath } from "../../runtime/runtime-document-manifest";
 import { LEGACY_TOKENSAVE_CLAUDE_MD_MARKER } from "../../tools/setup/retired-capabilities";
 import { reconcileWorkingRepoCopyExcludes } from "../../tools/setup/working-repo-local-state";
 import { GlobalConfigStore } from "./global-config-store";
@@ -214,7 +214,7 @@ describe("a forged region in the user Claude config", () => {
     const projects = async () =>
       (JSON.parse(await fs.readFile(localConfig, "utf8")) as { projects: Record<string, unknown> })
         .projects;
-    const own = path.resolve(fixture.repository.path);
+    const own = claudeProjectKeys(path.resolve(fixture.repository.path))[0]!;
 
     expect((await wrap(fixture, ["claude"])).kind).not.toBe("failed");
     expect((await projects())["/x/acme-other"]).toEqual(other);

@@ -7,6 +7,9 @@ import fs from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 
+// Windows starts a bare name from the current folder before PATH, unless this variable exists.
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath ??= "mate";
+
 // stripTypeScriptTypes emits an ExperimentalWarning; hooks must keep stderr
 // clean because Claude Code surfaces it to the user on non-zero exits.
 const emitWarning = process.emitWarning;

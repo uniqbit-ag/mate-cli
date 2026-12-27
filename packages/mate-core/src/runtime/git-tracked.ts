@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { gitEnvironment } from "./companion-git";
+import { installedProgram } from "./windows-programs";
 
 const execFileAsync = promisify(execFile);
 
@@ -37,7 +38,7 @@ function lsFiles(repoPath: string, ...relativePaths: string[]) {
 export async function gitTracks(repoPath: string, relativePath: string): Promise<boolean> {
   try {
     const { args, options } = lsFiles(repoPath, relativePath);
-    const { stdout } = await execFileAsync("git", args, options);
+    const { stdout } = await execFileAsync(installedProgram("git"), args, options);
     return listed(stdout, options.cwd, relativePath);
   } catch {
     return false;
@@ -48,7 +49,7 @@ export async function gitTracks(repoPath: string, relativePath: string): Promise
 export async function gitTrackedUnder(repoPath: string, paths: string[]): Promise<string[]> {
   try {
     const { args, options } = lsFiles(repoPath, ...paths);
-    const { stdout } = await execFileAsync("git", args, options);
+    const { stdout } = await execFileAsync(installedProgram("git"), args, options);
     return stdout.split("\0").filter(Boolean);
   } catch {
     return [];
@@ -58,7 +59,10 @@ export async function gitTrackedUnder(repoPath: string, paths: string[]): Promis
 export function gitTracksSync(repoPath: string, relativePath: string): boolean {
   try {
     const { args, options } = lsFiles(repoPath, relativePath);
-    const stdout = execFileSync("git", args, { ...options, stdio: ["ignore", "pipe", "ignore"] });
+    const stdout = execFileSync(installedProgram("git"), args, {
+      ...options,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     return listed(stdout, options.cwd, relativePath);
   } catch {
     return false;

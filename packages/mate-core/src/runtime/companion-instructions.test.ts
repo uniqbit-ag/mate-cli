@@ -828,9 +828,9 @@ describe("buildCompanionInstructions budget", () => {
     expect(delivered).toContain("## Rule 1\n\n- Rule 1 text.");
     const lastLine = delivered.split("\n").at(-2)!;
     expect(lastLine).toMatch(
-      /^Sections not included here: Rule \d+, .* and \d+ more\. Full text: /,
+      /^Sections not included here: Rule \d+(?:, .*)? and \d+ more\. Full text: /,
     );
-    expect(lastLine.length).toBeLessThan(600);
+    expect(lastLine.replaceAll(dir, "").length).toBeLessThan(500);
     expect(result.kind === "available" && result.omitted.length).toBeGreaterThan(300);
   });
 
@@ -920,8 +920,9 @@ describe("buildCompanionInstructions availability", () => {
 
   test("reads both files through its deps, guard and line endings included", () => {
     const files: Record<string, string> = {
-      "/acme/AGENTS.md": `${MANAGED_BLOCK}\r\n\r\n## Git\r\n\r\n- Rebase.\r\n`,
-      "/acme/CLAUDE.md": `@AGENTS.md\n${managedBlock("acme-plugin", "## Acme\n\nAcme block body.")}\n`,
+      [path.normalize("/acme/AGENTS.md")]: `${MANAGED_BLOCK}\r\n\r\n## Git\r\n\r\n- Rebase.\r\n`,
+      [path.normalize("/acme/CLAUDE.md")]:
+        `@AGENTS.md\n${managedBlock("acme-plugin", "## Acme\n\nAcme block body.")}\n`,
     };
     const deps = {
       isFile: (file: string) => file in files,
@@ -941,7 +942,7 @@ describe("buildCompanionInstructions availability", () => {
     expect(companionClaudeMdHasOwnText("/acme", deps)).toBe(false);
     expect(buildCompanionInstructions(input, { ...deps, isFile: () => false })).toEqual({
       kind: "unavailable",
-      source: "/acme/AGENTS.md",
+      source: path.normalize("/acme/AGENTS.md"),
       reason: "is not a regular file",
     });
     const denied = Object.assign(new Error("denied"), { code: "EACCES" });
@@ -954,7 +955,7 @@ describe("buildCompanionInstructions availability", () => {
       }),
     ).toEqual({
       kind: "unavailable",
-      source: "/acme/AGENTS.md",
+      source: path.normalize("/acme/AGENTS.md"),
       reason: "could not be read (EACCES)",
     });
   });

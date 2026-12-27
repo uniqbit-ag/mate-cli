@@ -8,6 +8,7 @@ import {
   isTransientRemoteFailure,
   type NetworkGitResult,
 } from "../../../../runtime/companion-git";
+import { realpathSync } from "../../../../runtime/real-path";
 
 export interface RebaseResult {
   ok: boolean;
@@ -95,7 +96,7 @@ function remoteFailureDetail(result: NetworkGitResult): string {
 
 function resolvedPath(candidate: string): string {
   try {
-    return fs.realpathSync(candidate);
+    return realpathSync(candidate);
   } catch {
     return path.resolve(candidate);
   }

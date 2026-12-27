@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { writeExecutable } from "../../../test/executable";
 import { runLayerScan } from "../scripts/verify-image";
 
 let scratch: string;
@@ -17,19 +18,22 @@ afterEach(() => {
 });
 
 function tar(args: string[]): void {
-  const result = spawnSync("tar", args, { encoding: "utf8" });
+  const result = spawnSync("tar", args, { cwd: scratch, encoding: "utf8" });
   if (result.status !== 0) throw new Error(result.stderr);
 }
 
-function layer(name: string, files: string[], options: { gzip?: boolean } = {}): string {
+function layer(
+  name: string,
+  files: string[],
+  options: { gzip?: boolean; content?: string } = {},
+): string {
   const root = path.join(scratch, `${name}-root`);
   for (const file of files) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), "x");
+    fs.writeFileSync(path.join(root, file), options.content ?? "x");
   }
-  const blob = path.join(scratch, "archive", "blobs", "sha256", name);
-  fs.mkdirSync(path.dirname(blob), { recursive: true });
-  tar([options.gzip ? "-czf" : "-cf", blob, "-C", root, "."]);
+  fs.mkdirSync(path.join(scratch, "archive", "blobs", "sha256"), { recursive: true });
+  tar([options.gzip ? "-czf" : "-cf", `archive/blobs/sha256/${name}`, "-C", `${name}-root`, "."]);
   return `blobs/sha256/${name}`;
 }
 
@@ -38,14 +42,15 @@ function fakeRuntime(manifest: string | null): string {
   fs.mkdirSync(archiveDir, { recursive: true });
   if (manifest !== null) fs.writeFileSync(path.join(archiveDir, "manifest.json"), manifest);
   const archive = path.join(scratch, "saved.tar");
-  tar(["-cf", archive, "-C", archiveDir, ...fs.readdirSync(archiveDir)]);
-  const runtime = path.join(scratch, "runtime");
-  fs.writeFileSync(
-    runtime,
-    `#!/bin/sh\n[ "$1" = save ] && [ "$2" = --output ] || exit 2\ncp '${archive}' "$3"\n`,
+  tar(["-cf", "saved.tar", "-C", "archive", ...fs.readdirSync(archiveDir)]);
+  return writeExecutable(
+    scratch,
+    "runtime",
+    `const [command, option, output] = process.argv.slice(2);
+if (command !== "save" || option !== "--output") process.exit(2);
+require("node:fs").copyFileSync(${JSON.stringify(archive)}, output);
+`,
   );
-  fs.chmodSync(runtime, 0o755);
-  return runtime;
 }
 
 function scan(runtime: string) {
@@ -73,6 +78,42 @@ describe("runLayerScan", () => {
     expect(check.detail).not.toContain("notes.txt");
   });
 
+  test("passes npm's own config, which the Node base image ships", () => {
+    const base = layer("aaa", ["usr/local/lib/node_modules/npm/.npmrc", "usr/bin/node"]);
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: [base] }])));
+
+    expect(check.ok).toBe(true);
+  });
+
+  test.each(["//acme.test/:_authToken=acme", "_auth = acme", "//acme.test/:_password=acme"])(
+    "finds a credential in npm's own config: %s",
+    (content) => {
+      const file = "usr/local/lib/node_modules/npm/.npmrc";
+      const base = layer("aaa", [file], { content: `; acme\n${content}\n` });
+      const check = scan(fakeRuntime(JSON.stringify([{ Layers: [base] }])));
+
+      expect(check.ok).toBe(false);
+      expect(check.detail).toContain(file);
+      expect(check.detail).not.toContain(content);
+    },
+  );
+
+  test("finds every other .npmrc, also beside or inside npm's package", () => {
+    const base = layer("aaa", ["usr/local/lib/node_modules/npm/.npmrc"]);
+    const ours = layer("bbb", [
+      "root/.npmrc",
+      "usr/local/lib/node_modules/acme/.npmrc",
+      "usr/local/lib/node_modules/npm/sub/.npmrc",
+    ]);
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: [base, ours] }])));
+
+    expect(check.ok).toBe(false);
+    expect(check.detail).not.toContain("usr/local/lib/node_modules/npm/.npmrc");
+    expect(check.detail).toContain("root/.npmrc");
+    expect(check.detail).toContain("usr/local/lib/node_modules/acme/.npmrc");
+    expect(check.detail).toContain("usr/local/lib/node_modules/npm/sub/.npmrc");
+  });
+
   test("passes an image whose layers hold no credential files", () => {
     const first = layer("aaa", ["usr/bin/acme"]);
     const second = layer("bbb", ["home/acme/notes.txt"], { gzip: true });
@@ -93,9 +134,13 @@ describe("runLayerScan", () => {
   });
 
   test("fails when the image cannot be saved", () => {
-    const runtime = path.join(scratch, "runtime");
-    fs.writeFileSync(runtime, "#!/bin/sh\necho 'no such image' >&2\nexit 1\n");
-    fs.chmodSync(runtime, 0o755);
-    expect(scan(runtime).ok).toBe(false);
+    const runtime = writeExecutable(
+      scratch,
+      "runtime",
+      'console.error("no such image");\nprocess.exit(1);\n',
+    );
+    const check = scan(runtime);
+    expect(check.ok).toBe(false);
+    expect(check.detail).toContain("no such image");
   });
 });

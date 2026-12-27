@@ -25,11 +25,12 @@ export function isolatedTestEnv(
   for (const file of ["update-state-uniqbit-mate.yaml", "update-state-uniqbit-mate-canary.yaml"]) {
     fs.writeFileSync(path.join(home, ".mate", file), noUpdateAvailable);
   }
+  // Git for Windows turns `core.autocrlf` on in its system configuration.
   // No auto-maintenance: its detached process can recreate `.git` after a test deletes the clone.
   fs.writeFileSync(
     path.join(home, ".gitconfig"),
     "[user]\n\tname = Mate Tests\n\temail = tests@example.invalid\n[init]\n\tdefaultBranch = main\n" +
-      "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
+      "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[core]\n\tautocrlf = false\n",
   );
 
   const env: NodeJS.ProcessEnv = {

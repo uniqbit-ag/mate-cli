@@ -35,6 +35,7 @@ import {
   stopClaude,
   stopOpenCode,
   prepareWorkspace,
+  WINDOWS_SHELL,
   worksetBranchNames,
   type BackgroundStart,
 } from "./mate";
@@ -92,6 +93,10 @@ function openSessionTerminal(
     name: terminalName(session),
     cwd: session.cwd,
     env: EDITOR_SESSION_ENV,
+    ...(process.platform === "win32" && {
+      shellPath: WINDOWS_SHELL.path,
+      shellArgs: [...WINDOWS_SHELL.args],
+    }),
   });
   terminal.show();
   terminal.sendText(command);

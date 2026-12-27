@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 import { addWorktree, git, initRepo } from "../../../test/git-checkouts";
 import { createTempDir } from "../../../../../test/fixtures";
 import {
@@ -275,27 +276,30 @@ describe("the exclude-file writer", () => {
   test("a failed write leaves the previous file", async () => {
     const { main, excludePath } = await makeClone();
     await fs.writeFile(excludePath, "*.log\n", "utf8");
-    await fs.chmod(path.dirname(excludePath), 0o555);
+    await makeFolderUnwritable(path.dirname(excludePath));
 
     try {
       await expect(editExcludeFile(main, (lines) => [...lines, "/acme/"])).rejects.toThrow();
     } finally {
-      await fs.chmod(path.dirname(excludePath), 0o755);
+      await makeFolderWritable(path.dirname(excludePath));
     }
     expect(await fs.readFile(excludePath, "utf8")).toBe("*.log\n");
   });
-  test("a file it cannot read fails the edit and keeps its lines", async () => {
-    const { main, excludePath } = await makeClone();
-    await fs.writeFile(excludePath, "*.log\n", "utf8");
-    await fs.chmod(excludePath, 0o000);
+  test.skipIf(process.platform === "win32")(
+    "a file it cannot read fails the edit and keeps its lines",
+    async () => {
+      const { main, excludePath } = await makeClone();
+      await fs.writeFile(excludePath, "*.log\n", "utf8");
+      await fs.chmod(excludePath, 0o000);
 
-    try {
-      await expect(addExcludeLine(main, "/acme/")).rejects.toThrow();
-    } finally {
-      await fs.chmod(excludePath, 0o644);
-    }
-    expect(await fs.readFile(excludePath, "utf8")).toBe("*.log\n");
-  });
+      try {
+        await expect(addExcludeLine(main, "/acme/")).rejects.toThrow();
+      } finally {
+        await fs.chmod(excludePath, 0o644);
+      }
+      expect(await fs.readFile(excludePath, "utf8")).toBe("*.log\n");
+    },
+  );
 
   test("a read-only file is refused", async () => {
     const { main, excludePath } = await makeClone();
@@ -322,7 +326,7 @@ describe("the exclude-file writer", () => {
 
     expect((await fs.lstat(excludePath)).isSymbolicLink()).toBe(true);
     expect(await fs.readFile(target, "utf8")).toBe("*.log\n/acme/\n");
-    expect((await fs.stat(target)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect((await fs.stat(target)).mode & 0o777).toBe(0o600);
   });
 });
 

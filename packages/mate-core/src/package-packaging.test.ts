@@ -30,7 +30,8 @@ describe("published core package", () => {
 
     const extracted = path.join(root, "extracted");
     await fs.mkdir(extracted);
-    const unpack = spawnSync("tar", ["-xzf", path.join(root, tarball!), "-C", extracted], {
+    const unpack = spawnSync("tar", ["-xzf", tarball!, "-C", path.relative(root, extracted)], {
+      cwd: root,
       encoding: "utf8",
     });
     expect(unpack.status).toBe(0);
@@ -39,7 +40,7 @@ describe("published core package", () => {
       const wrapperPath = path.join(extracted, "package", "wrappers", "bin", name);
       const stat = await fs.stat(wrapperPath);
       expect(stat.isFile()).toBe(true);
-      expect(stat.mode & 0o111).toBeGreaterThan(0);
+      if (process.platform !== "win32") expect(stat.mode & 0o111).toBeGreaterThan(0);
     }
 
     for (const entry of [

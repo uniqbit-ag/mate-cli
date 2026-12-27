@@ -37,7 +37,8 @@ beforeAll(async () => {
   // shims exactly as an installed package would.
   const extracted = path.join(root, "node_modules", "@acme");
   await fs.mkdir(extracted, { recursive: true });
-  const unpack = spawnSync("tar", ["-xzf", path.join(root, tarball!), "-C", extracted], {
+  const unpack = spawnSync("tar", ["-xzf", tarball!, "-C", path.relative(root, extracted)], {
+    cwd: root,
     encoding: "utf8",
   });
   expect(unpack.status).toBe(0);
@@ -164,7 +165,7 @@ describe("packed Claude plugin", () => {
     ]) {
       const stat = await fs.stat(path.join(pluginRoot, "hooks", shim));
       expect(stat.isFile()).toBe(true);
-      expect(stat.mode & 0o111).toBeGreaterThan(0);
+      if (process.platform !== "win32") expect(stat.mode & 0o111).toBeGreaterThan(0);
     }
     // The turn shim's state folder module, loaded without ts-loader.
     expect(

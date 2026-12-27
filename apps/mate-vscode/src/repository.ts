@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { gitProgram } from "./git-program";
 import {
   parseWorktrees,
   worksetBranchTest,
@@ -40,7 +41,7 @@ function linkRegistryPath(folder: string): string {
 /** Raw config, not `remote get-url`, so `insteadOf` rewrites keep Mate's identity. */
 async function rawOriginId(checkout: string): Promise<string | null> {
   try {
-    const { stdout } = await run("git", ["config", "--get", "remote.origin.url"], {
+    const { stdout } = await run(gitProgram(), ["config", "--get", "remote.origin.url"], {
       cwd: checkout,
     });
     return repositoryIdOf(stdout);
@@ -91,8 +92,9 @@ export async function resolveRepository(
 ): Promise<WindowRepository | null> {
   if (!folder) return null;
   try {
-    const { stdout } = await run("git", ["rev-parse", "--show-toplevel"], { cwd: folder });
-    const root = stdout.trim();
+    const { stdout } = await run(gitProgram(), ["rev-parse", "--show-toplevel"], { cwd: folder });
+    // Git for Windows prints the root with forward slashes; mate and VS Code name it with backslashes.
+    const root = stdout.trim() && path.normalize(stdout.trim());
     if (root) return { kind: "checkout", root };
   } catch {}
   return umbrellaAt(await fs.realpath(folder).catch(() => folder));
@@ -190,7 +192,9 @@ export async function listWorktrees(
   repoRoot: string,
   isWorksetBranch: IsWorksetBranch = worksetBranchTest(),
 ): Promise<Worktree[]> {
-  const { stdout } = await run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
+  const { stdout } = await run(gitProgram(), ["worktree", "list", "--porcelain"], {
+    cwd: repoRoot,
+  });
   return parseWorktrees(stdout, isWorksetBranch);
 }
 
@@ -218,7 +222,7 @@ export function repositoryId(repoRoot: string): Promise<string | null> {
 export async function defaultBranch(repoRoot: string): Promise<string> {
   try {
     const { stdout } = await run(
-      "git",
+      gitProgram(),
       ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
       { cwd: repoRoot },
     );

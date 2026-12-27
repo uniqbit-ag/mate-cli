@@ -97,8 +97,12 @@ describe("the recipe itself", () => {
       const isArg = from.startsWith("${");
       expect(isArg, `FROM ${from} is not a build argument`).toBe(true);
     }
-    expect(dockerfile).toContain(`ARG NODE_IMAGE=node@${inputs.base_images.node!.digest}`);
-    expect(dockerfile).toContain(`ARG BUN_IMAGE=oven/bun@${inputs.base_images.bun!.digest}`);
+    expect(dockerfile).toContain(
+      `ARG NODE_IMAGE=docker.io/library/node@${inputs.base_images.node!.digest}`,
+    );
+    expect(dockerfile).toContain(
+      `ARG BUN_IMAGE=docker.io/oven/bun@${inputs.base_images.bun!.digest}`,
+    );
   });
 
   test("installs Mate from the published package rather than the working tree", () => {

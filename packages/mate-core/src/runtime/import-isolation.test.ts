@@ -42,7 +42,7 @@ function collectTransitiveModules(entry: string): Set<string> {
 }
 
 function relative(files: Iterable<string>): string[] {
-  return [...files].map((file) => path.relative(SRC_ROOT, file));
+  return [...files].map((file) => path.relative(SRC_ROOT, file).replaceAll(path.sep, "/"));
 }
 
 describe("runtime subpath import isolation", () => {

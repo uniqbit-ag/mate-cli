@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 
 import { resolveCompanionRuntime } from "./env";
 import { isCapabilityEnabled, readCompanionPolicy } from "./policy";
+import { installedProgram } from "./windows-programs";
 
 /**
  * Claude Code's worktree guard refuses git behind a launcher, so `rtk git` fails
@@ -20,7 +21,7 @@ const REWRITE_TIMEOUT_MS = 1_000;
  * exits 1; the exit code is ignored. A missing binary or a timeout answers null.
  */
 function rtkRewrite(command: string): string | null {
-  const result = spawnSync("rtk", ["rewrite", command], {
+  const result = spawnSync(installedProgram("rtk"), ["rewrite", command], {
     encoding: "utf8",
     timeout: REWRITE_TIMEOUT_MS,
     stdio: ["ignore", "pipe", "ignore"],

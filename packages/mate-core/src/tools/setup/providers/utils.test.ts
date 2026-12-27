@@ -10,7 +10,7 @@ describe("package-owned wrappers", () => {
     const wrapperPath = path.join(getWrapperBinPath(), name);
     const stat = await fs.stat(wrapperPath);
     expect(stat.isFile()).toBe(true);
-    expect(stat.mode & 0o111).toBeGreaterThan(0);
+    if (process.platform !== "win32") expect(stat.mode & 0o111).toBeGreaterThan(0);
 
     const content = await fs.readFile(wrapperPath, "utf8");
     expect(content).toContain("MATE_ARTIFACT_PATH");

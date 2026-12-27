@@ -9,7 +9,7 @@ import { currentBranch } from "./current-branch";
 let root: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-current-branch-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-current-branch-")));
 });
 
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));

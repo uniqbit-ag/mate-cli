@@ -7,13 +7,16 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  bundledCliCommand,
   locateOpenSpec,
   OPENSPEC_ENV,
   openSpecCliDeps,
   resolveOpenSpec,
   runOpenSpec,
 } from "./openspec-cli";
+import { writeExecutable as writeProgram } from "../../../../test/executable";
 
+const GIT_BASH = process.platform === "win32" ? Bun.which("bash") : null;
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const SOURCE_WRAPPERS = path.join(PACKAGE_ROOT, "wrappers");
 const OPENSPEC_PACKAGE = path.join("node_modules", "@fission-ai", "openspec");
@@ -28,7 +31,7 @@ afterEach(() => {
 });
 
 function makeTempDir(prefix: string): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   tempRoots.push(dir);
   return dir;
 }
@@ -48,15 +51,18 @@ function installOpenSpec(dir: string, version = "9.9.9"): string {
     JSON.stringify({ name: "@fission-ai/openspec", version, exports: { ".": "./dist/index.js" } }),
   );
   fs.writeFileSync(path.join(pkg, "dist", "index.js"), "");
-  return writeExecutable(path.join(pkg, "bin", "openspec.js"), ['echo "$0"']);
+  const bin = path.join(pkg, "bin", "openspec.js");
+  fs.mkdirSync(path.dirname(bin), { recursive: true });
+  fs.writeFileSync(bin, "#!/usr/bin/env node\nconsole.log(__filename);\n", { mode: 0o755 });
+  return bin;
 }
 
 function resolveFrom(coreRoot: string): (id: string) => string {
   return createRequire(path.join(coreRoot, "src", "lib", "openspec-cli.ts")).resolve;
 }
 
-function stubCli(lines: string[]): void {
-  const bin = writeExecutable(path.join(makeTempDir("acme-openspec-stub-"), "openspec"), lines);
+function stubCli(source: string): void {
+  const bin = writeProgram(makeTempDir("acme-openspec-stub-"), "openspec", source);
   openSpecCliDeps.locate = () => ({ bin });
 }
 
@@ -70,7 +76,7 @@ describe("resolveOpenSpec", () => {
 
     expect(path.basename(location.bin)).toBe("openspec.js");
     expect(location.version).toBe(manifest.dependencies["@fission-ai/openspec"]);
-    const printed = execFileSync(location.bin, ["--version"], {
+    const printed = execFileSync(...bundledCliCommand(location.bin, ["--version"]), {
       encoding: "utf8",
       env: { ...process.env, ...OPENSPEC_ENV },
     });
@@ -130,7 +136,9 @@ describe("the wrapper and Mate resolve the same CLI", () => {
     const inherited = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !key.startsWith("MATE_")),
     );
-    const result = spawnSync(path.join(coreRoot, "wrappers", "bin", "openspec"), ["list"], {
+    const wrapper = path.join(coreRoot, "wrappers", "bin", "openspec");
+    const [command, args] = GIT_BASH ? [GIT_BASH, [wrapper, "list"]] : [wrapper, ["list"]];
+    const result = spawnSync(command, args, {
       cwd: companion,
       encoding: "utf8",
       env: { ...inherited, MATE_ARTIFACT_PATH: companion },
@@ -165,12 +173,15 @@ describe("locateOpenSpec", () => {
 
 describe("runOpenSpec", () => {
   test("merges OPENSPEC_ENV over the process environment and captures output", async () => {
-    stubCli([
-      'echo "cwd=$PWD args=$*"',
-      'echo "telemetry=$OPENSPEC_TELEMETRY update=$OPENSPEC_NO_UPDATE_CHECK path=${PATH:+set}"',
-      'echo "oops" >&2',
-      "exit 3",
-    ]);
+    stubCli(
+      [
+        "console.log(`cwd=${process.cwd()} args=${process.argv.slice(2).join(' ')}`);",
+        "const { OPENSPEC_TELEMETRY: telemetry, OPENSPEC_NO_UPDATE_CHECK: update, PATH: found } = process.env;",
+        "console.log(`telemetry=${telemetry} update=${update} path=${found ? 'set' : ''}`);",
+        "console.error('oops');",
+        "process.exit(3);",
+      ].join("\n"),
+    );
     const cwd = makeTempDir("acme-openspec-cwd-");
 
     const run = await runOpenSpec(["list", "--json"], { cwd });
@@ -183,7 +194,7 @@ describe("runOpenSpec", () => {
   });
 
   test("returns only Mate's own messages when the output is inherited", async () => {
-    stubCli(['echo "to the terminal"']);
+    stubCli('console.log("to the terminal");');
 
     const run = await runOpenSpec(["list"], { cwd: os.tmpdir(), stdio: "inherit" });
 
@@ -191,7 +202,7 @@ describe("runOpenSpec", () => {
   });
 
   test("kills a child that outlives its timeout", async () => {
-    stubCli(["exec sleep 5"]);
+    stubCli("setTimeout(() => {}, 5000);");
 
     const run = await runOpenSpec(["list"], { cwd: os.tmpdir(), timeout: 100 });
 

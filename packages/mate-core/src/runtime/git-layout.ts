@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { realpathSync } from "./real-path";
 
 /**
  * `main`: `.git` is a folder. `linked`: a worktree whose Git folder names a
@@ -18,7 +19,7 @@ export interface GitLayout {
 
 export function realPath(candidate: string): string {
   try {
-    return fs.realpathSync(candidate);
+    return realpathSync(candidate);
   } catch {
     return path.resolve(candidate);
   }

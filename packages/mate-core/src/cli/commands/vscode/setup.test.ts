@@ -286,7 +286,7 @@ describe("mate vscode setup", () => {
   test("--vsix is passed to the editor", async () => {
     const { deps, installs } = setupDeps({ code: "/bin/code" });
     await run(["--vsix", "/acme/local.vsix"], deps);
-    expect(installs).toEqual(["/bin/code /acme/local.vsix"]);
+    expect(installs).toEqual([`/bin/code ${path.resolve("/acme/local.vsix")}`]);
   });
 
   test("a download failure exits non-zero", async () => {

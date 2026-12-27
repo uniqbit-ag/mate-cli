@@ -179,7 +179,7 @@ describe("a background OpenCode launch", () => {
     await adapter.prepareLaunch(context, ["--bg"]);
     const [server] = calls;
     expect(server?.repositoryId).toBe("acme/app");
-    expect(server?.cwd).toBe("/tmp/app");
+    expect(server?.cwd).toBe(path.resolve("/tmp/app"));
     expect(server?.version).toBe("2.1.4");
     expect(JSON.parse(server?.env.MATE_GUIDANCE_JSON ?? "{}").version).toBe(1);
     expect(server?.env.OPENCODE_PASSWORD).toBeUndefined();
