@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { gitEnvironment } from "../../runtime/companion-git";
 import { frameworkConfigPath } from "../../runtime/framework";
 import { ConfigStore, readCompanionConfig } from "../orchestrator/config-store";
 import type { CapabilityConfig, TicketFormat } from "../orchestrator/types";
@@ -305,7 +306,10 @@ export interface WorkingRepoGit {
 export function workingRepoGit(repoPath: string): WorkingRepoGit {
   const run = async (...args: string[]): Promise<string | null> => {
     try {
-      const { stdout } = await execFileAsync("git", args, { cwd: repoPath });
+      const { stdout } = await execFileAsync("git", args, {
+        cwd: repoPath,
+        env: gitEnvironment(),
+      });
       return stdout.trim();
     } catch {
       return null;

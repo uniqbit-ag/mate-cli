@@ -10,6 +10,7 @@ import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repositor
 import { extractRepoName } from "../artifact/extract-repo-name";
 import { success } from "../../output";
 import { print } from "../../print";
+import { gitEnvironment } from "../../../runtime/companion-git";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
@@ -22,7 +23,7 @@ export interface WorkingLinkDeps {
 
 async function gitOutput(cwd: string, args: string[]): Promise<string | null> {
   try {
-    return (await execFileAsync("git", args, { cwd })).stdout.trim();
+    return (await execFileAsync("git", args, { cwd, env: gitEnvironment() })).stdout.trim();
   } catch {
     return null;
   }

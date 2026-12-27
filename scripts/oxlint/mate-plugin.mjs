@@ -220,9 +220,42 @@ const noInlineRegExpEscape = {
   },
 };
 
+const SPAWNS_GIT = /^(?:spawn|execFile)/;
+
+const calleeName = ({ callee }) =>
+  callee.type === "MemberExpression" && !callee.computed ? callee.property.name : callee.name;
+
+const mayCarryEnv = (options) =>
+  options !== undefined &&
+  (options.type === "ObjectExpression"
+    ? options.properties.some(
+        (property) => property.type === "SpreadElement" || property.key.name === "env",
+      )
+    : !/^(?:Array|Function|ArrowFunction)Expression$/.test(options.type));
+
+const gitEnvironmentRule = {
+  meta: { type: "problem" },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const [program, args, options] = node.arguments;
+        if (program?.type !== "Literal" || program.value !== "git") return;
+        if (!SPAWNS_GIT.test(calleeName(node) ?? "")) return;
+        if (mayCarryEnv(args?.type === "ObjectExpression" ? args : options)) return;
+        context.report({
+          node,
+          message:
+            "Pass env: gitEnvironment() from runtime/companion-git: an inherited GIT_DIR, as in a Git hook, points git at another repository than cwd.",
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "mate" },
   rules: {
+    "git-environment": gitEnvironmentRule,
     "no-inline-containment": noInlineContainment,
     "no-inline-error-message": noInlineErrorMessage,
     "no-inline-optional-read": noInlineOptionalRead,
