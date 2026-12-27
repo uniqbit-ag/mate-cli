@@ -8,6 +8,7 @@ import { makeProductRepo, productEnvironment, PRODUCT } from "../../../../test/p
 import {
   changeLocally,
   makeStagingFixture,
+  mergedYaml,
   type StagingFixture,
 } from "../../../../test/staging-fixture";
 import { researchType } from "../../../../test/research-type";
@@ -150,6 +151,78 @@ describe("discoverSubmitted", () => {
           ],
         },
       ]);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("settlement against the scopes", () => {
+  const scopes = (...repositories: string[]): string =>
+    `---\nscopes:\n${repositories.map((repository) => `  - repository: ${repository}\n    area: .\n`).join("")}---\n`;
+  const delivered = (repository: string, branch: string): string =>
+    `  - repository: ${repository}\n    branch: ${branch}\n${mergedYaml}`;
+
+  test.each([
+    {
+      name: "a repository dropped from the proposal but left in the tasks",
+      files: {
+        "proposal.md": scopes("acme/product"),
+        "tasks.md": scopes("acme/product", "acme/web"),
+      },
+      deliveries: [delivered("acme/product", "workset/acme-login")],
+      group: { group: "acme_product/workset/acme-login", publishable: true },
+      missing: [],
+    },
+    {
+      name: "tasks alone, whose branches differ",
+      files: { "tasks.md": scopes("acme/web", "acme/product") },
+      deliveries: [
+        delivered("acme/product", "workset/acme-login"),
+        delivered("acme/web", "workset/acme-web"),
+      ],
+      group: { group: "acme_product/workset/acme-login", publishable: true },
+      missing: [],
+    },
+    {
+      name: "a second repository in the proposal",
+      files: { "proposal.md": scopes("acme/product", "acme/web") },
+      deliveries: [delivered("acme/product", "workset/acme-login")],
+      group: { publishable: false },
+      missing: ["acme/web"],
+    },
+    {
+      name: "a second repository in a legacy frontmatter delta",
+      files: {
+        "proposal.md": scopes("acme/product"),
+        "specs/acme/spec.md": scopes("acme/web"),
+      },
+      deliveries: [delivered("acme/product", "workset/acme-login")],
+      group: { publishable: false },
+      missing: ["acme/web"],
+    },
+  ])(
+    "$name",
+    async ({ files, deliveries, group, missing }) => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-mine");
+      const change = path.join(companion, "openspec", "changes", "acme-login");
+      const contents = {
+        ...files,
+        "delivery.yaml": `version: 1\nchange: acme-login\nstate: submitted\ndeliveries:\n${deliveries.join("")}`,
+      };
+      for (const [file, text] of Object.entries(contents)) {
+        fs.mkdirSync(path.dirname(path.join(change, file)), { recursive: true });
+        fs.writeFileSync(path.join(change, file), text);
+      }
+      const [submission] = await submitGroups(companion, ["acme-login"], {
+        tmpRoot: fixture.root,
+        stateHome: path.join(fixture.root, "home"),
+      });
+      expect(submission?.status).toBe("pushed");
+
+      const found = await discover(fixture, fixture.clone("acme-other"));
+
+      expect(found.groups).toMatchObject([{ ...group, changes: [{ delivery: { missing } }] }]);
     },
     TIMEOUT,
   );

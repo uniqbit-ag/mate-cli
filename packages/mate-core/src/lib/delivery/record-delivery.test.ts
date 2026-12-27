@@ -879,6 +879,21 @@ describe("recordDelivery in an Umbrella Repository", () => {
     ]);
   });
 
+  test("a child only the tasks name takes an edit", async () => {
+    await fs.writeFile(
+      path.join(changeDir("x"), "tasks.md"),
+      `---\nscopes:\n  - repository: ${APP}\n    area: .\n---\n`,
+    );
+    await run(
+      { changes: ["x"], edit: { delivery: { branch: "change/x", direct: false } } },
+      {},
+      umbrella(),
+    );
+    expect((await written("x"))?.deliveries).toEqual([
+      expect.objectContaining({ repository: APP, branch: "change/x" }),
+    ]);
+  });
+
   test("an edit scoped to two children is refused naming both", async () => {
     await scope(APP, LIB);
     const outcome = await run(
