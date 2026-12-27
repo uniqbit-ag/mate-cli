@@ -164,6 +164,25 @@ describe("changeProgress", () => {
     });
   });
 
+  it("leaves a skipped artifact out of the plan", () => {
+    const skipping = artifacts.map((artifact) =>
+      artifact.id === "specs" ? { ...artifact, status: "skipped" } : artifact,
+    );
+    expect(changeProgress(change({ artifacts: skipping, totalTasks: 16 }))).toEqual({
+      done: 1,
+      total: 3,
+      unit: "artifacts",
+    });
+    const planned = skipping.map((artifact) =>
+      artifact.id === "specs" ? artifact : { ...artifact, status: "done" },
+    );
+    expect(changeProgress(change({ artifacts: planned, totalTasks: 16 }))).toEqual({
+      done: 0,
+      total: 16,
+      unit: "tasks",
+    });
+  });
+
   it("counts tasks from the first completed task on", () => {
     expect(changeProgress(change({ artifacts, completedTasks: 12, totalTasks: 20 }))).toEqual({
       done: 12,

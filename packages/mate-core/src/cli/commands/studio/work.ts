@@ -27,7 +27,6 @@ import {
   deriveWorksetStage,
   editedLeftoverProblem,
   memberProblem,
-  type WorksetTurn,
 } from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
@@ -45,6 +44,7 @@ import {
 import { sameMembers, updateClaim } from "../../../lib/workset/transactions";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { pendingSubmittedChanges } from "../../../runtime/pending-records";
+import { companionHasOpenSpec } from "../../../runtime/policy";
 import { promptsFor, type PromptTarget, promptTargetsFor, WORK_ACTIONS } from "./actions";
 import type { StudioSkillInventory } from "./mate-inventory";
 import type { StudioChange, StudioShippedChange } from "./payload";
@@ -95,9 +95,9 @@ export interface WorkInput {
   ticketFormat?: string;
 }
 
-function needsPerson(card: WorkCard, turn: WorksetTurn): boolean {
-  if (card.bucket !== "local") return false;
-  if (card.done) return turn === "human";
+function needsPerson(card: WorkCard, { stage, stageProblem }: WorkFacts): boolean {
+  if (card.bucket !== "local" || stageProblem) return false;
+  if (card.done) return stage.turn === "human";
   return ["human-review", "merge-wait", "publish"].includes(card.stage);
 }
 
@@ -144,6 +144,7 @@ function wantedOffers(facts: WorkFacts): WantedOffer[] {
 }
 
 function offersFor(
+  companionPath: string,
   wanted: readonly WantedOffer[],
   { skills, allowedAgents }: WorkInput,
 ): { offers: WorkLaunchOffer[]; problems: string[] } {
@@ -164,10 +165,13 @@ function offersFor(
       });
     }
   }
-  const someInstalled = WORK_ACTIONS.some(({ skill }) => targetsOf(skill).length > 0);
+  const namesLacking =
+    lacking.size > 0 &&
+    WORK_ACTIONS.some(({ skill }) => targetsOf(skill).length > 0) &&
+    companionHasOpenSpec(companionPath);
   return {
     offers,
-    problems: someInstalled
+    problems: namesLacking
       ? [...lacking].map(
           (skill) =>
             `the agents this companion allows lack the ${skill} skill; run \`mate companion setup\` in the companion with the openspec capability selected to install it, then reload`,
@@ -189,7 +193,7 @@ async function startableOffers(
     })),
   );
   const startable = wanted.filter(({ problems }) => problems.length === 0);
-  const { offers, problems } = offersFor(startable, input);
+  const { offers, problems } = offersFor(companionPath, startable, input);
   return {
     offers,
     blocked: wanted.length > 0 && startable.length === 0,
@@ -294,7 +298,10 @@ async function readWorkModel(
       });
       const unread =
         !ownership.sharing.remoteOnly &&
-        activeMembers(entry).some((name) => !changeFacts.has(name));
+        (activeMembers(entry).some((name) => !changeFacts.has(name)) ||
+          entry.members.some(
+            (member) => member.kind === "archived" && !inventory.declared.has(member.name),
+          ));
       facts.set(entry.id, {
         inventory: entry,
         stage,
@@ -336,7 +343,7 @@ async function assembleWork(
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
         offers,
-        needsYou: needsPerson(card, facts.stage.turn),
+        needsYou: needsPerson(card, facts),
       };
     }),
   );

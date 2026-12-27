@@ -190,7 +190,8 @@ export function workActionRefusalOf(
       if (!context.gitBacked) return conflict("the companion is not a Git repository");
       if (declaredOnly) return conflict(DECLARED_ONLY);
       if (!hasChanges) return conflict("Scratchpad ideas are not shared; propose the change first");
-      if (COMPLETED.has(stage)) return conflict(facts.stageProblem ?? SUBMITTED);
+      if (facts.stageProblem) return conflict(facts.stageProblem);
+      if (COMPLETED.has(stage)) return conflict(SUBMITTED);
       if (sharing.presence === "shared" && sharing.sync === "in-sync") {
         return conflict("already shared with no local changes");
       }

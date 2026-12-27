@@ -11,7 +11,7 @@ import {
   writeChange,
 } from "../../../../../../test/workset-git";
 import { createStudioAccess } from "./access";
-import type { StudioChange, StudioCompanionPayload } from "./payload";
+import type { StudioChange, StudioCompanionPayload, StudioShippedChange } from "./payload";
 import { companionDigest } from "./selection";
 import { createStudioFetch } from "./server";
 import type { StudioApp } from "./studio-app";
@@ -528,6 +528,39 @@ describe("manual continuation", () => {
         members: card.memberNames,
       }),
     ).toMatchObject({ ok: false, reason: expect.stringContaining("its stage is unknown") });
+  });
+
+  test("published work says its stage is unknown while the changes are unreadable", async () => {
+    write(companion, "openspec/changes/archive/2026-12-21-acme-login/proposal.md", "# Acme\n");
+    idea("acme-login");
+    const cardWith = async (input: { shipped: StudioShippedChange[]; changesProblem?: string }) => {
+      const work = createWorkServices({
+        inputFor: async () => ({ allowedAgents: ["claude"], changes: [], ...input }),
+      });
+      return (await work.work(companion)).cards[0]!;
+    };
+    const shipped = [{ anchor: "2026-12-21-acme-login" } as StudioShippedChange];
+    expect(await cardWith({ shipped })).toMatchObject({ done: true, diagnostics: [] });
+    expect(await cardWith({ shipped: [], changesProblem: "openspec list failed" })).toMatchObject({
+      offers: [],
+      needsYou: false,
+      diagnostics: [expect.stringContaining("its stage is unknown")],
+    });
+  });
+
+  test("a companion without openspec gets no missing-skill problem", async () => {
+    write(
+      companion,
+      ".mate/config/framework.yaml",
+      "allowedAgents: [claude]\ncapabilities:\n  - name: rtk\n",
+    );
+    fs.rmSync(path.join(companion, ".claude/skills/mate-propose-change"), { recursive: true });
+    const handler = handlerFor();
+    await act(handler, { action: "capture", text: "Acme audit log." });
+    const card = (await handler.services.work(digest)).cards[0]!;
+    expect(card.offers.map((offer) => offer.action)).toEqual(["explore-workset"]);
+    expect(card.diagnostics).toEqual([]);
+    handler.close();
   });
 
   test("a card names the one skill its prompt lacks", async () => {

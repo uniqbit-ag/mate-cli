@@ -156,6 +156,18 @@ describe("the change panel follows the companion", () => {
     page.unmount();
   });
 
+  it("says that a change skips its specs", async () => {
+    const { doc, page } = await mount({
+      ...review,
+      artifacts: review.artifacts.map((artifact) =>
+        artifact.id === "specs" ? { ...artifact, status: "skipped" } : artifact,
+      ),
+    });
+    expect(row(doc, "specs").textContent).toContain("skipped");
+    expect(row(doc, "design").textContent).toContain("not yet");
+    page.unmount();
+  });
+
   it("re-renders the open artifact when it changes and says when it is removed", async () => {
     const { doc, page } = await mount();
     await act(async () => row(doc, "proposal").click());
