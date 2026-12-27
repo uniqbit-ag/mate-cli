@@ -146,9 +146,9 @@ it without a text editor. A companion that still keeps its servers under
   and keeps your edits, and you choose to load the file or to overwrite it.
 - **Changes apply at the next sync or launch.** A save writes `mcp.yaml`, and
   touches `framework.yaml` only to raise `engines.mate` or to remove a section
-  it moves. The next sync or managed launch writes the servers
-  into `.mcp.json` and `.opencode/opencode.json`, for the base set plus the
-  audience `MATE_AUDIENCE` selects.
+  it moves. The next sync or managed launch writes the base servers, and only
+  those, into `.mcp.json` and `.opencode/opencode.json`. The servers an audience
+  adds reach only managed Claude launches with that audience in `MATE_AUDIENCE`.
 
 ## Prompts instead of a terminal
 
