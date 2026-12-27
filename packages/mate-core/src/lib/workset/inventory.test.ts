@@ -1,6 +1,10 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
-import { buildInventory } from "./inventory";
+import { buildInventory, readWorkInventory } from "./inventory";
 import type { WorksetRecord } from "./record";
 
 const record = (id: string, changes: string[] = [], extra: Partial<WorksetRecord> = {}) => ({
@@ -135,5 +139,25 @@ describe("the Work inventory", () => {
       archiveAnchors: [],
     });
     expect(inventory.worksets.map((entry) => entry.actionable)).toEqual([false, false]);
+  });
+
+  test("a change scoped only by its tasks is work in those repositories", async () => {
+    const companion = fs.mkdtempSync(path.join(os.tmpdir(), "acme-inventory-"));
+    try {
+      const change = path.join(companion, "openspec", "changes", "acme-fix");
+      fs.mkdirSync(change, { recursive: true });
+      fs.writeFileSync(
+        path.join(change, "tasks.md"),
+        "---\nscopes:\n  - repository: acme/web\n    area: .\n---\n",
+      );
+
+      const { worksets } = await readWorkInventory(companion);
+
+      expect(worksets).toMatchObject([
+        { id: "acme-fix", diagnostics: [], record: { repositories: ["acme/web"] } },
+      ]);
+    } finally {
+      fs.rmSync(companion, { recursive: true, force: true });
+    }
   });
 });

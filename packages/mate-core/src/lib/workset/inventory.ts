@@ -6,7 +6,7 @@ import {
   changesDirOf,
   parseAnchor,
 } from "../change-layout";
-import { scopedRepositories } from "../openspec-scopes";
+import { workingRepositories } from "../openspec-scopes";
 import {
   activeLinks,
   type ChangeLinks,
@@ -223,7 +223,7 @@ export async function readWorkInventory(
       try {
         return {
           name,
-          repositories: await scopedRepositories(path.join(changesDirOf(companionPath), name)),
+          repositories: await workingRepositories(path.join(changesDirOf(companionPath), name)),
         };
       } catch {
         return { name, repositories: null };

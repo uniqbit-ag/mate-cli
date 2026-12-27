@@ -29,7 +29,7 @@ import {
 } from "../delivery/resolve-branch";
 import { repositoryPath } from "../delivery/remote";
 import { loadSubmitPaths, type SubmitType } from "../delivery/staging/registry";
-import { scopedRepositories } from "../openspec-scopes";
+import { workingRepositories } from "../openspec-scopes";
 import { readWorkflow } from "../workflow/declaration";
 import { attendedLockOptions } from "../orchestrator/companion-git-sync";
 import { readCompanionConfig } from "../orchestrator/config-store";
@@ -496,7 +496,7 @@ async function changeTarget(
     const record = await findWorkset(companionPath, resolution.id);
     return record ?? [`no valid Workset ${resolution.id}`];
   }
-  const scoped = await scopedRepositories(location.dir);
+  const scoped = await workingRepositories(location.dir);
   if (scoped.length > 0) return { id: resolution.id, repositories: scoped };
   if (!type) return [`change ${change} names no repository in its scopes`];
   const repositories = await currentRepository(companionPath, git, cwd);

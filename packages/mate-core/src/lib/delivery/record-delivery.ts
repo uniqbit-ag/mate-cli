@@ -12,7 +12,7 @@ import {
   OPENSPEC_CHANGE_LAYOUT,
   type ChangeLocation,
 } from "../change-layout";
-import { scopedRepositories } from "../openspec-scopes";
+import { workingRepositories } from "../openspec-scopes";
 import { companionRelative, typesOf, type DeliveryEnvironment } from "./environment";
 import type { SubmitType } from "./staging/registry";
 import {
@@ -221,7 +221,7 @@ async function scopedChildren(
 ): Promise<string[]> {
   const scoped: string[] = [];
   for (const { dir } of located) {
-    for (const repository of await scopedRepositories(dir)) {
+    for (const repository of await workingRepositories(dir)) {
       const child = children.find((entry) => sameRepository(entry, repository));
       if (child && !scoped.includes(child)) scoped.push(child);
     }

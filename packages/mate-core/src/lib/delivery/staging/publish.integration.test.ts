@@ -52,9 +52,10 @@ async function submit(
   fixture: StagingFixture,
   companion: string,
   name: string,
-  options: ChangeOptions & { specBase?: string },
+  options: ChangeOptions & { specBase?: string; tasks?: string },
 ): Promise<void> {
-  proposeLocally(fixture, companion, name, { ...options, state: "submitted" });
+  const change = proposeLocally(fixture, companion, name, { ...options, state: "submitted" });
+  if (options.tasks !== undefined) fs.writeFileSync(path.join(change, "tasks.md"), options.tasks);
   const [submission] = await submitGroups(companion, [name], {
     tmpRoot: fixture.root,
     stateHome: path.join(fixture.root, `home-${path.basename(companion)}`),
@@ -318,6 +319,27 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         fs.readFileSync(path.join(mine, "openspec", "specs", "widget", "spec.md"), "utf8"),
       ).toContain("Widget logs in");
       git(mine, "pull", "-q", "--ff-only");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a repository only the tasks name does not hold a merged change back",
+    async () => {
+      const fixture = await setup();
+      const mine = fixture.clone("acme-mine");
+      await submit(fixture, mine, "acme-login", {
+        branch: "workset/acme-login",
+        merged: true,
+        deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
+        tasks:
+          "---\ntype: change-tasks\nchange: acme-login\nscopes:\n  - repository: org/repository\n    area: path/to/area\n---\n\n## 1. Work\n\n- [x] 1.1 Build\n",
+      });
+
+      const result = await publishSubmitted(fixture.clone("acme-theirs"), LOGIN, deps(fixture));
+
+      expect(result.message).toContain(`Published ${LOGIN}`);
+      expect(result).toMatchObject({ status: "ok", changes: ["acme-login"] });
     },
     TIMEOUT,
   );

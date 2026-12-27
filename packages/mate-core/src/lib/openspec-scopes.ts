@@ -68,20 +68,32 @@ async function readOrEmpty(file: string): Promise<string> {
   }
 }
 
-/**
- * Repositories a change directory (active or archived) declares in its proposal and tasks
- * frontmatter and delta `scopes`, deduplicated case-insensitively, first spelling kept.
- */
-export async function scopedRepositories(changeDir: string): Promise<string[]> {
-  const sources = [
-    await readOrEmpty(path.join(changeDir, "proposal.md")),
-    await readOrEmpty(path.join(changeDir, "tasks.md")),
-    ...(await Promise.all((await specFiles(path.join(changeDir, "specs"))).map(readOrEmpty))),
-  ];
+function repositoriesIn(sources: readonly string[]): string[] {
   const seen = new Map<string, string>();
   for (const pair of sources.flatMap(parseScopes)) {
     const key = pair.repository.toLowerCase();
     if (!seen.has(key)) seen.set(key, pair.repository);
   }
   return [...seen.values()];
+}
+
+/**
+ * Repositories a change directory (active or archived) must deliver to: those its proposal
+ * frontmatter and delta `scopes` name, deduplicated case-insensitively, first spelling kept.
+ */
+export async function scopedRepositories(changeDir: string): Promise<string[]> {
+  return repositoriesIn([
+    await readOrEmpty(path.join(changeDir, "proposal.md")),
+    ...(await Promise.all((await specFiles(path.join(changeDir, "specs"))).map(readOrEmpty))),
+  ]);
+}
+
+/**
+ * Repositories to work in for a change: its {@link scopedRepositories}, or, when it names none,
+ * those of its `tasks.md` scopes. Never a requirement for publication.
+ */
+export async function workingRepositories(changeDir: string): Promise<string[]> {
+  const scoped = await scopedRepositories(changeDir);
+  if (scoped.length > 0) return scoped;
+  return repositoriesIn([await readOrEmpty(path.join(changeDir, "tasks.md"))]);
 }

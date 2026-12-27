@@ -107,6 +107,18 @@ describe("delivery Workset resolution", () => {
     expect((await resolveWorksetOf(companion, "acme-login", "acme/api")).id).toBe("acme-login");
     expect((await resolveWorksetOf(companion, "acme-form", "acme/web")).id).toBe("acme-login");
   });
+
+  test("a change scoped only by its tasks does not collide with another repository's Workset", async () => {
+    const dir = path.join(companion, "openspec", "changes", "acme-login");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "tasks.md"),
+      "---\nscopes:\n  - repository: acme/api\n    area: .\n---\n",
+    );
+    workset("acme-login", ["acme-form"]);
+    expect((await resolveWorksetOf(companion, "acme-login")).id).toBe("acme-login");
+    expect((await resolveWorksetOf(companion, "acme-form", "acme/web")).id).toBe("acme-login");
+  });
 });
 
 describe("the record", () => {
