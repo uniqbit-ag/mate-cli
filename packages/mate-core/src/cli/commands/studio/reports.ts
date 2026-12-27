@@ -26,7 +26,7 @@ export function publishableReport(report: { title: unknown; html: unknown }): {
   if (Buffer.byteLength(html) > PUBLISH_LIMITS.htmlBytes) {
     throw new Error("the report exceeds the size limit of 10 MiB");
   }
-  return { title: title.slice(0, PUBLISH_LIMITS.titleLength), html };
+  return { title: [...title].slice(0, PUBLISH_LIMITS.titleLength).join(""), html };
 }
 
 /** What listings expose: no paths, no content. */

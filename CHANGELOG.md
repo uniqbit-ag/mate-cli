@@ -15,7 +15,7 @@
 
 - The appliance image `mate-appliance` and its setup are gone. Published images stay available but get no updates. Run `mate studio serve` instead, behind a proxy with TLS when others need to reach it.
 - `bun run appliance:local` and its `down`, `reset` and `logs` are gone. To remove a leftover local appliance with its volumes, which hold its agent logins and its companion checkout: run `docker compose --file apps/mate-container/.local/compose.yaml down --volumes` (or `podman compose`) in the repository root, and delete `apps/mate-container/.local/` only after that succeeds.
-- **`mate studio serve --profile` is gone** and refused as an unknown option. Engineering and Analysis are both always offered, and Chat only on a Studio that listens on localhost alone.
+- **`mate studio serve --profile` is gone** and refused as an unknown option, with a hint to remove it. Engineering and Analysis are both always offered, and Chat only on a Studio that listens on localhost alone.
 - `@uniqbit/mate-core/studio` no longer exports `modePolicy`, `effectiveMode`, `STUDIO_PROFILES`, `StudioModePolicy` and `StudioProfile`. `StudioServices.modePolicy` is now `offers`, of type `StudioOffers`.
 
 ### Studio can always save (breaking)

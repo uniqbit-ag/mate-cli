@@ -1088,6 +1088,8 @@ describe("release trust anchors", () => {
       "/.github/workflows/release.yml",
       "/.github/allowed_signers",
       "/publish.sh",
+      "/release-packs.json",
+      "/scripts/release-packs.ts",
     ]) {
       expect(codeowners).toMatch(new RegExp(`^${file.replaceAll(".", "\\.")}\\s+@\\S+`, "m"));
     }

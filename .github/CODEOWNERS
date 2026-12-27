@@ -2,3 +2,5 @@
 /.github/allowed_signers @timosg @exilhanseat
 /.github/CODEOWNERS @timosg @exilhanseat
 /publish.sh @timosg @exilhanseat
+/release-packs.json @timosg @exilhanseat
+/scripts/release-packs.ts @timosg @exilhanseat

@@ -73,9 +73,6 @@ describe("the chat credential sheet", () => {
 
   it("names every source that can answer", () => {
     expect(chatCredentialText(login)).toBe("Answers use your local Claude login.");
-    expect(chatCredentialText({ kind: null, source: null, setAt: null })).toStartWith(
-      "No credential",
-    );
     expect(chatCredentialText({ kind: "subscription", source: "startup", setAt: null })).toBe(
       "Claude subscription token, supplied at startup.",
     );

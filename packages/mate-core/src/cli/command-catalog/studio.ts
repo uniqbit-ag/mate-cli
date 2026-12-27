@@ -38,6 +38,9 @@ export const studioCommands: readonly CommandHelp[] = [
       ["--no-git", "Plugin services launch without the companion Git sync"],
     ],
     retiredOptions: RETIRED_TERMINAL_OPTIONS,
+    insteadOf: {
+      "--profile": "Remove it: Studio always offers both Engineering and Analysis.",
+    },
     notes: ["MATE_STUDIO_TOKEN sets the token without showing it in the command."],
   },
 ];

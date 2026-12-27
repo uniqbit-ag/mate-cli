@@ -84,10 +84,10 @@ describe("hosted report publishing", () => {
       const limit = 10 * 1024 * 1024;
       const tooLarge = "ä".repeat(limit / 2) + "x";
       await expect(h.publish({ title: "T", html: tooLarge })).rejects.toThrow("size limit");
-      const { id } = await h.publish({ title: "t".repeat(300), html: "x".repeat(limit) });
+      const { id } = await h.publish({ title: "🚀".repeat(300), html: "x".repeat(limit) });
       const listed = await fetch(listUrl(h.origin), { headers: { cookie: h.cookie } });
       expect(((await listed.json()) as { reports: unknown[] }).reports).toEqual([
-        expect.objectContaining({ id, title: "t".repeat(200) }),
+        expect.objectContaining({ id, title: "🚀".repeat(200) }),
       ]);
     } finally {
       await h.server.stop();

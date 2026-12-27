@@ -32,10 +32,7 @@ export function createChatCredentials(
   const store = new CredentialStore(options.file ?? chatCredentialFile(), startup);
   return {
     auth: () => store.current() ?? "login",
-    status() {
-      const status = store.status();
-      return status.source === null ? { ...status, source: "login" } : status;
-    },
+    status: () => store.status(),
     set: (credential) => store.set(credential),
     clear: () => store.clear(),
   };

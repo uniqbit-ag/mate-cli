@@ -322,7 +322,10 @@ describe("parseStudioServeArgs", () => {
     const recorded = recording();
     await expect(
       runStudioCommand(["serve", "--port", "4180", "--profile", "appliance"], recorded.deps),
-    ).rejects.toThrow("Unknown option: --profile");
+    ).rejects.toMatchObject({
+      message: "Unknown option: --profile",
+      hint: expect.stringContaining("Remove it"),
+    });
     expect(recorded.served).toEqual([]);
   });
 
