@@ -49,7 +49,7 @@ function deps(overrides: Partial<CompanionPayloadDeps> = {}): CompanionPayloadDe
             schemaName: "acme-v1",
             planningHome: { root: "/companions/acme" },
             artifacts: [
-              { id: "brief", status: "done" },
+              { id: "brief", status: "done", outputPath: "docs/brief.md" },
               { id: "tasks", status: "pending" },
             ],
           },
@@ -139,7 +139,7 @@ describe("assembleCompanionPayload", () => {
         lastModified: "2026-01-02T00:00:00Z",
         schemaName: "acme-v1",
         artifacts: [
-          { id: "brief", status: "done" },
+          { id: "brief", status: "done", outputPath: "docs/brief.md" },
           { id: "tasks", status: "pending" },
         ],
         valid: false,

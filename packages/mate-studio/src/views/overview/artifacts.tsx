@@ -152,6 +152,17 @@ function artifactNote(artifact: {
   return artifact.folder ? "per capability" : "read";
 }
 
+function artifactPath(dir: string, artifact: StudioChange["artifacts"][number]) {
+  if (artifact.path !== undefined) return artifact.path;
+  if (artifact.id === "specs") return `${dir}/specs`;
+  const output = artifact.outputPath ?? `${artifact.id}.md`;
+  if (!/\.(md|markdown)$/i.test(output) || /^(?:\/|[a-z]:)|[\\*?[{}]|[!@+]\(/i.test(output))
+    return null;
+  const parts = output.split("/").filter((part) => part && part !== ".");
+  if (!parts.length || parts.includes("..")) return null;
+  return `${dir}/${parts.join("/")}`;
+}
+
 export function Artifacts({
   change,
   companion,
@@ -164,25 +175,33 @@ export function Artifacts({
   onRead: (path: string) => void;
 }) {
   const dir = changeDir(change);
-  const listing = useQuery({
-    ...vaultChildrenQuery(companion ?? "", dir),
-    enabled: companion !== undefined,
+  const rows = change.artifacts.map((artifact) => {
+    const path = artifactPath(dir, artifact);
+    const parent =
+      path && artifact.path === undefined ? path.slice(0, path.lastIndexOf("/")) : null;
+    return { artifact, path, parent };
+  });
+  const parents = [...new Set(rows.flatMap(({ parent }) => (parent ? [parent] : [])))];
+  const listings = useQueries({
+    queries:
+      companion === undefined ? [] : parents.map((parent) => vaultChildrenQuery(companion, parent)),
   });
   if (change.artifacts.length === 0)
     return <p className="m-0 text-sm text-muted">No artifacts yet.</p>;
-  const files = listing.data ? new Set(listing.data.entries.map((entry) => entry.name)) : null;
   return (
     <ul className="m-0 -mx-2 grid list-none gap-0.5 p-0">
-      {change.artifacts.map((artifact) => {
+      {rows.map(({ artifact, path, parent }) => {
         const declared = artifact.path !== undefined;
         const folder =
           artifact.path === undefined ? artifact.id === "specs" : artifact.path.endsWith("/");
-        const done =
-          files && !declared
-            ? files.has(folder ? artifact.id : `${artifact.id}.md`)
-            : artifact.status === "done";
-        const readable = (done || declared) && companion !== undefined;
-        const path = artifact.path ?? `${dir}/${artifact.id}.md`;
+        const listing = parent ? listings[parents.indexOf(parent)] : undefined;
+        const done = listing?.isSuccess
+          ? listing.data.entries.some(
+              (entry) => entry.path === path && entry.kind === (folder ? "directory" : "file"),
+            )
+          : artifact.status === "done";
+        const readable = path !== null && (done || declared) && companion !== undefined;
+        const revised = path !== null && changed.has(path);
         return (
           <li key={artifact.id}>
             <button
@@ -190,21 +209,23 @@ export function Artifacts({
               className={ITEM}
               disabled={!readable || folder}
               data-artifact={artifact.id}
-              data-changed={changed.has(path) ? "" : undefined}
-              onClick={() => onRead(path)}
+              data-changed={revised ? "" : undefined}
+              onClick={path === null ? undefined : () => onRead(path)}
             >
               {declared ? null : <Check done={done} />}
               <span className={done || declared ? "text-text" : "text-muted"}>{artifact.id}</span>
-              {changed.has(path) ? (
+              {revised ? (
                 CHANGED
               ) : (
                 <span className="ml-auto text-xs text-muted">
-                  {artifactNote({
-                    declared,
-                    done,
-                    folder,
-                    skipped: artifact.status === "skipped",
-                  })}
+                  {path === null && done
+                    ? "done"
+                    : artifactNote({
+                        declared,
+                        done,
+                        folder,
+                        skipped: artifact.status === "skipped",
+                      })}
                 </span>
               )}
               {readable && !folder ? <Icon name="right" className="text-muted" /> : null}

@@ -65,6 +65,7 @@ import { readWorkflowTopology, type WorkflowTopology } from "./topology";
 
 export interface StudioChangeArtifact {
   id: string;
+  outputPath?: string;
   status?: string;
   /**
    * Its companion-relative file, for a change OpenSpec does not describe: a review its type
@@ -587,6 +588,7 @@ export async function assembleCompanionPayload(
         ? (changeStatus?.artifacts ?? []).map((artifact) => ({
             id: artifact.id,
             ...(artifact.status === undefined ? {} : { status: artifact.status }),
+            ...(artifact.outputPath === undefined ? {} : { outputPath: artifact.outputPath }),
           }))
         : (subject.artifacts ?? []).map((artifact) => ({ id: artifact.id, path: artifact.path })),
       ...(listed.has(name) ? validationOf(validationItems, name, "change") : {}),
