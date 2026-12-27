@@ -1,5 +1,8 @@
 name: CI
 
+# `completion-windows` is separate, because PowerShell and Git Bash need a
+# Windows runner. It tests only shell completion, when its files changed.
+#
 # mate-cli's integration/e2e suite stays out: it drives a TTY through `expect`,
 # which the ubuntu-latest runner image does not ship.
 on:
@@ -58,6 +61,7 @@ jobs:
               - "apps/docs/**"
               - "README.md"
               - "packages/mate-core/src/cli/usage.ts"
+              - "packages/mate-core/src/cli/command-catalog/**"
               - "packages/mate-core/src/tools/setup/mate.ts"
               - ".github/workflows/ci.yml"
 
@@ -113,7 +117,12 @@ jobs:
         if: steps.changes.outputs.docs == 'true'
         run: bun run docs:check
 
+      - name: Install the shells that completion is tested in
+        run: sudo apt-get update && sudo apt-get install --yes zsh fish
+
       - name: Test mate-core
+        env:
+          TEST_REQUIRED_SHELLS: bash,zsh,fish,pwsh
         run: bun run --filter @uniqbit/mate-core test
 
       - name: Test mate-mcp
@@ -127,3 +136,50 @@ jobs:
 
       - name: Test mate-studio
         run: bun run --cwd packages/mate-studio test
+
+  completion-windows:
+    name: completion-windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      LEFTHOOK: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            completion:
+              - "packages/mate-core/src/cli/completion/**"
+              - "packages/mate-core/src/cli/command-catalog/**"
+              - "packages/mate-core/src/cli/commands/completion*"
+              - "packages/mate-core/src/lib/shell-startup-file*"
+              - "packages/mate-core/test/completion-shells.ts"
+              - "test/**"
+              - ".github/workflows/ci.yml"
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.changes.outputs.completion == 'true'
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        if: steps.changes.outputs.completion == 'true'
+        run: bun install --frozen-lockfile
+
+      # `shell: bash` puts Git Bash before the WSL launcher that Windows also names bash.
+      - name: Test shell completion
+        if: steps.changes.outputs.completion == 'true'
+        shell: bash
+        working-directory: packages/mate-core
+        env:
+          TEST_REQUIRED_SHELLS: bash,pwsh,powershell
+        run: >-
+          bun run test --
+          src/cli/completion
+          src/cli/commands/completion.test.ts
+          src/cli/commands/completion-session.test.ts
+          src/lib/shell-startup-file.test.ts

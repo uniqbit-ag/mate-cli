@@ -40,6 +40,8 @@ export interface RuntimeDirectoryTargets {
   /** The interpreter running this CLI, written into the launcher. */
   execPath: string;
   cliEntry: string;
+  /** Shell completion scripts as path and content; absent targets leave the files as they are. */
+  completionScripts?: readonly { file: string; content: string }[];
 }
 
 export interface RuntimeDirectoryRefresh {
@@ -74,7 +76,7 @@ export function stableInterpreterPath(
   return execPath;
 }
 
-function currentRuntimeDirectoryTargets(): RuntimeDirectoryTargets {
+export function currentRuntimeDirectoryTargets(): RuntimeDirectoryTargets {
   return {
     pluginRoot: getOpenCodePluginRoot(),
     claudePluginRoot: getClaudePluginRoot(),
@@ -137,11 +139,14 @@ async function writeLauncher(
   launcherPath: string,
   targets: RuntimeDirectoryTargets,
 ): Promise<boolean> {
-  const next = launcherContent(targets, process.platform);
-  const existing = await fs.readFile(launcherPath, "utf8").catch(() => null);
+  return writeChanged(launcherPath, launcherContent(targets, process.platform), 0o755);
+}
+
+async function writeChanged(file: string, next: string, mode?: number): Promise<boolean> {
+  const existing = await fs.readFile(file, "utf8").catch(() => null);
   if (existing === next) return false;
-  await fs.mkdir(path.dirname(launcherPath), { recursive: true });
-  await writeAtomic(launcherPath, next, 0o755);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await writeAtomic(file, next, mode);
   return true;
 }
 
@@ -204,8 +209,10 @@ export async function refreshRuntimeDirectory(
   if (await pointLink(wrappersLink, path.dirname(targets.wrapperBinPath))) {
     changed.push("wrappers");
   }
-  if (await writeLauncher(launcherPath, targets)) {
-    changed.push(slashPath(path.relative(root, launcherPath)));
+  const entryName = (file: string) => slashPath(path.relative(root, file));
+  if (await writeLauncher(launcherPath, targets)) changed.push(entryName(launcherPath));
+  for (const { file, content } of targets.completionScripts ?? []) {
+    if (await writeChanged(file, content)) changed.push(entryName(file));
   }
   return { changed };
 }
@@ -213,6 +220,7 @@ export async function refreshRuntimeDirectory(
 const RUNTIME_DIRECTORY_COMMANDS = new Set<string>([
   "wrap",
   "session",
+  "completion",
   ...runtimesOfTrait("runtimeDirectory"),
 ]);
 

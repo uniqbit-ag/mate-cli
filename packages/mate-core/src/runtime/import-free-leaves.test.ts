@@ -49,7 +49,7 @@ describe("import-free runtime leaves", () => {
     const outside = reachable("../cli/command-catalog/index.ts").filter(
       (file) => !file.startsWith("cli/command-catalog/"),
     );
-    expect(outside).toEqual(["runtime/agent-runtimes.ts"]);
+    expect(outside).toEqual(["cli/completion/shells.ts", "runtime/agent-runtimes.ts"]);
   });
 
   test("the docs name check can load the delivery stages", () => {

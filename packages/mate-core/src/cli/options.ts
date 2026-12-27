@@ -46,7 +46,8 @@ function splitInlineValue(arg: string): [flag: string, value?: string] {
 
 const OPTION_SHAPE = /^--[\w-]+(?:=\S*)?$/;
 
-function declaredOptions(entry: CommandHelp): Map<string, Declared> {
+/** The options the command at `entry` accepts, by name, without those it refuses with a pointer. */
+export function declaredOptions(entry: CommandHelp): Map<string, Declared> {
   const declared = new Map<string, Declared>();
   for (const row of commandInputs(entry).options ?? []) {
     const [name = "", value] = row[0].split(" ");
