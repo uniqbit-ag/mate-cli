@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
-import { readCompanionPolicy } from "../../../runtime/policy";
+import { parse } from "yaml";
+
+import { isRecord } from "../../../runtime/is-record";
+import { companionFrameworkConfigPath, readCompanionPolicy } from "../../../runtime/policy";
 
 export interface StudioSkillInventory {
   claude: string[];
@@ -46,11 +49,31 @@ export interface StudioPromptSource {
   skills: StudioSkillInventory;
   /** Runtimes the companion allows; empty when its config cannot be read. */
   allowedAgents: string[];
+  /** Why no runtime is allowed, with the remedy; absent when one is. */
+  promptProblem?: string;
+}
+
+async function noAgentsReason(companionPath: string): Promise<string> {
+  const file = companionFrameworkConfigPath(companionPath);
+  const name = path.relative(companionPath, file);
+  let text: string;
+  try {
+    text = await fs.readFile(file, "utf8");
+  } catch {
+    return `No prompts to copy: ${name} is missing or cannot be read. Restore it, then reload.`;
+  }
+  try {
+    if (!isRecord(parse(text))) throw new Error("not a mapping");
+  } catch {
+    return `No prompts to copy: ${name} is not valid YAML configuration. Fix it, then reload.`;
+  }
+  return `No prompts to copy: ${name} allows no agent. Add yours to allowedAgents, then reload.`;
 }
 
 export async function readPromptSource(companionPath: string): Promise<StudioPromptSource> {
-  return {
-    skills: await collectSkillInventory(companionPath),
-    allowedAgents: readCompanionPolicy(companionPath).allowedAgents,
-  };
+  const skills = await collectSkillInventory(companionPath);
+  const { allowedAgents } = readCompanionPolicy(companionPath);
+  return allowedAgents.length > 0
+    ? { skills, allowedAgents }
+    : { skills, allowedAgents, promptProblem: await noAgentsReason(companionPath) };
 }

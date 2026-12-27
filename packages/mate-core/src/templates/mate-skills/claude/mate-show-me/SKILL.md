@@ -151,6 +151,7 @@ Deliver only through `mate report --input`. Never hand-write an HTML file, start
 
 - `temporary-file`: give `delivery.path` as the report locator to open in a browser. This is the only way to reach the report.
 - `runner-output`: say the report was saved for the runner.
+- `studio`, from an older mate only: give its `url` when present; otherwise tell the user to open Studio → Reports and name `delivery.id`.
 
 When the CLI exits nonzero with an error envelope, say delivery failed; never claim the report was delivered. Do not invent a link, and do not repeat any loopback address or credential.
 

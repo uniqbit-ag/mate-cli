@@ -79,6 +79,8 @@ export interface StudioWorkPayload {
   linkedRepositories: string[];
   ticketFormat: string;
   diagnostics: string[];
+  /** Why no runtime can get a prompt, with the remedy. */
+  promptProblem?: string;
 }
 
 export interface WorkInput {
@@ -86,6 +88,7 @@ export interface WorkInput {
   shipped: readonly StudioShippedChange[];
   skills?: StudioSkillInventory;
   allowedAgents: readonly string[];
+  promptProblem?: string;
   linkedRepositories?: string[];
   ticketFormat?: string;
 }
@@ -148,6 +151,18 @@ function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
       },
     ];
   });
+}
+
+async function startableOffers(
+  companionPath: string,
+  facts: WorkFacts,
+  input: WorkInput,
+): Promise<{ offers: WorkLaunchOffer[]; problems: string[] }> {
+  const needsPlan = wantedOffers(facts).some(({ id }) => id === "apply-change");
+  const problems = needsPlan
+    ? await planProblems(companionPath, activeMembers(facts.inventory))
+    : [];
+  return { offers: problems.length > 0 ? [] : offersFor(facts, input), problems };
 }
 
 interface WorkModel {
@@ -259,8 +274,8 @@ async function assembleWork(
   lastFailure?: GitFailure,
 ): Promise<StudioWorkPayload> {
   const model = await readWorkModel(companionPath, input, lastFailure);
-  const cards = [...model.facts.values()]
-    .map((facts): StudioWorkCard => {
+  const cards = await Promise.all(
+    [...model.facts.values()].map(async (facts): Promise<StudioWorkCard> => {
       const card = projectWorkCard(facts, model.context);
       const entry = facts.inventory;
       return {
@@ -268,19 +283,22 @@ async function assembleWork(
         title: entry.record.title,
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
-        offers: promptRefusalOf(facts, model.context) ? [] : offersFor(facts, input),
+        offers: promptRefusalOf(facts, model.context)
+          ? []
+          : (await startableOffers(companionPath, facts, input)).offers,
         needsYou: needsPerson(card, facts.stage.turn),
       };
-    })
-    .toSorted((a, b) => a.id.localeCompare(b.id));
+    }),
+  );
   return {
     operator: model.context.operator ?? null,
     gitBacked: model.context.gitBacked,
     team: teamOf(model.backlog.status),
-    cards,
+    cards: cards.toSorted((a, b) => a.id.localeCompare(b.id)),
     linkedRepositories: input.linkedRepositories ?? [],
     ticketFormat: input.ticketFormat ?? "none",
     diagnostics: model.diagnostics,
+    ...(input.promptProblem ? { promptProblem: input.promptProblem } : {}),
   };
 }
 
@@ -298,7 +316,7 @@ export type WorkResult =
   | {
       ok: true;
       preview?: SharePreview;
-      prompts?: Partial<Record<PromptTarget, string>>[];
+      offers?: WorkLaunchOffer[];
       needsTake?: string[];
     }
   | { ok: false; kind: WorkRefusalKind; reason: string };
@@ -415,11 +433,9 @@ export function createWorkServices(deps: WorkServiceDeps) {
         return refusal(outcome.kind, outcome.reason);
       }
       case "start-manual": {
-        const offers = offersFor(facts, input);
-        const needsPlan = wantedOffers(facts).some(({ id }) => id === "apply-change");
-        const problems = needsPlan ? await planProblems(companionPath, members) : [];
+        const { offers, problems } = await startableOffers(companionPath, facts, input);
         if (problems.length > 0) return refusal("conflict", problems.join("; "));
-        return { ok: true, prompts: offers.map((offer) => offer.prompts) };
+        return { ok: true, offers };
       }
     }
   }

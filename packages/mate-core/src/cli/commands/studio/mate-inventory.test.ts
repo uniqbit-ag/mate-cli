@@ -50,11 +50,15 @@ test("readPromptSource names the runtimes the companion allows, none without a c
   await fs.mkdir(path.join(root, ".agents", "skills", "acme-skill"), { recursive: true });
   const skills = { claude: [], opencode: [], agents: ["acme-skill"] };
 
-  expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: [] });
+  const file = path.join(root, ".mate", "config", "framework.yaml");
+  const problem = async () => (await readPromptSource(root)).promptProblem;
+  expect(await readPromptSource(root)).toMatchObject({ skills, allowedAgents: [] });
+  expect(await problem()).toContain("is missing or cannot be read");
   await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
-  await fs.writeFile(
-    path.join(root, ".mate", "config", "framework.yaml"),
-    "allowedAgents: [pi, claude]\n",
-  );
+  await fs.writeFile(file, "<<<<<<< HEAD\nallowedAgents: [pi]\n=======\n");
+  expect(await problem()).toContain("is not valid YAML configuration");
+  await fs.writeFile(file, "allowedAgents: []\n");
+  expect(await problem()).toContain("allows no agent");
+  await fs.writeFile(file, "allowedAgents: [pi, claude]\n");
   expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: ["pi", "claude"] });
 });

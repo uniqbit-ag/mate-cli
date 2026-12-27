@@ -38,6 +38,7 @@ export type {
 export { WORK_REQUEST_ACTIONS } from "./cli/commands/studio/work-requests";
 export type {
   StudioWorkCard,
+  WorkLaunchOffer,
   StudioWorkPayload,
   WorkRequest,
   WorkResult,

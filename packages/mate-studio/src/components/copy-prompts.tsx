@@ -1,5 +1,6 @@
-import { PROMPT_TARGETS, promptName, type PromptTarget } from "@uniqbit/mate-core/studio";
+import { PROMPT_TARGETS, type PromptTarget } from "@uniqbit/mate-core/studio";
 
+import { promptLabel } from "../lib/prompt-label";
 import { Icon } from "./icon";
 
 export function CopyPrompts({
@@ -18,8 +19,7 @@ export function CopyPrompts({
   showSubject?: boolean;
 }) {
   return PROMPT_TARGETS.filter((target) => prompts[target]).map((target) => {
-    const prompt = `${label} ${promptName(target)}`;
-    const name = showSubject ? `${prompt}: ${subject}` : prompt;
+    const name = promptLabel({ label, subject }, target, showSubject);
     return (
       <button
         key={target}

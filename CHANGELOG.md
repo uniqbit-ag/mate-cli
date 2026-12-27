@@ -8,7 +8,8 @@
 - `mate studio` and `mate studio serve` still accept `--terminal` and `--detach-timeout`; both do nothing and print a note. `studio.terminal.agent` in `framework.yaml` still loads and has no effect.
 - `mate report` always writes a local file. Its receipt no longer has the delivery kind `studio`, and `MATE_STUDIO_REPORT_URL` and `MATE_STUDIO_REPORT_TOKEN` are ignored. `POST /api/reports` is gone; service plugins publish through `host.reports.publish`, which now also tells open pages, refuses more than 10 MiB of HTML and cuts titles to 200 characters.
 - Service plugins: `host.terminal` stays but reports no terminal and no sessions; Studio ignores `worksetSessions` and `pluginTerminals`, and `@uniqbit/mate-core/plugin-api` no longer exports their types. The service API version stays `1`. Studio pings their WebSockets and closes one that stops answering.
-- **Work** offers no prompt for work you may not start, for example because a colleague claimed it, and none for delivered work.
+- **Work** offers no prompt for work you may not start, for example because a colleague claimed it, none for a change whose plan is incomplete, and none for delivered work. When `framework.yaml` is missing, broken or allows no agent, **Work** and **Specs** say so.
+- **Continue manually** names the change of each prompt when a Workset has several. In `@uniqbit/mate-core/studio`, a `WorkResult` carries `offers` instead of `prompts`.
 - `@uniqbit/mate-core/studio` no longer exports `TerminalAgent` (use `PromptAgent`), `TERMINAL_SESSIONS_ROUTE`, `TERMINAL_SESSIONS_END_ROUTE`, `TERMINAL_SOCKET_ROUTE` and `TERMINAL_WASM`.
 
 ### mate publishes no container image any more (breaking)

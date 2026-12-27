@@ -22,7 +22,6 @@ export interface StudioAccessOptions {
 
 /** One server's Host, Origin, and token policy. Every start holds a token, unused when tokenless. */
 export interface StudioAccess {
-  invocation: StudioInvocation;
   token: string;
   tokenless: boolean;
   cookieName(): string;
@@ -127,7 +126,6 @@ export function createStudioAccess(options: StudioAccessOptions): StudioAccess {
 
   const tokenless = options.tokenless === true;
   return {
-    invocation: options.invocation,
     token,
     tokenless,
     cookieName: () => `mate_studio_${options.port()}`,

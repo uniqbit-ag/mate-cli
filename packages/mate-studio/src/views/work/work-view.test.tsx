@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
 
 import type {
-  PromptTarget,
+  WorkLaunchOffer,
   StudioWorkCard,
   StudioWorkPayload,
   WorkResult,
@@ -354,8 +354,8 @@ describe("focus after an action", () => {
 });
 
 describe("the prompts for continuing manually", () => {
-  async function continued(prompts: Partial<Record<PromptTarget, string>>[]) {
-    onAction = async () => ({ ok: true, prompts });
+  async function continued(offers: WorkLaunchOffer[], promptProblem?: string) {
+    onAction = async () => ({ ok: true, offers });
     const instance = router.createRouter({
       routeTree: router.createRootRoute(),
       history: router.createMemoryHistory({ initialEntries: ["/?companion=0123456789"] }),
@@ -365,7 +365,10 @@ describe("the prompts for continuing manually", () => {
       <QueryClientProvider client={new QueryClient()}>
         <router.RouterContextProvider router={instance}>
           <Work
-            payload={payload({ cards: [card({ actions: { "start-manual": null } })] })}
+            payload={payload({
+              cards: [card({ actions: { "start-manual": null } })],
+              ...(promptProblem ? { promptProblem } : {}),
+            })}
             search={{ companion: "0123456789", bucket: "local" }}
           />
         </router.RouterContextProvider>
@@ -378,13 +381,38 @@ describe("the prompts for continuing manually", () => {
     return page.getByRole("dialog");
   }
 
-  it("names the runtime of each prompt, also when the text is the same", async () => {
-    const text = "Use the mate-apply-change skill on change acme-login.";
-    const dialog = await continued([{ opencode: text, shared: text }]);
-    const rows = [...dialog.querySelectorAll("[data-copy]")].map(
+  const apply = (subject: string, prompts: WorkLaunchOffer["prompts"]): WorkLaunchOffer => ({
+    action: "apply-change",
+    label: "Apply",
+    subject,
+    prompts,
+  });
+  const labels = (dialog: HTMLElement) =>
+    [...dialog.querySelectorAll("[data-copy]")].map(
       (button) => button.parentElement?.previousElementSibling?.textContent,
     );
-    expect(rows).toEqual(["prompt for OpenCode", "prompt"]);
+
+  it("names the runtime of each prompt, also when the text is the same", async () => {
+    const text = "Use the mate-apply-change skill on change acme-login.";
+    const dialog = await continued([apply("acme-login", { opencode: text, shared: text })]);
+    expect(labels(dialog)).toEqual(["Apply prompt for OpenCode", "Apply prompt"]);
+  });
+
+  it("names the change of each prompt when there are several", async () => {
+    const dialog = await continued([
+      apply("acme-refresh", { shared: "refresh" }),
+      apply("acme-revoke", { shared: "revoke" }),
+    ]);
+    expect(labels(dialog)).toEqual(["Apply prompt: acme-refresh", "Apply prompt: acme-revoke"]);
+    within(dialog).getByRole("button", { name: "Copy Apply prompt: acme-revoke" });
+  });
+
+  it("names the reason when no runtime can get a prompt", async () => {
+    const dialog = await continued([], "framework.yaml is missing.");
+    expect(dialog.textContent).toContain("It is yours to continue. framework.yaml is missing.");
+    expect(render(payload({ promptProblem: "framework.yaml is missing." }))).toContain(
+      "framework.yaml is missing.",
+    );
   });
 
   it("says when there is none to copy", async () => {

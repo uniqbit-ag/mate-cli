@@ -250,7 +250,7 @@ describe("manual continuation", () => {
       workset: "acme-login",
       members: ["acme-login"],
     });
-    expect(started).toEqual({ ok: true, prompts: [{ claude: "/mate-apply-change acme-login" }] });
+    expect(started).toEqual({ ok: true, offers: before.offers });
     expect(git(companion, "status", "--porcelain")).toBe(status);
     handler.close();
   });
@@ -268,6 +268,22 @@ describe("manual continuation", () => {
     expect(await prompts()).toEqual({
       opencode: "Use the mate-apply-change skill on change acme-login.",
     });
+    handler.close();
+  });
+
+  test("a card offers no apply prompt for an incomplete plan", async () => {
+    writeChange(companion, "acme-login");
+    fs.rmSync(path.join(companion, "openspec/changes/acme-login/tasks.md"));
+    const { cards } = await handlerFor().services.work(digest);
+    expect(cards.find((card) => card.id === "acme-login")!.offers).toEqual([]);
+  });
+
+  test("a broken companion config is named with its remedy", async () => {
+    writeChange(companion, "acme-login");
+    const handler = handlerFor();
+    expect((await handler.services.work(digest)).promptProblem).toBeUndefined();
+    write(companion, ".mate/config/framework.yaml", "<<<<<<< HEAD\nallowedAgents: [pi]\n");
+    expect((await handler.services.work(digest)).promptProblem).toContain("framework.yaml");
     handler.close();
   });
 
@@ -298,12 +314,12 @@ describe("manual continuation", () => {
       const { cards } = await workFor(["pi"]).work(companion);
       const prompts = { shared: "Use the mate-apply-change skill on change acme-login." };
       expect(cards.find((each) => each.id === "acme-login")?.offers).toMatchObject([{ prompts }]);
-      expect(await start(["pi"])).toEqual({ ok: true, prompts: [prompts] });
+      expect(await start(["pi"])).toMatchObject({ ok: true, offers: [{ prompts }] });
     });
 
     test("without any allowed runtime there is no prompt", async () => {
       writeChange(companion, "acme-login");
-      expect(await start([])).toEqual({ ok: true, prompts: [] });
+      expect(await start([])).toEqual({ ok: true, offers: [] });
     });
 
     test("an incomplete plan is refused without a prompt too", async () => {

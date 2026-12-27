@@ -92,10 +92,6 @@ export class CredentialStore implements AgentCredentials {
     return this.stored ?? this.startup;
   }
 
-  studio(): AgentCredential | null {
-    return this.stored;
-  }
-
   status(): CredentialStatus {
     if (this.stored) {
       return {

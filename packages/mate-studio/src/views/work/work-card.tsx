@@ -12,6 +12,7 @@ import { Icon } from "../../components/icon";
 import { buttonVariants } from "../../components/ui/button-variants";
 import { type Marker, ROW, StatusWord } from "../../components/view-parts";
 import { cn } from "../../lib/cn";
+import { sharesAction } from "../../lib/prompt-label";
 import { useWorkUi } from "../../stores/work-ui";
 import { acceptedActions, ACTION_LABELS, type DropAction, dropTargetsOf } from "./work-card-model";
 
@@ -113,9 +114,7 @@ function TextList({
 
 function CardOffers({ card }: { card: StudioWorkCard }) {
   return card.offers.map((offer) => {
-    const showSubject = card.offers.some(
-      ({ action, subject }) => action === offer.action && subject !== offer.subject,
-    );
+    const showSubject = sharesAction(card.offers, offer);
     return (
       <CopyPrompts
         key={`${offer.action}:${offer.subject}`}

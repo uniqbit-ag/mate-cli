@@ -264,10 +264,12 @@ export function CommandLine({
   text,
   copy = text,
   label = "prompt",
+  name,
 }: {
   text: string;
   copy?: string;
   label?: string;
+  name?: string;
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2 rounded-control border border-rule bg-page py-1.5 pr-1.5 pl-3 font-mono text-xs">
@@ -277,6 +279,7 @@ export function CommandLine({
         className="inline-flex h-7 flex-none items-center rounded-[6px] border border-rule bg-surface px-2.5 font-sans text-xs text-text hover:border-accent hover:bg-accent-soft"
         data-copy={copy}
         data-copy-label={label}
+        aria-label={name}
       >
         Copy
       </button>
