@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0-canary.8",
+  "version": "1.1.0-canary.9",
   "packages": {
-    "@uniqbit/mate-core": "sha512-UtxYlqhLePQ/QMGwQj2eO3aeBlPqZMvqIS54ZiBboWf+tmVXDZ7pEXPuYGwMLx1Izbh67pNrFMg1jmG7d22YOw==",
-    "@uniqbit/mate": "sha512-MUg2L3/xIraQp6BevtqmY6k/soaAHAop1BmzfzVqw00DSUTXzyslVMhLosYPSQa+rvIMaM1XLQgVDsYJF2I4FQ==",
-    "@uniqbit/mate-mcp": "sha512-ahqZbW96kQxVjeem8ZsmhpN9kPqA/QM+Mi6QpmitN67iMWHA1Pkuce7KDUMyx4jdsykLgNK62t7hcwxf3Y+2CA=="
+    "@uniqbit/mate-core": "sha512-6JV/+BCCoDOyUG27mnC4CYbrR4jdQKK3xHffBTKukpjpUDZ4XSaop7k4B3kTlN8D6r2C2ZElvOXZ16QXbuh+EA==",
+    "@uniqbit/mate": "sha512-hKbuR84kAfzMV8u1qbvt4ICoWDWfAAkQ4NTPmNbl51x21b/aPHP8CPX1OsvWR+/5gQnX5iIUBD6J40Bz/xjwSA==",
+    "@uniqbit/mate-mcp": "sha512-x+ZBDjhPVfOK6JQHRml9UyxxkUcIBxN3+th42v9oX7JAEfYlxFOiRpNCE5n2/sau3vCPFHZsPFTEH2O3Mf/x+Q=="
   }
 }
