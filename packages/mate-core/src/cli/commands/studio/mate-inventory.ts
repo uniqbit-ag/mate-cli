@@ -10,6 +10,7 @@ import {
   declaredAllowedAgents,
   readCompanionPolicy,
 } from "../../../runtime/policy";
+import { promptTargetsFor, STUDIO_ACTIONS, WORK_ACTIONS } from "./actions";
 
 export interface StudioSkillInventory {
   claude: string[];
@@ -53,7 +54,7 @@ export interface StudioPromptSource {
   skills: StudioSkillInventory;
   /** Runtimes the companion allows; empty when its config cannot be read. */
   allowedAgents: string[];
-  /** Why no runtime is allowed, with the remedy; absent when one is. */
+  /** Why no runtime can get a prompt, with the remedy. */
   promptProblem?: string;
 }
 
@@ -74,17 +75,23 @@ async function noAgentsReason(companionPath: string): Promise<string> {
   } catch {
     return `No prompts to copy: ${name} is not valid YAML configuration. Fix it, then reload.`;
   }
-  const problem =
-    agents === undefined || agents === null || Array.isArray(agents)
-      ? `${name} allows no agent`
-      : `allowedAgents in ${name} is not a list`;
-  return `No prompts to copy: ${problem}. Run \`mate companion setup\` in the companion to choose yours, then reload.`;
+  if (agents !== undefined && agents !== null && !Array.isArray(agents)) {
+    return `No prompts to copy: allowedAgents in ${name} is not a list. Write it as one, such as [claude], then reload.`;
+  }
+  return `No prompts to copy: ${name} allows no agent. Run \`mate companion setup\` in the companion to choose yours, then reload.`;
 }
+
+const NO_SKILLS =
+  "No prompts to copy: the agents this companion allows lack mate's skills. Run `mate companion setup` in the companion to install them, then reload.";
 
 export async function readPromptSource(companionPath: string): Promise<StudioPromptSource> {
   const skills = await collectSkillInventory(companionPath);
   const { allowedAgents } = readCompanionPolicy(companionPath);
-  return allowedAgents.length > 0
-    ? { skills, allowedAgents }
-    : { skills, allowedAgents, promptProblem: await noAgentsReason(companionPath) };
+  if (allowedAgents.length === 0) {
+    return { skills, allowedAgents, promptProblem: await noAgentsReason(companionPath) };
+  }
+  const offered = [...STUDIO_ACTIONS, ...WORK_ACTIONS].some(
+    ({ skill }) => promptTargetsFor(skill, skills, allowedAgents).length > 0,
+  );
+  return { skills, allowedAgents, ...(offered ? {} : { promptProblem: NO_SKILLS }) };
 }

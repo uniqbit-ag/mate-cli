@@ -615,6 +615,7 @@ export async function collectChangeFacts(
           ];
         }
         const delivery = local.get(change.name)!;
+        const required = active.artifacts.filter((artifact) => artifact.status !== "skipped");
         return [
           change.name,
           {
@@ -622,9 +623,8 @@ export async function collectChangeFacts(
             archived: false,
             submitted: delivery.submitted || submitted.has(change.name),
             artifactsComplete:
-              active.artifacts.length > 0 &&
-              active.artifacts.every((artifact) => artifact.status === "done"),
-            reviewArtifacts: active.artifacts.map((artifact) => artifact.id),
+              required.length > 0 && required.every((artifact) => artifact.status === "done"),
+            reviewArtifacts: required.map((artifact) => artifact.id),
             checkedTasks: active.completedTasks ?? 0,
             mergeSettled:
               delivery.submitted &&

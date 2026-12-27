@@ -48,7 +48,8 @@ test("readPromptSource names the runtimes the companion allows, none without a c
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-studio-prompts-"));
   roots.push(root);
   await fs.mkdir(path.join(root, ".agents", "skills", "acme-skill"), { recursive: true });
-  const skills = { claude: [], opencode: [], agents: ["acme-skill"] };
+  await fs.mkdir(path.join(root, ".claude", "skills", "mate-show-me"), { recursive: true });
+  const skills = { claude: ["mate-show-me"], opencode: [], agents: ["acme-skill"] };
 
   const file = path.join(root, ".mate", "config", "framework.yaml");
   const problem = async () => (await readPromptSource(root)).promptProblem;
@@ -60,7 +61,9 @@ test("readPromptSource names the runtimes the companion allows, none without a c
   await fs.writeFile(file, "allowedAgents: []\n");
   expect(await problem()).toMatch(/allows no agent.*mate companion setup/);
   await fs.writeFile(file, "allowedAgents: claude\n");
-  expect(await problem()).toMatch(/allowedAgents in .* is not a list.*mate companion setup/);
+  expect(await problem()).toMatch(/allowedAgents in .* is not a list. Write it as one/);
   await fs.writeFile(file, "allowedAgents: [pi, claude]\n");
   expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: ["pi", "claude"] });
+  await fs.writeFile(file, "allowedAgents: [pi]\n");
+  expect(await problem()).toMatch(/lack mate's skills.*mate companion setup/);
 });

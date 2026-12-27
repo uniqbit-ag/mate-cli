@@ -289,6 +289,63 @@ describe("manual continuation", () => {
     expect(cards).toHaveLength(1);
     expect(cards[0]!.offers.map((offer) => offer.subject)).toEqual(["acme-login"]);
     expect(cards[0]!.diagnostics).toEqual(["acme-audit lacks its tasks artifact"]);
+    expect(
+      await act(handlerFor(), {
+        action: "start-manual",
+        workset: cards[0]!.id,
+        members: cards[0]!.memberNames,
+      }),
+    ).toEqual({
+      ok: true,
+      offers: cards[0]!.offers,
+      problems: ["acme-audit lacks its tasks artifact"],
+    });
+  });
+
+  test.each([
+    ["inherits the default schema", null],
+    ["uses another schema", "schema: spec-driven\n"],
+  ])("a change that %s keeps its apply prompt", async (_, metadata) => {
+    writeChange(companion, "acme-login");
+    const file = "openspec/changes/acme-login/.openspec.yaml";
+    if (metadata) write(companion, file, metadata);
+    else fs.rmSync(path.join(companion, file));
+    const card = (await handlerFor().services.work(digest)).cards[0]!;
+    expect(card.offers).toHaveLength(1);
+    expect(card.diagnostics).toEqual([]);
+  });
+
+  test("a change that skips its specs is ready to apply", async () => {
+    writeChange(companion, "acme-login");
+    write(
+      companion,
+      "openspec/changes/acme-login/.openspec.yaml",
+      "schema: mate-full\nskip_specs: true\n",
+    );
+    fs.rmSync(path.join(companion, "openspec/changes/acme-login/specs"), { recursive: true });
+    const { artifacts, ...change } = complete("acme-login");
+    const work = createWorkServices({
+      inputFor: async () => ({
+        allowedAgents: ["claude"],
+        changes: [
+          {
+            ...change,
+            artifacts: artifacts.map((artifact) =>
+              artifact.id === "specs" ? { ...artifact, status: "skipped" } : artifact,
+            ),
+          },
+        ],
+        shipped: [],
+        skills: { claude: ["mate-apply-change"], opencode: [], agents: [] },
+      }),
+    });
+    const card = (await work.work(companion)).cards[0]!;
+    expect(card).toMatchObject({
+      stage: "human-review",
+      stageLabel: "Review proposal, design, tasks",
+      diagnostics: [],
+      offers: [{ action: "apply-change", subject: "acme-login" }],
+    });
   });
 
   test("a file that is never shared does not hide the apply prompt", async () => {

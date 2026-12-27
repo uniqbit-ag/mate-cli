@@ -33,7 +33,7 @@ import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   claimGroupOf,
   confirmShare,
-  planProblems,
+  planGaps,
   previewShare,
   readTeamBacklog,
   refreshTeam,
@@ -162,19 +162,18 @@ async function startableOffers(
   companionPath: string,
   facts: WorkFacts,
   input: WorkInput,
-): Promise<{ offers: WorkLaunchOffer[]; problems: string[] }> {
+): Promise<{ offers: WorkLaunchOffer[]; problems: string[]; blocked: boolean }> {
   const wanted = await Promise.all(
     wantedOffers(facts).map(async (offer) => ({
       ...offer,
       problems:
-        offer.id === "apply-change" ? await planProblems(companionPath, [offer.subject]) : [],
+        offer.id === "apply-change" ? ((await planGaps(companionPath, offer.subject)) ?? []) : [],
     })),
   );
+  const startable = wanted.filter(({ problems }) => problems.length === 0);
   return {
-    offers: offersFor(
-      wanted.filter(({ problems }) => problems.length === 0),
-      input,
-    ),
+    offers: offersFor(startable, input),
+    blocked: wanted.length > 0 && startable.length === 0,
     problems: wanted.flatMap(({ problems }) => problems),
   };
 }
@@ -333,6 +332,8 @@ export type WorkResult =
       ok: true;
       preview?: SharePreview;
       offers?: WorkLaunchOffer[];
+      /** Why some of its changes got no prompt. */
+      problems?: string[];
       needsTake?: string[];
     }
   | { ok: false; kind: WorkRefusalKind; reason: string };
@@ -449,9 +450,9 @@ export function createWorkServices(deps: WorkServiceDeps) {
         return refusal(outcome.kind, outcome.reason);
       }
       case "start-manual": {
-        const { offers, problems } = await startableOffers(companionPath, facts, input);
-        if (problems.length > 0) return refusal("conflict", problems.join("; "));
-        return { ok: true, offers };
+        const { offers, problems, blocked } = await startableOffers(companionPath, facts, input);
+        if (blocked) return refusal("conflict", problems.join("; "));
+        return { ok: true, offers, ...(problems.length > 0 ? { problems } : {}) };
       }
     }
   }

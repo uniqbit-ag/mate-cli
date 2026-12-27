@@ -354,8 +354,8 @@ describe("focus after an action", () => {
 });
 
 describe("the prompts for continuing manually", () => {
-  async function continued(offers: WorkLaunchOffer[], promptProblem?: string) {
-    onAction = async () => ({ ok: true, offers });
+  async function continued(offers: WorkLaunchOffer[], promptProblem?: string, problems?: string[]) {
+    onAction = async () => ({ ok: true, offers, ...(problems ? { problems } : {}) });
     const instance = router.createRouter({
       routeTree: router.createRootRoute(),
       history: router.createMemoryHistory({ initialEntries: ["/?companion=0123456789"] }),
@@ -405,6 +405,14 @@ describe("the prompts for continuing manually", () => {
     ]);
     expect(labels(dialog)).toEqual(["Apply prompt: acme-refresh", "Apply prompt: acme-revoke"]);
     within(dialog).getByRole("button", { name: "Copy Apply prompt: acme-revoke" });
+  });
+
+  it("shows what keeps another change from its prompt", async () => {
+    const dialog = await continued([apply("acme-login", { claude: "apply" })], undefined, [
+      "acme-audit lacks its tasks artifact",
+    ]);
+    expect(labels(dialog)).toHaveLength(1);
+    expect(dialog.textContent).toContain("acme-audit lacks its tasks artifact");
   });
 
   it("names the reason when no runtime can get a prompt", async () => {

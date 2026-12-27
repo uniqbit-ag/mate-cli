@@ -293,6 +293,7 @@ function StartManualDialog({
 }) {
   const { mutation, run, result } = useConfirm(companion);
   const offers = result?.ok ? (result.offers ?? []) : null;
+  const problems = result?.ok ? (result.problems ?? []) : [];
   const close = useWorkUi((state) => state.close);
   return (
     <Frame
@@ -323,6 +324,15 @@ function StartManualDialog({
         <p className="m-0 text-sm" role="status">
           It is yours to continue. {promptProblem ?? "Studio has no prompt to copy for it."}
         </p>
+      ) : null}
+      {problems.length > 0 ? (
+        <ul className="m-0 grid list-none gap-0.5 p-0 text-sm text-bad" aria-label="Problems">
+          {problems.map((problem) => (
+            <li key={problem} className="wrap-anywhere">
+              {problem}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {offers && offers.length > 0 ? (
         <div className="grid gap-2">
