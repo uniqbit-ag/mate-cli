@@ -19,7 +19,7 @@ import { declaredDependencies } from "../delivery/overlap";
 import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../delivery/record";
 import { changeLayoutsOf, describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
-import { scopedRepositories } from "../openspec-scopes";
+import { workingRepositories } from "../openspec-scopes";
 import {
   activeLinks,
   configuredWorksetIds,
@@ -242,7 +242,7 @@ async function resolveWorksetIdentity(
   const explicit = worksets.find((record) => record.id === id);
   const standalone = await locateChange(companionPath, id);
   if (explicit && standalone && !worksets.some((record) => listsChange(record, id))) {
-    const repositories = await scopedRepositories(standalone.dir);
+    const repositories = await workingRepositories(standalone.dir);
     const overlaps = explicit.repositories.some(
       (owner) =>
         (!repository || owner.toLowerCase() === repository.toLowerCase()) &&
