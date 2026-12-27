@@ -112,6 +112,17 @@
       }
     },
     {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": [
+        "packages/mate-core/src/opencode/companion-policy.ts",
+        "packages/mate-core/src/runtime/current-branch.ts",
+        "packages/mate-core/src/runtime/pending-records.ts"
+      ],
+      "rules": {
+        "mate/git-environment": "error"
+      }
+    },
+    {
       "files": [
         "packages/mate-core/src/**/*.ts",
         "packages/mate-core/src/**/*.tsx",

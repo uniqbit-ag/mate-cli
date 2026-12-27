@@ -260,3 +260,37 @@ describe("mate/no-inline-regexp-escape", () => {
     },
   );
 });
+
+describe("mate/git-environment", () => {
+  const rule = "git-environment";
+  const spawning = (call: string) =>
+    `import { execFile, spawn } from "node:child_process";\nexport const run = (args: string[], cwd: string, env: NodeJS.ProcessEnv, options: object) => ${call};\n`;
+
+  test.each([
+    ["no options", `spawn("git", args)`],
+    ["options without env", `spawn("git", args, { cwd })`],
+    ["only a callback", `execFile("git", args, () => {})`],
+    ["options before a callback", `execFile("git", args, { cwd }, () => {})`],
+    ["no argument list", `spawn("git", { cwd })`],
+    ["a promisified call", `execFileAsync("git", args, { cwd })`],
+    ["a resolved program", `spawn(installedProgram("git"), args, { cwd })`],
+    ["a namespace call", `childProcess.spawnSync("git", args, { cwd })`],
+  ])("refuses git started with %s", (_form, call) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, spawning(call))).toBe(1);
+  });
+
+  test.each([
+    ["git with env", `spawn("git", args, { cwd, env })`],
+    ["git with a quoted env", `spawn("git", args, { cwd, "env": env })`],
+    ["git with options from a caller", `spawn("git", args, options)`],
+    ["git with spread options", `spawn("git", args, { cwd, ...options })`],
+    ["another program", `spawn("acme", args, { cwd })`],
+    ["a call that starts nothing", `progress.fail("git")`],
+  ])("accepts %s", (_form, call) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, spawning(call))).toBe(0);
+  });
+
+  test("accepts git without env outside mate-core", () => {
+    expect(reports(rule, "apps/acme/src/acme.ts", spawning(`spawn("git", args, { cwd })`))).toBe(0);
+  });
+});

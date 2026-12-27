@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { gitEnvironment } from "../../runtime/companion-git";
 import { generatedHeader } from "../../runtime/projection";
 import { reconcileWorkingRepoCapabilityExcludes } from "../../tools/setup/working-repo-local-state";
 import { ensureStoreRegistration } from "./openspec-store";
@@ -77,13 +78,17 @@ export async function storePointerIneligibility(repoPath: string): Promise<strin
 export async function pointerIgnoreProblem(repoPath: string): Promise<string | null> {
   const pointer = slashPath(OPENSPEC_POINTER_PATH);
   try {
-    await execFileAsync("git", ["check-ignore", "-q", pointer], { cwd: repoPath });
+    await execFileAsync("git", ["check-ignore", "-q", pointer], {
+      cwd: repoPath,
+      env: gitEnvironment(),
+    });
     return null;
   } catch (error) {
     if ((error as { code?: unknown }).code !== 1) return null;
   }
   const { stdout } = await execFileAsync("git", ["check-ignore", "-v", "-n", pointer], {
     cwd: repoPath,
+    env: gitEnvironment(),
   }).catch(() => ({ stdout: "" }));
   const [source, line, pattern] = stdout.split("\t")[0]?.split(":") ?? [];
   return pattern
