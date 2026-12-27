@@ -213,9 +213,20 @@ export function workActionRefusalOf(
   }
 }
 
+function lacksOnlyScopes({ diagnostics, scopeProblems = [] }: InventoryWorkset): boolean {
+  return diagnostics.every((diagnostic) => scopeProblems.includes(diagnostic));
+}
+
 /** Why Studio offers no prompt for this work; work without open changes needs none proposed first. */
 export function promptRefusalOf(facts: WorkFacts, context: WorkContext): WorkRefusal | null {
-  if (activeCount(facts) > 0) return workActionRefusalOf("start-manual", facts, context);
+  if (activeCount(facts) > 0) {
+    const proposable = openspecStageOf(facts) === "propose" && lacksOnlyScopes(facts.inventory);
+    return workActionRefusalOf(
+      "start-manual",
+      proposable ? { ...facts, inventory: { ...facts.inventory, actionable: true } } : facts,
+      context,
+    );
+  }
   return first(baseRefusal(facts), startConflict(facts, facts.stage.stage));
 }
 

@@ -5,7 +5,11 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { isRecord } from "../../../runtime/is-record";
-import { companionFrameworkConfigPath, readCompanionPolicy } from "../../../runtime/policy";
+import {
+  companionFrameworkConfigPath,
+  declaredAllowedAgents,
+  readCompanionPolicy,
+} from "../../../runtime/policy";
 
 export interface StudioSkillInventory {
   claude: string[];
@@ -62,12 +66,19 @@ async function noAgentsReason(companionPath: string): Promise<string> {
   } catch {
     return `No prompts to copy: ${name} is missing or cannot be read. Restore it, then reload.`;
   }
+  let agents: unknown;
   try {
-    if (!isRecord(parse(text))) throw new Error("not a mapping");
+    const config: unknown = parse(text);
+    if (!isRecord(config)) throw new Error("not a mapping");
+    agents = declaredAllowedAgents(config);
   } catch {
     return `No prompts to copy: ${name} is not valid YAML configuration. Fix it, then reload.`;
   }
-  return `No prompts to copy: ${name} allows no agent. Add yours to allowedAgents, then reload.`;
+  const problem =
+    agents === undefined || agents === null || Array.isArray(agents)
+      ? `${name} allows no agent`
+      : `allowedAgents in ${name} is not a list`;
+  return `No prompts to copy: ${problem}. Run \`mate companion setup\` in the companion to choose yours, then reload.`;
 }
 
 export async function readPromptSource(companionPath: string): Promise<StudioPromptSource> {

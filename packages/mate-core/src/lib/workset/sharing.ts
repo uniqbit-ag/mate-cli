@@ -449,6 +449,18 @@ const ARTIFACT_FILE: Record<string, (files: string[], prefix: string) => boolean
   specs: (files, prefix) => files.some((file) => file.startsWith(`${prefix}/specs/`)),
 };
 
+async function planFiles(root: string, folder: string): Promise<string[]> {
+  const entries = await fs.readdir(root, { withFileTypes: true });
+  const specs = entries.some((entry) => entry.isDirectory() && entry.name === "specs")
+    ? await walkFiles(root, "specs")
+    : [];
+  return [
+    ...entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name),
+    ...specs,
+  ].map((file) => `${folder}/${file}`);
+}
+
+/** What each change's plan lacks. `known` holds listings the caller already read. */
 export async function planProblems(
   companionPath: string,
   members: readonly string[],
@@ -459,22 +471,24 @@ export async function planProblems(
   const openspec = type.name === defaultArtifactType().name;
   for (const change of members) {
     const prefix = folderOf(type, change);
-    const [schema, listed] = await Promise.all([
-      readSchema(sourceDir(companionPath, type, change)),
-      known.get(change) ?? changeFiles(companionPath, change, type),
-    ]);
-    problems.push(...listed.refusals);
     if (!openspec) {
       const refused = await type.check(companionPath, change);
       if (refused) problems.push(`${change}: ${refused}`);
       continue;
     }
+    const root = sourceDir(companionPath, type, change);
+    const schema = await readSchema(root);
     if (!schema) {
       problems.push(`${change} names no known schema in .openspec.yaml`);
       continue;
     }
+    const files = known.get(change)?.files ?? (await planFiles(root, prefix).catch(() => null));
+    if (!files) {
+      problems.push(`${prefix} cannot be read`);
+      continue;
+    }
     for (const artifact of SCHEMA_ARTIFACTS[schema]) {
-      if (!ARTIFACT_FILE[artifact]?.(listed.files, prefix)) {
+      if (!ARTIFACT_FILE[artifact]?.(files, prefix)) {
         problems.push(`${change} lacks its ${artifact} artifact`);
       }
     }

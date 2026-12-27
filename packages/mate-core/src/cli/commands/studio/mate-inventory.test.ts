@@ -58,7 +58,9 @@ test("readPromptSource names the runtimes the companion allows, none without a c
   await fs.writeFile(file, "<<<<<<< HEAD\nallowedAgents: [pi]\n=======\n");
   expect(await problem()).toContain("is not valid YAML configuration");
   await fs.writeFile(file, "allowedAgents: []\n");
-  expect(await problem()).toContain("allows no agent");
+  expect(await problem()).toMatch(/allows no agent.*mate companion setup/);
+  await fs.writeFile(file, "allowedAgents: claude\n");
+  expect(await problem()).toMatch(/allowedAgents in .* is not a list.*mate companion setup/);
   await fs.writeFile(file, "allowedAgents: [pi, claude]\n");
   expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: ["pi", "claude"] });
 });

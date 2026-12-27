@@ -107,7 +107,12 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
   };
 }
 
-function wantedOffers(facts: WorkFacts): { id: string; subject: string }[] {
+interface WantedOffer {
+  id: string;
+  subject: string;
+}
+
+function wantedOffers(facts: WorkFacts): WantedOffer[] {
   const { inventory: entry, members } = facts;
   const active = activeMembers(entry);
   if (entry.record.changes.length === 0) {
@@ -136,9 +141,9 @@ function wantedOffers(facts: WorkFacts): { id: string; subject: string }[] {
   return [];
 }
 
-function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
+function offersFor(wanted: readonly WantedOffer[], input: WorkInput): WorkLaunchOffer[] {
   if (!input.skills) return [];
-  return wantedOffers(facts).flatMap(({ id, subject }) => {
+  return wanted.flatMap(({ id, subject }) => {
     const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
     const copy = promptTargetsFor(action.skill, input.skills!, input.allowedAgents);
     if (copy.length === 0) return [];
@@ -158,11 +163,20 @@ async function startableOffers(
   facts: WorkFacts,
   input: WorkInput,
 ): Promise<{ offers: WorkLaunchOffer[]; problems: string[] }> {
-  const needsPlan = wantedOffers(facts).some(({ id }) => id === "apply-change");
-  const problems = needsPlan
-    ? await planProblems(companionPath, activeMembers(facts.inventory))
-    : [];
-  return { offers: problems.length > 0 ? [] : offersFor(facts, input), problems };
+  const wanted = await Promise.all(
+    wantedOffers(facts).map(async (offer) => ({
+      ...offer,
+      problems:
+        offer.id === "apply-change" ? await planProblems(companionPath, [offer.subject]) : [],
+    })),
+  );
+  return {
+    offers: offersFor(
+      wanted.filter(({ problems }) => problems.length === 0),
+      input,
+    ),
+    problems: wanted.flatMap(({ problems }) => problems),
+  };
 }
 
 interface WorkModel {
@@ -278,14 +292,16 @@ async function assembleWork(
     [...model.facts.values()].map(async (facts): Promise<StudioWorkCard> => {
       const card = projectWorkCard(facts, model.context);
       const entry = facts.inventory;
+      const { offers, problems } = promptRefusalOf(facts, model.context)
+        ? { offers: [], problems: [] }
+        : await startableOffers(companionPath, facts, input);
       return {
         ...card,
+        diagnostics: [...card.diagnostics, ...problems],
         title: entry.record.title,
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
-        offers: promptRefusalOf(facts, model.context)
-          ? []
-          : (await startableOffers(companionPath, facts, input)).offers,
+        offers,
         needsYou: needsPerson(card, facts.stage.turn),
       };
     }),

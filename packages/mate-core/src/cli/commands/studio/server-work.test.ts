@@ -275,7 +275,93 @@ describe("manual continuation", () => {
     writeChange(companion, "acme-login");
     fs.rmSync(path.join(companion, "openspec/changes/acme-login/tasks.md"));
     const { cards } = await handlerFor().services.work(digest);
-    expect(cards.find((card) => card.id === "acme-login")!.offers).toEqual([]);
+    expect(cards.find((card) => card.id === "acme-login")).toMatchObject({
+      offers: [],
+      diagnostics: ["acme-login lacks its tasks artifact"],
+    });
+  });
+
+  test("an incomplete plan hides only the prompt of its own change", async () => {
+    writeChange(companion, "acme-login");
+    writeChange(companion, "acme-audit", { dependsOn: ["acme-login"] });
+    fs.rmSync(path.join(companion, "openspec/changes/acme-audit/tasks.md"));
+    const { cards } = await handlerFor().services.work(digest);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.offers.map((offer) => offer.subject)).toEqual(["acme-login"]);
+    expect(cards[0]!.diagnostics).toEqual(["acme-audit lacks its tasks artifact"]);
+  });
+
+  test("a file that is never shared does not hide the apply prompt", async () => {
+    writeChange(companion, "acme-login");
+    write(companion, "openspec/changes/acme-login/fixtures/credentials.json", "{}\n");
+    const handler = handlerFor();
+    const card = (await handler.services.work(digest)).cards[0]!;
+    expect(card.offers).toHaveLength(1);
+    expect(
+      await act(handler, {
+        action: "start-manual",
+        workset: "acme-login",
+        members: ["acme-login"],
+      }),
+    ).toEqual({ ok: true, offers: card.offers });
+    expect(await act(handler, { action: "share-preview", workset: "acme-login" })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("looks like a secret"),
+    });
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "an unreadable specs folder is named on its card and keeps the others",
+    async () => {
+      writeChange(companion, "acme-login");
+      writeChange(companion, "acme-audit");
+      const specs = path.join(companion, "openspec/changes/acme-login/specs");
+      fs.chmodSync(specs, 0);
+      try {
+        const work = createWorkServices({
+          inputFor: async () => ({
+            allowedAgents: ["claude"],
+            changes: [complete("acme-login"), complete("acme-audit")],
+            shipped: [],
+            skills: { claude: ["mate-apply-change"], opencode: [], agents: [] },
+          }),
+        });
+        const { cards } = await work.work(companion);
+        const byId = Object.fromEntries(cards.map((card) => [card.id, card]));
+        expect(byId["acme-login"]!.offers).toEqual([]);
+        expect(byId["acme-login"]!.diagnostics).toContain(
+          "openspec/changes/acme-login cannot be read",
+        );
+        expect(byId["acme-audit"]!.offers).toHaveLength(1);
+      } finally {
+        fs.chmodSync(specs, 0o755);
+      }
+    },
+  );
+
+  test("a change that was only started keeps its propose prompt without a scope", async () => {
+    write(companion, "openspec/changes/acme-login/.openspec.yaml", "schema: mate-full\n");
+    const work = createWorkServices({
+      inputFor: async () => ({
+        allowedAgents: ["claude"],
+        changes: [
+          {
+            name: "acme-login",
+            artifacts: [{ id: "proposal", status: "ready" }],
+            completedTasks: 0,
+          } as StudioChange,
+        ],
+        shipped: [],
+        skills: { claude: ["mate-propose-change"], opencode: [], agents: [] },
+      }),
+    });
+    const card = (await work.work(companion)).cards[0]!;
+    expect(card).toMatchObject({
+      stage: "propose",
+      diagnostics: ["acme-login names no scoped repository"],
+      offers: [{ action: "propose-workset", subject: "acme-login" }],
+    });
+    expect(card.actions["start-manual"]).toBe("acme-login names no scoped repository");
   });
 
   test("a broken companion config is named with its remedy", async () => {
