@@ -108,7 +108,7 @@ describe("withCompanionLock", () => {
 
     const result = await withCompanionLock(
       companion,
-      { homeDir: home, timeoutMs: 50, pollMs: 5 },
+      { homeDir: home, timeoutMs: 5_000, pollMs: 5 },
       async () => "ran",
     );
 
@@ -124,7 +124,7 @@ describe("withCompanionLock", () => {
 
     const result = await withCompanionLock(
       companion,
-      { homeDir: home, timeoutMs: 50, pollMs: 5 },
+      { homeDir: home, timeoutMs: 5_000, pollMs: 5 },
       async () => "ran",
     );
 

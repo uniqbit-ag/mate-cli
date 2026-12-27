@@ -3,9 +3,14 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+
+import { lockStudioDist, unlockStudioDist } from "../../../test/studio-dist-lock";
 
 const tempRoots: string[] = [];
+
+beforeAll(lockStudioDist, 180_000);
+afterAll(unlockStudioDist);
 
 afterEach(async () => {
   await Promise.all(

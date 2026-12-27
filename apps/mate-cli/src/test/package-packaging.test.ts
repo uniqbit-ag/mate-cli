@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
 import { readLockedVersions } from "./locked-versions";
-import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
+import { lockStudioDist, unlockStudioDist } from "../../../../test/studio-dist-lock";
 
 const tempRoots: string[] = [];
 

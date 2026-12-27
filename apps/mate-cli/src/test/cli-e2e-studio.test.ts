@@ -25,7 +25,7 @@ import {
   waitForFile,
   removeScenarios,
 } from "./cli-e2e-support";
-import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
+import { lockStudioDist, unlockStudioDist } from "../../../../test/studio-dist-lock";
 
 setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
 afterEach(removeScenarios);

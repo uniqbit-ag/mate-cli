@@ -5,11 +5,24 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
+
+import { lockStudioDist, unlockStudioDist } from "../../../test/studio-dist-lock";
 
 setDefaultTimeout(60_000);
 
 const tempRoots: string[] = [];
+
+beforeAll(lockStudioDist, 180_000);
+afterAll(unlockStudioDist);
 
 afterEach(async () => {
   await Promise.all(

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import type * as GuidanceModule from "../../packages/mate-core/src/playbooks/companion-guidance";
 import type * as TurnModule from "../../packages/mate-core/src/runtime/workflow/turn";
+import { writeCompanionSettings } from "../../packages/mate-core/test/companion-settings";
 import { CHANGE, customSkill, DEFAULT_TASKS, SCENARIOS, type Scenario } from "./scenarios";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -159,6 +160,7 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   const bin = path.join(root, "bin");
   const change = changeDir(scenario, companion);
 
+  await writeCompanionSettings(companion);
   await write(path.join(companion, "openspec", "config.yaml"), "schema: mate-minimal\n");
   await fs.mkdir(path.join(companion, "openspec", "specs"), { recursive: true });
   await fs.cp(

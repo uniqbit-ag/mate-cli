@@ -1,8 +1,9 @@
+import { mkdtempSync, realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import type { PrepareResult } from "../session-prepare";
 import { LaunchPreflightError } from "../types";
@@ -135,9 +136,11 @@ describe("the OpenCode guidance payload", () => {
 });
 
 describe("a background OpenCode launch", () => {
+  const checkout = realpathSync(mkdtempSync(path.join(os.tmpdir(), "acme-opencode-background-")));
+  afterAll(() => fs.rm(checkout, { recursive: true, force: true }));
   const context = {
-    repository: { id: "acme/app", path: "/tmp/app" },
-    launchWorkingDirectory: "/tmp/app",
+    repository: { id: "acme/app", path: checkout },
+    launchWorkingDirectory: checkout,
     allowedAgents: ["opencode"],
     companionPath: "/tmp/companion",
     capabilities: [],
@@ -163,7 +166,7 @@ describe("a background OpenCode launch", () => {
     const { adapter, calls } = adapterWithServer();
     const launch = await adapter.prepareLaunch(context, ["--bg", "--session", "ses_1"]);
     expect(launch.args).toEqual([
-      "/tmp/app",
+      checkout,
       "--session",
       "ses_1",
       "--server",
@@ -179,7 +182,7 @@ describe("a background OpenCode launch", () => {
     await adapter.prepareLaunch(context, ["--bg"]);
     const [server] = calls;
     expect(server?.repositoryId).toBe("acme/app");
-    expect(server?.cwd).toBe("/tmp/app");
+    expect(server?.cwd).toBe(checkout);
     expect(server?.version).toBe("2.1.4");
     expect(JSON.parse(server?.env.MATE_GUIDANCE_JSON ?? "{}").version).toBe(1);
     expect(server?.env.OPENCODE_PASSWORD).toBeUndefined();
@@ -209,7 +212,7 @@ describe("a background OpenCode launch", () => {
   test("leaves a launch without --bg alone", async () => {
     const { adapter, calls } = adapterWithServer();
     const launch = await adapter.prepareLaunch(context, []);
-    expect(launch.args).toEqual(["/tmp/app", "--standalone"]);
+    expect(launch.args).toEqual([checkout, "--standalone"]);
     expect(calls).toHaveLength(0);
   });
 });
