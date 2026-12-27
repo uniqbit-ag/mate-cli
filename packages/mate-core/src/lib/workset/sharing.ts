@@ -454,9 +454,8 @@ const ARTIFACT_FILE: Record<string, (files: string[], prefix: string) => boolean
 
 async function planFiles(root: string, folder: string): Promise<string[]> {
   const entries = await fs.readdir(root, { withFileTypes: true });
-  const specs = entries.some((entry) => entry.isDirectory() && entry.name === "specs")
-    ? await walkFiles(root, "specs")
-    : [];
+  const stat = await fs.stat(path.join(root, "specs")).catch(() => null);
+  const specs = stat?.isDirectory() ? await walkFiles(root, "specs") : [];
   return [
     ...entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name),
     ...specs,

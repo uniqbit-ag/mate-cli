@@ -605,7 +605,10 @@ export function createStudioFetch(
       return {
         changes: payload?.changes ?? [],
         shipped: payload?.shipped ?? [],
-        ...(page.promptSource ?? { allowedAgents: [] }),
+        ...(page.error ? { changesProblem: page.error.reason } : {}),
+        skills: page.promptSource?.skills,
+        allowedAgents: page.promptSource?.allowedAgents ?? [],
+        promptProblem: page.promptSource?.promptProblems.work,
         linkedRepositories: payload?.linkedRepositories ?? [],
         ...(payload?.ticketFormat ? { ticketFormat: payload.ticketFormat } : {}),
       };
@@ -1048,6 +1051,7 @@ async function collectStudioPage(
 
   if (!companion) return page;
 
+  page.promptSource = await readPromptSource(companion.path);
   try {
     const snapshot = await snapshots.read(companion.path, selection.refresh);
     const collected = { ...page, collectedAt: snapshot.collectedAt };
@@ -1055,7 +1059,6 @@ async function collectStudioPage(
     return {
       ...collected,
       payload: snapshot.response,
-      promptSource: await readPromptSource(companion.path),
     };
   } catch (error) {
     return {

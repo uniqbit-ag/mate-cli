@@ -86,6 +86,8 @@ export interface StudioWorkPayload {
 export interface WorkInput {
   changes: readonly StudioChange[];
   shipped: readonly StudioShippedChange[];
+  /** Why `changes` and `shipped` could not be read; stages derived without them are wrong. */
+  changesProblem?: string;
   skills?: StudioSkillInventory;
   allowedAgents: readonly string[];
   promptProblem?: string;
@@ -163,8 +165,18 @@ async function startableOffers(
   facts: WorkFacts,
   input: WorkInput,
 ): Promise<{ offers: WorkLaunchOffer[]; problems: string[]; blocked: boolean }> {
+  const wantedNow = wantedOffers(facts);
+  if (input.changesProblem && facts.inventory.record.changes.length > 0 && wantedNow.length > 0) {
+    return {
+      offers: [],
+      blocked: true,
+      problems: [
+        `its stage is unknown because the companion's changes could not be read: ${input.changesProblem}`,
+      ],
+    };
+  }
   const wanted = await Promise.all(
-    wantedOffers(facts).map(async (offer) => ({
+    wantedNow.map(async (offer) => ({
       ...offer,
       problems:
         offer.id === "apply-change" ? ((await planGaps(companionPath, offer.subject)) ?? []) : [],

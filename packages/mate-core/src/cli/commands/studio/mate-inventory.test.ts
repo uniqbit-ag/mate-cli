@@ -52,7 +52,12 @@ test("readPromptSource names the runtimes the companion allows, none without a c
   const skills = { claude: ["mate-show-me"], opencode: [], agents: ["acme-skill"] };
 
   const file = path.join(root, ".mate", "config", "framework.yaml");
-  const problem = async () => (await readPromptSource(root)).promptProblem;
+  const problems = async () => (await readPromptSource(root)).promptProblems;
+  const problem = async () => {
+    const { work, specs } = await problems();
+    expect(specs).toBe(work);
+    return work;
+  };
   expect(await readPromptSource(root)).toMatchObject({ skills, allowedAgents: [] });
   expect(await problem()).toContain("is missing or cannot be read");
   await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
@@ -63,7 +68,18 @@ test("readPromptSource names the runtimes the companion allows, none without a c
   await fs.writeFile(file, "allowedAgents: claude\n");
   expect(await problem()).toMatch(/allowedAgents in .* is not a list. Write it as one/);
   await fs.writeFile(file, "allowedAgents: [pi, claude]\n");
-  expect(await readPromptSource(root)).toEqual({ skills, allowedAgents: ["pi", "claude"] });
+  expect(await readPromptSource(root)).toEqual({
+    skills,
+    allowedAgents: ["pi", "claude"],
+    promptProblems: { work: expect.stringMatching(/explore, propose and apply.*openspec/) },
+  });
   await fs.writeFile(file, "allowedAgents: [pi]\n");
-  expect(await problem()).toMatch(/lack mate's skills.*mate companion setup/);
+  expect(await problems()).toEqual({
+    work: expect.stringMatching(/explore, propose and apply.*mate companion setup/),
+    specs: expect.stringMatching(/show a spec.*mate companion setup/),
+  });
+  await fs.mkdir(path.join(root, ".agents", "skills", "mate-apply-change"));
+  expect(await problems()).toEqual({ specs: expect.stringContaining("show a spec") });
+  await fs.writeFile(file, "allowedAgents: [codex, claud]\n");
+  expect(await problem()).toMatch(/names no agent mate can start \(codex, claud\)/);
 });

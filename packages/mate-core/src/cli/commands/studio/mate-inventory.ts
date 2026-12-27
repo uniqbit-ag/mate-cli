@@ -10,7 +10,8 @@ import {
   declaredAllowedAgents,
   readCompanionPolicy,
 } from "../../../runtime/policy";
-import { promptTargetsFor, STUDIO_ACTIONS, WORK_ACTIONS } from "./actions";
+import { isManagedRuntime } from "../../../runtime/agent-runtimes";
+import { promptTargetsFor, STUDIO_ACTIONS, type StudioAction, WORK_ACTIONS } from "./actions";
 
 export interface StudioSkillInventory {
   claude: string[];
@@ -54,8 +55,8 @@ export interface StudioPromptSource {
   skills: StudioSkillInventory;
   /** Runtimes the companion allows; empty when its config cannot be read. */
   allowedAgents: string[];
-  /** Why no runtime can get a prompt, with the remedy. */
-  promptProblem?: string;
+  /** Why no runtime can get a prompt of that view, with the remedy. */
+  promptProblems: { work?: string; specs?: string };
 }
 
 async function noAgentsReason(companionPath: string): Promise<string> {
@@ -81,17 +82,35 @@ async function noAgentsReason(companionPath: string): Promise<string> {
   return `No prompts to copy: ${name} allows no agent. Run \`mate companion setup\` in the companion to choose yours, then reload.`;
 }
 
-const NO_SKILLS =
-  "No prompts to copy: the agents this companion allows lack mate's skills. Run `mate companion setup` in the companion to install them, then reload.";
+function noManagedAgentReason(companionPath: string, allowedAgents: readonly string[]): string {
+  const name = path.relative(companionPath, companionFrameworkConfigPath(companionPath));
+  return `No prompts to copy: allowedAgents in ${name} names no agent mate can start (${allowedAgents.join(", ")}). Run \`mate companion setup\` in the companion to choose one, then reload.`;
+}
+
+const NO_WORK_SKILLS =
+  "No prompts to copy: the agents this companion allows lack mate's skills to explore, propose and apply. Run `mate companion setup` in the companion with the openspec capability selected to install them, then reload.";
+
+const NO_SPEC_SKILLS =
+  "No prompts to copy: the agents this companion allows lack mate's skill to show a spec. Run `mate companion setup` in the companion to install it, then reload.";
 
 export async function readPromptSource(companionPath: string): Promise<StudioPromptSource> {
   const skills = await collectSkillInventory(companionPath);
   const { allowedAgents } = readCompanionPolicy(companionPath);
-  if (allowedAgents.length === 0) {
-    return { skills, allowedAgents, promptProblem: await noAgentsReason(companionPath) };
+  if (!allowedAgents.some(isManagedRuntime)) {
+    const problem =
+      allowedAgents.length === 0
+        ? await noAgentsReason(companionPath)
+        : noManagedAgentReason(companionPath, allowedAgents);
+    return { skills, allowedAgents, promptProblems: { work: problem, specs: problem } };
   }
-  const offered = [...STUDIO_ACTIONS, ...WORK_ACTIONS].some(
-    ({ skill }) => promptTargetsFor(skill, skills, allowedAgents).length > 0,
-  );
-  return { skills, allowedAgents, ...(offered ? {} : { promptProblem: NO_SKILLS }) };
+  const offered = (actions: readonly StudioAction[]) =>
+    actions.some(({ skill }) => promptTargetsFor(skill, skills, allowedAgents).length > 0);
+  return {
+    skills,
+    allowedAgents,
+    promptProblems: {
+      ...(offered(WORK_ACTIONS) ? {} : { work: NO_WORK_SKILLS }),
+      ...(offered(STUDIO_ACTIONS) ? {} : { specs: NO_SPEC_SKILLS }),
+    },
+  };
 }

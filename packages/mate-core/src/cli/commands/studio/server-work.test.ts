@@ -55,13 +55,14 @@ beforeEach(async () => {
 
 afterEach(() => team.cleanup());
 
-function handlerFor(options: { token?: string; app?: StudioApp } = {}) {
+function handlerFor(options: { token?: string; app?: StudioApp; unreadable?: string } = {}) {
   return createStudioFetch(
     {
       collectStudioInventory: async () => ({
         companions: [{ path: companion, health: "ready", pairings: [] }],
       }),
       assembleCompanionPayload: async (companionPath) => {
+        if (options.unreadable) return { error: { companionPath, reason: options.unreadable } };
         const changes = fs.existsSync(path.join(companionPath, "openspec/changes"))
           ? fs
               .readdirSync(path.join(companionPath, "openspec/changes"))
@@ -419,6 +420,41 @@ describe("manual continuation", () => {
       offers: [{ action: "propose-workset", subject: "acme-login" }],
     });
     expect(card.actions["start-manual"]).toBe("acme-login names no scoped repository");
+  });
+
+  test("a specs folder linked inside its change counts as its specs", async () => {
+    writeChange(companion, "acme-login");
+    const change = path.join(companion, "openspec/changes/acme-login");
+    fs.renameSync(path.join(change, "specs"), path.join(change, "drafts"));
+    fs.symlinkSync("drafts", path.join(change, "specs"));
+    const card = (await handlerFor().services.work(digest)).cards[0]!;
+    expect(card.diagnostics).toEqual([]);
+    expect(card.offers).toMatchObject([{ action: "apply-change", subject: "acme-login" }]);
+  });
+
+  test("unreadable changes keep an idea's prompts and are named on the other cards", async () => {
+    writeChange(companion, "acme-login");
+    const handler = handlerFor({ unreadable: "openspec list failed" });
+    await act(handler, { action: "capture", text: "Acme audit log." });
+    const work = await handler.services.work(digest);
+    const byId = Object.fromEntries(work.cards.map((card) => [card.id, card]));
+    expect(work.promptProblem).toBeUndefined();
+    expect(byId["acme-audit-log"]!.offers.map((offer) => offer.action)).toEqual([
+      "explore-workset",
+      "propose-workset",
+    ]);
+    expect(byId["acme-login"]).toMatchObject({
+      offers: [],
+      diagnostics: [expect.stringContaining("openspec list failed")],
+    });
+    expect(
+      await act(handler, {
+        action: "start-manual",
+        workset: "acme-login",
+        members: ["acme-login"],
+      }),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining("openspec list failed") });
+    handler.close();
   });
 
   test("a broken companion config is named with its remedy", async () => {
