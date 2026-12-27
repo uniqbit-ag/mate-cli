@@ -7,6 +7,7 @@ const server = {
   saves: [] as { path: string; content: string; token?: string }[],
   saveResult: { kind: "saved", path: "acme/notes.md", token: "acme-token-2" } as unknown,
   children: [] as string[],
+  missing: false,
   previews: [] as string[],
   markdown: null as unknown[] | null,
 };
@@ -27,6 +28,7 @@ mock.module("../../server/vault", () => ({
       : view(),
   getVaultChildren: async ({ data }: { data: { dir: string } }) => {
     server.children.push(data.dir);
+    if (server.missing) return null;
     return {
       entries: [{ name: "deep.md", path: `${data.dir}/deep.md`, kind: "file" }],
       generation: 3,
@@ -141,6 +143,7 @@ async function mount(initial: string) {
 beforeEach(() => {
   server.saves = [];
   server.children = [];
+  server.missing = false;
   server.previews = [];
   server.markdown = null;
   document.documentElement.removeAttribute("data-vault-tree");
@@ -303,6 +306,21 @@ describe("the vault in a browser", () => {
       mode: "edit",
     });
     unmount();
+  });
+
+  it("warns when a folder disappears before expansion", async () => {
+    server.missing = true;
+    const { doc, unmount } = await mount("/vault?companion=0123456789");
+    try {
+      const docs = doc.querySelector<HTMLDetailsElement>('details[data-vault-dir="docs"]')!;
+      docs.open = true;
+      await act(async () => fireEvent(docs, new Event("toggle")));
+      await waitFor(() =>
+        expect(docs.textContent).toContain("that folder is not in the listed tree"),
+      );
+    } finally {
+      unmount();
+    }
   });
 
   it("asks for a collapsed folder's entries only when it is first opened", async () => {

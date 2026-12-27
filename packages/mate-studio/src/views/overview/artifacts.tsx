@@ -155,7 +155,7 @@ function artifactNote(artifact: {
 function artifactPath(dir: string, artifact: StudioChange["artifacts"][number]) {
   if (artifact.path !== undefined) return artifact.path;
   if (artifact.id === "specs") return `${dir}/specs`;
-  const output = artifact.outputPath ?? `${artifact.id}.md`;
+  const output = artifact.outputPath?.replaceAll("\\", "/") ?? `${artifact.id}.md`;
   if (!/\.(md|markdown)$/i.test(output) || /^(?:\/|[a-z]:)|[\\*?[{}]|[!@+]\(/i.test(output))
     return null;
   const parts = output.split("/").filter((part) => part && part !== ".");
@@ -194,12 +194,13 @@ export function Artifacts({
         const declared = artifact.path !== undefined;
         const folder =
           artifact.path === undefined ? artifact.id === "specs" : artifact.path.endsWith("/");
-        const listing = parent ? listings[parents.indexOf(parent)] : undefined;
-        const done = listing?.isSuccess
-          ? listing.data.entries.some(
-              (entry) => entry.path === path && entry.kind === (folder ? "directory" : "file"),
-            )
-          : artifact.status === "done";
+        const listing = parent ? listings[parents.indexOf(parent)]?.data : undefined;
+        const done =
+          listing !== undefined
+            ? (listing?.entries ?? []).some(
+                (entry) => entry.path === path && entry.kind === (folder ? "directory" : "file"),
+              )
+            : artifact.status === "done";
         const readable = path !== null && (done || declared) && companion !== undefined;
         const revised = path !== null && changed.has(path);
         return (

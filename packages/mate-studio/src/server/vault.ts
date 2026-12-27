@@ -41,11 +41,7 @@ export const getVaultChildren = createServerFn({ method: "GET" })
     if (!dir) throw new Error("the request names no folder");
     return { companion: companionOf(input), dir };
   })
-  .handler(async ({ data, context }) => {
-    const children = await context.studio.vaultChildren(data.companion, data.dir);
-    if (!children) throw new Error("that folder is not in the listed tree");
-    return children;
-  });
+  .handler(async ({ data, context }) => context.studio.vaultChildren(data.companion, data.dir));
 
 export const getVaultMatches = createServerFn({ method: "GET" })
   .validator((input: { companion: string; query: string }) => ({
