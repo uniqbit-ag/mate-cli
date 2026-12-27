@@ -47,9 +47,31 @@ jobs:
             exit 1
           }
 
+  hook-tests:
+    name: hook-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.356
+
+      - name: Test mate-core hooks
+        run: bun run --filter @uniqbit/mate-core test:hooks
+
   ci-ok:
     name: ci-ok
-    needs: [checks, cli-e2e]
+    needs: [checks, cli-e2e, hook-tests]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
