@@ -1,7 +1,5 @@
 name: CI
 
-# mate-cli's integration/e2e suite stays out: it drives a TTY through `expect`,
-# which the ubuntu-latest runner image does not ship.
 on:
   pull_request:
   push:
@@ -16,8 +14,77 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  cli-e2e:
+    name: cli-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install expect
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends expect
+
+      - name: Build Mate Studio
+        run: bun run --cwd packages/mate-studio build
+
+      - name: Test mate-cli (integration)
+        shell: bash
+        run: |
+          bun run --cwd apps/mate-cli test:integration 2>&1 | tee "$RUNNER_TEMP/integration.log"
+          grep -Eq '^ *[1-9][0-9]* pass$' "$RUNNER_TEMP/integration.log" || {
+            echo "::error::The integration suite ran no test."
+            exit 1
+          }
+
+  hook-tests:
+    name: hook-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.356
+
+      - name: Test mate-core hooks
+        run: bun run --filter @uniqbit/mate-core test:hooks
+
   ci-ok:
     name: ci-ok
+    needs: [checks, cli-e2e, hook-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS"
+          echo "$NEEDS" | jq -e 'length > 0 and all(.[]; .result == "success")'
+
+  checks:
+    name: checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
