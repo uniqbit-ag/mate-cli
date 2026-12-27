@@ -135,9 +135,9 @@ function TreeFolder({
               <TreeEntry key={child.path} entry={child} companion={companion} search={search} />
             ))
           : null}
-        {children.error ? (
+        {children.error || children.data === null ? (
           <p className="vault-warning m-0 px-2.5 py-1 text-xs text-warn">
-            {children.error.message}
+            {children.error?.message ?? "that folder is not in the listed tree"}
           </p>
         ) : null}
       </div>

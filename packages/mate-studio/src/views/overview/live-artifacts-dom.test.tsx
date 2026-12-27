@@ -11,6 +11,7 @@ const realEventSource = (globalThis as { EventSource?: unknown }).EventSource;
 const DIR = "openspec/changes/acme-review";
 
 const server: {
+  failListing?: boolean;
   files: Record<string, { heading: string; token: string; more?: MdNode[]; content?: string }>;
 } = { files: {} };
 
@@ -29,12 +30,14 @@ mock.module("../../server/vault", () => ({
       : { refusal: "The file does not exist." };
   },
   getVaultChildren: async ({ data }: { data: { dir: string } }) => {
+    if (server.failListing) throw new Error("Listing failed");
     const names = new Map<string, "file" | "directory">();
     for (const path of Object.keys(server.files)) {
       if (!path.startsWith(`${data.dir}/`)) continue;
       const [name, ...rest] = path.slice(data.dir.length + 1).split("/");
       names.set(name!, rest.length > 0 ? "directory" : "file");
     }
+    if (!names.size) return null;
     return {
       entries: [...names].map(([name, kind]) => ({ name, path: `${data.dir}/${name}`, kind })),
       generation: 0,
@@ -109,7 +112,9 @@ async function mount(change: StudioChange = review) {
   });
   await instance.load();
   const page = render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <router.RouterProvider router={instance} />
     </QueryClientProvider>,
   );
@@ -143,6 +148,78 @@ beforeEach(() => {
 });
 
 describe("the change panel follows the companion", () => {
+  it("follows and reviews a schema's nested file", async () => {
+    const path = `${DIR}/docs/brief.md`;
+    const { doc, page } = await mount({
+      ...review,
+      artifacts: [{ id: "brief", status: "done", outputPath: "docs/brief.md" }],
+    });
+    try {
+      const brief = row(doc, "brief");
+      expect(brief.disabled).toBe(true);
+      server.files[path] = { heading: "Acme brief", token: "b1" };
+      await treeMoves();
+      expect(brief.textContent).toContain("read");
+      expect(brief.disabled).toBe(false);
+      await open(doc, "brief");
+      expect(panel(doc).querySelector("code")?.textContent).toBe("docs/brief.md");
+      expect(panel(doc).querySelector(".markdown-body h1")?.textContent).toBe("Acme brief");
+      await markReviewed(doc);
+      await back(doc);
+      server.files[path]!.token = "b2";
+      await treeMoves();
+      expect(row(doc, "brief").hasAttribute("data-changed")).toBe(true);
+      delete server.files[path];
+      await treeMoves();
+      expect(row(doc, "brief").textContent).toContain("not yet");
+      expect(row(doc, "brief").disabled).toBe(true);
+    } finally {
+      page.unmount();
+    }
+  });
+
+  it("keeps the last listing when a refresh fails", async () => {
+    server.files[`${DIR}/design.md`] = { heading: "Design", token: "d1" };
+    const { doc, page } = await mount();
+    try {
+      expect(row(doc, "design").disabled).toBe(false);
+      server.failListing = true;
+      await treeMoves();
+      expect(row(doc, "design").disabled).toBe(false);
+    } finally {
+      server.failListing = false;
+      page.unmount();
+    }
+  });
+
+  it("uses the reported filename and keeps patterns and outside paths disabled", async () => {
+    server.files[`${DIR}/docs/windows.md`] = { heading: "Windows", token: "w1" };
+    server.files[`${DIR}/notes.markdown`] = { heading: "Notes", token: "n1" };
+    const { doc, page } = await mount({
+      ...review,
+      artifacts: [
+        { id: "brief", status: "blocked", outputPath: "notes.markdown" },
+        { id: "windows", status: "ready", outputPath: "docs\\windows.md" },
+        { id: "text", status: "done", outputPath: "notes.txt" },
+        { id: "reports", status: "done", outputPath: "reports/**/*.md" },
+        { id: "drafts", status: "blocked", outputPath: "drafts/*.md" },
+        { id: "outside", status: "done", outputPath: "../other.md" },
+        { id: "absolute", status: "done", outputPath: "/other.md" },
+      ],
+    });
+    try {
+      expect(row(doc, "brief").disabled).toBe(false);
+      expect(row(doc, "windows").disabled).toBe(false);
+      expect(row(doc, "drafts").textContent).toContain("not yet");
+      for (const id of ["reports", "text", "outside", "absolute"]) {
+        expect(row(doc, id).disabled).toBe(true);
+        expect(row(doc, id).textContent).toContain("done");
+      }
+    } finally {
+      page.unmount();
+    }
+  });
+
   it("makes a written artifact and spec file readable without a refresh", async () => {
     const { doc, page } = await mount();
     expect(row(doc, "design").disabled).toBe(true);
