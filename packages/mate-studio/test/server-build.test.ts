@@ -351,6 +351,33 @@ describe("built server", () => {
     }
   });
 
+  test("names missing spec prompts only when there are specs", async () => {
+    const htmlWith = async (specs: unknown[]) => {
+      const base = selecting(services);
+      const studio = {
+        ...base,
+        page: async (url: URL) => {
+          const selected = await base.page(url);
+          return {
+            ...selected,
+            payload: { ...selected.payload, specs },
+            promptSource: {
+              skills: { claude: [], opencode: [], agents: [] },
+              allowedAgents: ["claude"],
+              promptProblems: { specs: "acme-no-spec-prompts" },
+            },
+          };
+        },
+      } as unknown as StudioServices;
+      const address = `/specs?companion=${acmeDigest}&studioMode=engineering`;
+      return (await follow(address, studio)).response.text();
+    };
+    expect(await htmlWith([])).not.toContain("acme-no-spec-prompts");
+    expect(await htmlWith([{ capability: "acme-login", scopes: [] }])).toContain(
+      "acme-no-spec-prompts",
+    );
+  });
+
   test("draws a read-only view with the document, without its placeholder", async () => {
     const companion = page.inventory.companions[0]!;
     const withChange = {

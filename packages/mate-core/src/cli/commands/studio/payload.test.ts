@@ -549,6 +549,7 @@ describe("assembleCompanionPayload", () => {
 
       if ("error" in payload) throw new Error("expected a payload");
       expect(payload.shipped).toEqual([]);
+      expect(payload.shippedProblem).toBe("companion is not a Git root");
       expect(payload.warnings).toEqual(["shipped changes: companion is not a Git root"]);
       expect(payload.changes).toHaveLength(2);
       expect(payload.specs).toHaveLength(1);

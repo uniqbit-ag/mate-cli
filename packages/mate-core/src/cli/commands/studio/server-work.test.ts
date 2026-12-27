@@ -55,7 +55,9 @@ beforeEach(async () => {
 
 afterEach(() => team.cleanup());
 
-function handlerFor(options: { token?: string; app?: StudioApp; unreadable?: string } = {}) {
+function handlerFor(
+  options: { token?: string; app?: StudioApp; unreadable?: string; shippedProblem?: string } = {},
+) {
   return createStudioFetch(
     {
       collectStudioInventory: async () => ({
@@ -74,6 +76,7 @@ function handlerFor(options: { token?: string; app?: StudioApp; unreadable?: str
           changes,
           specs: [],
           shipped: [],
+          ...(options.shippedProblem ? { shippedProblem: options.shippedProblem } : {}),
           topology: null,
           worksets: [],
           linkedRepositories: ["acme/web"],
@@ -493,9 +496,83 @@ describe("manual continuation", () => {
     idea("acme-login");
     const card = (await handler.services.work(digest)).cards.find((each) => each.id === "acme-a")!;
     expect(card.offers).toEqual([]);
-    expect(card.diagnostics).toContain(
-      "acme-login is on the inbox; take it with `mate artifact take acme-login`",
+    const take = "acme-login is on the inbox; take it with `mate artifact take acme-login`";
+    expect(card.diagnostics).toEqual([take]);
+    expect(card.actions).toMatchObject({ share: take, "start-manual": take });
+    handler.close();
+  });
+
+  test("a change only on the inbox does not block its sibling here", async () => {
+    git(teammate, "switch", "-q", "-c", "mate/inbox");
+    writeChange(teammate, "acme-audit");
+    commitAll(teammate, "propose acme-audit");
+    git(teammate, "push", "-q", "origin", "mate/inbox");
+    writeChange(companion, "acme-login");
+    idea("acme-login", "acme-audit");
+    const handler = handlerFor();
+    await act(handler, { action: "refresh" });
+    const card = (await handler.services.work(digest)).cards.find((each) => each.id === "acme-a")!;
+    expect(card).toMatchObject({
+      actions: { share: null, "start-manual": null },
+      offers: [{ action: "apply-change", subject: "acme-login" }],
+      diagnostics: ["acme-audit: on the inbox; take it with `mate artifact take acme-audit`"],
+    });
+    expect(await act(handler, { action: "share-preview", workset: "acme-a" })).toMatchObject({
+      ok: true,
+    });
+    handler.close();
+  });
+
+  test("an idea with a published change and one that is gone still offers to propose", async () => {
+    write(companion, "openspec/changes/archive/2026-12-21-acme-login/proposal.md", "# Acme\n");
+    idea("acme-login", "acme-audit");
+    const work = createWorkServices({
+      inputFor: async () => ({
+        allowedAgents: ["claude"],
+        changes: [],
+        shipped: [{ anchor: "2026-12-21-acme-login" } as StudioShippedChange],
+        skills: { claude: ["mate-propose-change"], opencode: [], agents: [] },
+      }),
+    });
+    expect((await work.work(companion)).cards[0]).toMatchObject({
+      stage: "propose",
+      done: false,
+      members: [
+        { name: "acme-login", delivered: true },
+        { name: "acme-audit", delivered: false },
+      ],
+      offers: [{ action: "propose-workset", subject: "acme-a" }],
+    });
+  });
+
+  test("unreadable published changes leave published work's stage unknown", async () => {
+    write(companion, "openspec/changes/archive/2026-12-21-acme-login/proposal.md", "# Acme\n");
+    idea("acme-login");
+    writeChange(companion, "acme-audit");
+    const handler = handlerFor({ shippedProblem: "git status failed" });
+    const { cards } = await handler.services.work(digest);
+    const byId = Object.fromEntries(cards.map((card) => [card.id, card]));
+    expect(byId["acme-a"]).toMatchObject({
+      needsYou: false,
+      offers: [],
+      diagnostics: [expect.stringMatching(/its stage is unknown.*git status failed/)],
+    });
+    expect(byId["acme-audit"]).toMatchObject({ diagnostics: [], offers: [{}] });
+    handler.close();
+  });
+
+  test("a submitted folder that may be published has an unknown stage too", async () => {
+    writeChange(companion, "acme-login");
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
     );
+    const handler = handlerFor({ shippedProblem: "git status failed" });
+    expect((await handler.services.work(digest)).cards[0]).toMatchObject({
+      needsYou: false,
+      diagnostics: [expect.stringContaining("its stage is unknown")],
+    });
     handler.close();
   });
 

@@ -602,10 +602,11 @@ export function createStudioFetch(
       if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
       const page = await collectPage(url);
       const payload = page.payload;
+      const changesProblem = page.error?.reason ?? payload?.shippedProblem;
       return {
         changes: payload?.changes ?? [],
         shipped: payload?.shipped ?? [],
-        ...(page.error ? { changesProblem: page.error.reason } : {}),
+        ...(changesProblem ? { changesProblem } : {}),
         skills: page.promptSource?.skills,
         allowedAgents: page.promptSource?.allowedAgents ?? [],
         promptProblem: page.promptSource?.promptProblems.work,

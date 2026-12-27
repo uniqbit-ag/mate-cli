@@ -7,7 +7,11 @@ import {
   isGitBacked,
   workGit,
 } from "../../../lib/workset/git-transaction";
-import { activeMembers, readWorkInventory } from "../../../lib/workset/inventory";
+import {
+  activeMembers,
+  type InventoryWorkset,
+  readWorkInventory,
+} from "../../../lib/workset/inventory";
 import {
   LOCAL_ONLY,
   NO_OPERATOR,
@@ -27,6 +31,7 @@ import {
   deriveWorksetStage,
   editedLeftoverProblem,
   memberProblem,
+  missingProblem,
 } from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
@@ -86,7 +91,7 @@ export interface StudioWorkPayload {
 export interface WorkInput {
   changes: readonly StudioChange[];
   shipped: readonly StudioShippedChange[];
-  /** Why `changes` and `shipped` could not be read; stages derived without them are wrong. */
+  /** Why `changes` or `shipped` could not be read; stages derived without them are wrong. */
   changesProblem?: string;
   skills?: StudioSkillInventory;
   allowedAgents: readonly string[];
@@ -201,6 +206,25 @@ async function startableOffers(
   };
 }
 
+function namingTake(entry: InventoryWorkset, onInbox: ReadonlySet<string>): InventoryWorkset {
+  const taken = new Map<string, string>();
+  const members = entry.members.map((member) => {
+    if (member.kind !== "missing" || member.problem || !onInbox.has(member.name)) return member;
+    const problem = `${member.name} is on the inbox; take it with \`mate artifact take ${member.name}\``;
+    taken.set(missingProblem(member), problem);
+    return { ...member, problem };
+  });
+  if (taken.size === 0) return entry;
+  return {
+    ...entry,
+    members,
+    diagnostics: [
+      ...entry.diagnostics.flatMap((diagnostic) => taken.get(diagnostic) ?? []),
+      ...entry.diagnostics.filter((diagnostic) => !taken.has(diagnostic)),
+    ],
+  };
+}
+
 interface WorkModel {
   context: WorkContext;
   facts: Map<string, WorkFacts>;
@@ -227,24 +251,17 @@ async function readWorkModel(
   const localIds = new Set(inventory.worksets.map((entry) => entry.id));
   const remote = remoteOnlyEntries(backlog, local, inventory.idOf);
   const shadowed = new Set(remote.filter((entry) => localIds.has(entry.id)).map((e) => e.id));
+  const onInbox = new Set(backlog.changes.keys());
   const entries = [
     ...inventory.worksets.map((entry) => {
-      const problems = [
-        ...(shadowed.has(entry.id)
-          ? [`shared work on the inbox is also named ${entry.id}; rename one of them`]
-          : []),
-        ...entry.members
-          .filter((member) => member.kind === "missing" && backlog.changes.has(member.name))
-          .map(
-            ({ name }) => `${name} is on the inbox; take it with \`mate artifact take ${name}\``,
-          ),
-      ];
-      return problems.length > 0
-        ? { ...entry, diagnostics: [...entry.diagnostics, ...problems], actionable: false }
-        : entry;
+      const named = namingTake(entry, onInbox);
+      if (!shadowed.has(entry.id)) return named;
+      const problem = `shared work on the inbox is also named ${entry.id}; rename one of them`;
+      return { ...named, diagnostics: [...named.diagnostics, problem], actionable: false };
     }),
     ...remote.filter((entry) => !shadowed.has(entry.id)),
   ];
+  const awaiting = new Set(pending.map((change) => change.name));
   const published = new Set(input.shipped.map((change) => change.anchor));
   const reads = {
     branchHere: branchProbe(companionPath),
@@ -257,7 +274,7 @@ async function readWorkModel(
       .filter((member) => !inventory.declared.has(member.name)),
     input.changes,
     published,
-    { submitted: new Set(pending.map((change) => change.name)), recorded: reads.recorded },
+    { submitted: awaiting, recorded: reads.recorded },
   );
   for (const [name, declared] of inventory.declared) {
     if (declared.facts) changeFacts.set(name, declared.facts);
@@ -269,8 +286,16 @@ async function readWorkModel(
   const facts = new Map<string, WorkFacts>();
   await Promise.all(
     entries.map(async (entry) => {
-      const stage = deriveWorksetStage(entry.record, entry.members, (name) =>
-        changeFacts.get(name),
+      const unproposed = entry.members.filter(
+        (member) =>
+          member.kind === "missing" && (member.problem === undefined || onInbox.has(member.name)),
+      );
+      const decidesStage =
+        unproposed.length > 0 && !entry.members.some((member) => member.kind === "active");
+      const stage = deriveWorksetStage(
+        entry.record,
+        decidesStage ? unproposed : entry.members,
+        (name) => changeFacts.get(name),
       );
       const ownership = gitBacked
         ? await ownershipFacts(companionPath, entry, backlog, operator ?? undefined, reads)
@@ -281,9 +306,10 @@ async function readWorkModel(
           };
       const members: WorkMemberStatus[] = entry.members.map((member) => {
         const fact = changeFacts.get(member.name);
-        const memberStage = fact
-          ? deriveWorksetStage({ ...entry.record, changes: [member.name] }, [member], () => fact)
-          : stage;
+        const memberStage =
+          fact || unproposed.includes(member)
+            ? deriveWorksetStage({ ...entry.record, changes: [member.name] }, [member], () => fact)
+            : stage;
         return {
           name: member.name,
           stage: memberStage.stage,
@@ -298,7 +324,10 @@ async function readWorkModel(
       });
       const unread =
         !ownership.sharing.remoteOnly &&
-        (activeMembers(entry).some((name) => !changeFacts.has(name)) ||
+        (activeMembers(entry).some((name) => {
+          const fact = changeFacts.get(name);
+          return !fact || (fact.submitted && !awaiting.has(name));
+        }) ||
           entry.members.some(
             (member) => member.kind === "archived" && !inventory.declared.has(member.name),
           ));

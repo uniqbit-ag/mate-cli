@@ -88,7 +88,8 @@ export const getCompanionView = createServerFn({ method: "GET" })
       return { ...base, skillInventory: payload.skillInventory, workflow: payload.workflow };
     }
     if (view === "specs") {
-      const problem = page.promptSource?.promptProblems.specs;
+      const problem =
+        payload.specs.length > 0 ? page.promptSource?.promptProblems.specs : undefined;
       return {
         ...base,
         ...(problem ? { warnings: [...payload.warnings, problem] } : {}),
