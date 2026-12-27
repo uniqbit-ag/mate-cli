@@ -48,6 +48,8 @@ export interface InventoryWorkset {
   members: LinkedChange[];
   branches: string[];
   diagnostics: string[];
+  /** The diagnostics about change scopes, which proposing the changes settles. */
+  scopeProblems?: readonly string[];
   actionable: boolean;
 }
 
@@ -153,9 +155,10 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     const repositories = [
       ...new Set(scopes.flatMap((scope) => scope.repositories ?? [])),
     ].toSorted();
+    const scopeProblems = scopes.flatMap(scopeDiagnostics);
     const diagnostics = [
       ...group.diagnostics,
-      ...scopes.flatMap(scopeDiagnostics),
+      ...scopeProblems,
       ...sharedDeclaredDiagnostics(members),
       ...worksetIdDiagnostics(group.id),
     ];
@@ -174,6 +177,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
       members,
       branches: [...new Set(group.members.flatMap((name) => linksOf.get(name)?.branches ?? []))],
       diagnostics,
+      scopeProblems,
       actionable: diagnostics.length === 0,
     });
   }

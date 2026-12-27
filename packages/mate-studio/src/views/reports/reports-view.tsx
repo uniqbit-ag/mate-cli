@@ -75,7 +75,10 @@ export function Reports({ companion }: { companion: string }) {
     >
       {list.length === 0 ? (
         <EmptyNote>
-          <span id="reports-empty">No hosted reports yet.</span>
+          <span id="reports-empty">
+            No hosted reports yet. Only service plugins add reports here;{" "}
+            <code className="font-mono">mate report</code> writes a local file.
+          </span>
         </EmptyNote>
       ) : (
         <ListCard title="Reports" count={list.length} hint="Newest first">

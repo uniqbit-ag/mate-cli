@@ -30,7 +30,6 @@ function deps(): NonNullable<Parameters<typeof runReportCommand>[1]> {
   return {
     env: {},
     readInput: async () => JSON.stringify(document),
-    publishReportToStudio: async () => null,
     writeTemporaryReport: async () => "/acme/temp/report.html",
   };
 }
@@ -145,37 +144,24 @@ describe("explicit generic reports", () => {
     expect(html).toContain("Acme report");
   });
 
-  test.each([
-    "https://reports.example.com/studio/reports/acme",
-    undefined,
-    "http://127.0.0.1/acme",
-  ])("hosted receipt keeps only public locators: %s", async (url) => {
-    await runReportCommand(["--input", "-"], {
-      ...deps(),
-      publishReportToStudio: async () => ({ id: "acme", ...(url ? { url } : {}) }),
-      writeTemporaryReport: async () => {
-        throw new Error("must not write");
-      },
-    });
-    const receipt = output();
-    expect(receipt.delivery.kind).toBe("studio");
-    if (url?.startsWith("https:")) expect(receipt.delivery.url).toBe(url);
-    else expect(receipt.delivery).toEqual({ kind: "studio", id: "acme", surface: "reports" });
+  test("leftover Studio variables send nothing; the report stays local", async () => {
+    const leftover = {
+      MATE_STUDIO_REPORT_URL: "http://127.0.0.1:4321",
+      MATE_STUDIO_REPORT_TOKEN: "acme-credential",
+    };
+    const request = spyOn(globalThis, "fetch");
+    Object.assign(process.env, leftover);
+    try {
+      await runReportCommand(["--input", "-"], { ...deps(), env: leftover });
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+      for (const name of Object.keys(leftover)) delete process.env[name];
+    }
+    expect(output().delivery).toEqual({ kind: "temporary-file", path: "/acme/temp/report.html" });
   });
 
-  test("hosting failure falls back with no leaked error detail", async () => {
-    await runReportCommand(["--input", "-"], {
-      ...deps(),
-      publishReportToStudio: async () => {
-        throw new Error("private credential");
-      },
-    });
-    const receipt = output();
-    expect(receipt.delivery.kind).toBe("temporary-file");
-    expect(JSON.stringify(receipt)).not.toContain("private credential");
-  });
-
-  test("runner receipts omit destination and hosting takes precedence", async () => {
+  test("runner receipts omit the destination", async () => {
     let wrote = false;
     await runReportCommand(["--input", "-"], {
       ...deps(),

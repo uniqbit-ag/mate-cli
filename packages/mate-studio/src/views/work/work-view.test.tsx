@@ -1,6 +1,11 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
 
-import type { StudioWorkCard, StudioWorkPayload, WorkResult } from "@uniqbit/mate-core/studio";
+import type {
+  WorkLaunchOffer,
+  StudioWorkCard,
+  StudioWorkPayload,
+  WorkResult,
+} from "@uniqbit/mate-core/studio";
 
 import { staticMarkup } from "../../../test/render";
 import { acceptedActions, dropTargetsOf } from "./work-card-model";
@@ -138,6 +143,25 @@ describe("Work on a plain installation", () => {
     expect(local.indexOf('data-workset="acme-login"')).toBeLessThan(
       local.indexOf('data-work-lane="remote"'),
     );
+  });
+
+  it("names the change on a prompt only when several changes offer the same action", () => {
+    const offer = (subject: string) => ({
+      action: "apply-change",
+      subject,
+      label: "Apply",
+      prompts: { claude: `/mate-apply-change ${subject}` },
+    });
+    const several = render(
+      payload({ cards: [card({ offers: [offer("acme-a"), offer("acme-b")] })] }),
+      "local",
+    );
+    for (const subject of ["acme-a", "acme-b"]) {
+      expect(several).toContain(`Apply prompt for Claude Code: ${subject}</button>`);
+      expect(several).toContain(`data-copy-label="Apply prompt for Claude Code: ${subject}"`);
+    }
+    const one = render(payload({ cards: [card({ offers: [offer("acme-a")] })] }), "local");
+    expect(one).toContain("Apply prompt for Claude Code</button>");
   });
 
   it("says nothing is left to claim when all shared work is in Local work", () => {
@@ -326,5 +350,82 @@ describe("focus after an action", () => {
     expect(document.activeElement).toBe(
       within(moved).getByRole("button", { name: "Continue manually" }),
     );
+  });
+});
+
+describe("the prompts for continuing manually", () => {
+  async function continued(offers: WorkLaunchOffer[], promptProblem?: string, problems?: string[]) {
+    onAction = async () => ({ ok: true, offers, ...(problems ? { problems } : {}) });
+    const instance = router.createRouter({
+      routeTree: router.createRootRoute(),
+      history: router.createMemoryHistory({ initialEntries: ["/?companion=0123456789"] }),
+    });
+    await instance.load();
+    const page = mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <router.RouterContextProvider router={instance}>
+          <Work
+            payload={payload({
+              cards: [card({ actions: { "start-manual": null } })],
+              ...(promptProblem ? { promptProblem } : {}),
+            })}
+            search={{ companion: "0123456789", bucket: "local" }}
+          />
+        </router.RouterContextProvider>
+      </QueryClientProvider>,
+    );
+    const shown = within(page.container);
+    fireEvent.click(shown.getByRole("button", { name: "Continue manually" }));
+    fireEvent.click(within(page.getByRole("dialog")).getByRole("button", { name: "Continue" }));
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    return page.getByRole("dialog");
+  }
+
+  const apply = (subject: string, prompts: WorkLaunchOffer["prompts"]): WorkLaunchOffer => ({
+    action: "apply-change",
+    label: "Apply",
+    subject,
+    prompts,
+  });
+  const labels = (dialog: HTMLElement) =>
+    [...dialog.querySelectorAll("[data-copy]")].map(
+      (button) => button.parentElement?.previousElementSibling?.textContent,
+    );
+
+  it("names the runtime of each prompt, also when the text is the same", async () => {
+    const text = "Use the mate-apply-change skill on change acme-login.";
+    const dialog = await continued([apply("acme-login", { opencode: text, shared: text })]);
+    expect(labels(dialog)).toEqual(["Apply prompt for OpenCode", "Apply prompt"]);
+  });
+
+  it("names the change of each prompt when there are several", async () => {
+    const dialog = await continued([
+      apply("acme-refresh", { shared: "refresh" }),
+      apply("acme-revoke", { shared: "revoke" }),
+    ]);
+    expect(labels(dialog)).toEqual(["Apply prompt: acme-refresh", "Apply prompt: acme-revoke"]);
+    within(dialog).getByRole("button", { name: "Copy Apply prompt: acme-revoke" });
+  });
+
+  it("shows what keeps another change from its prompt", async () => {
+    const dialog = await continued([apply("acme-login", { claude: "apply" })], undefined, [
+      "acme-audit lacks its tasks artifact",
+    ]);
+    expect(labels(dialog)).toHaveLength(1);
+    expect(dialog.textContent).toContain("acme-audit lacks its tasks artifact");
+  });
+
+  it("names the reason when no runtime can get a prompt", async () => {
+    const dialog = await continued([], "framework.yaml is missing.");
+    expect(dialog.textContent).toContain("It is yours to continue. framework.yaml is missing.");
+    expect(render(payload({ promptProblem: "framework.yaml is missing." }))).toContain(
+      "framework.yaml is missing.",
+    );
+  });
+
+  it("says when there is none to copy", async () => {
+    const dialog = await continued([]);
+    expect(dialog.textContent).toContain("Studio has no prompt to copy for it.");
+    expect(dialog.textContent).not.toContain("A copied prompt runs");
   });
 });

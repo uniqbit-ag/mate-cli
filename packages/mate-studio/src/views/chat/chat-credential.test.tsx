@@ -71,27 +71,8 @@ describe("the chat credential sheet", () => {
     view.unmount();
   });
 
-  it("offers the appliance an API key only", async () => {
-    restore = fakeFetch({ "GET /api/chat/credential": login }).restore;
-    const view = render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ChatCredentialSheet apiKeyOnly onClose={() => {}} />
-      </QueryClientProvider>,
-    );
-    await settle();
-    const doc = view.container.ownerDocument;
-    expect(doc.querySelector('[data-agents-form="api-key"]')).not.toBeNull();
-    expect(doc.querySelector('[data-agents-form="subscription"]')).toBeNull();
-    expect(doc.querySelector('[role="tablist"]')).toBeNull();
-    expect(doc.body.textContent).not.toContain("setup-token");
-    view.unmount();
-  });
-
   it("names every source that can answer", () => {
     expect(chatCredentialText(login)).toBe("Answers use your local Claude login.");
-    expect(chatCredentialText({ kind: null, source: null, setAt: null })).toStartWith(
-      "No credential",
-    );
     expect(chatCredentialText({ kind: "subscription", source: "startup", setAt: null })).toBe(
       "Claude subscription token, supplied at startup.",
     );

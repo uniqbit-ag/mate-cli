@@ -25,14 +25,11 @@ const shell: ShellData = {
   companions: [acme],
   selected: acme,
   studioMode: "engineering",
-  enabledModes: ["engineering", "analysis"],
-  profile: "standard",
   collectedAt: null,
   metrics: null,
   chat: false,
   addsCompanions: false,
   pluginViews: [],
-  terminal: null,
 };
 
 const search = { companion: acme.digest };

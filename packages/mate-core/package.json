@@ -65,7 +65,6 @@
     "@secretlint/core": "14.1.0",
     "@secretlint/types": "14.1.0",
     "@tanstack/highlight": "0.0.10",
-    "@wterm/core": "0.5.7",
     "ai": "7.0.172",
     "ink": "^7.1.0",
     "jsonc-parser": "^3.3.1",

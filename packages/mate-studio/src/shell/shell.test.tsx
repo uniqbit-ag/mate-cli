@@ -75,14 +75,11 @@ const shell = (overrides: Partial<ShellData> = {}): ShellData => ({
   companions: [acme, broken],
   selected: acme,
   studioMode: "engineering",
-  enabledModes: ["engineering", "analysis"],
-  profile: "standard",
   collectedAt: null,
   metrics: null,
   chat: false,
   addsCompanions: false,
   pluginViews: [],
-  terminal: null,
   ...overrides,
 });
 
@@ -541,31 +538,6 @@ describe("the Mode switch", () => {
       page.unmount();
     }
   });
-
-  it("shows appliance Engineering disabled and says why", async () => {
-    const { doc, instance } = await mount(
-      () => (
-        <Sidebar
-          shell={shell({
-            studioMode: "analysis",
-            enabledModes: ["analysis"],
-            profile: "appliance",
-          })}
-          search={{ companion: acme.digest, studioMode: "analysis" }}
-          view="dashboard"
-        />
-      ),
-      "/",
-    );
-    const [engineering] = segments(doc);
-    expect(engineering?.disabled).toBe(true);
-    expect(engineering?.button.getAttribute("aria-describedby")).toBe("studio-mode-note");
-    expect(doc.getElementById("studio-mode-note")?.textContent).toBe(
-      "Engineering is unavailable in the appliance.",
-    );
-    await act(async () => engineering!.button.click());
-    expect(instance.state.location.pathname).toBe("/");
-  });
 });
 
 describe("the top bar", () => {
@@ -600,22 +572,6 @@ describe("the top bar", () => {
     expect(status().textContent).toStartWith("Updated ");
     expect(dot()).toContain("bg-accent");
     page.unmount();
-  });
-
-  it("offers the terminal control only with the terminal", () => {
-    const terminal = { pinned: false, target: null, agents: [] };
-    const without = staticMarkup(
-      <TooltipProvider>
-        <TopBar shell={shell()} search={{}} />
-      </TooltipProvider>,
-    );
-    const withTerminal = staticMarkup(
-      <TooltipProvider>
-        <TopBar shell={shell({ terminal })} search={{}} />
-      </TooltipProvider>,
-    );
-    expect(without).not.toContain('id="terminal-drawer-open"');
-    expect(withTerminal).toContain('id="terminal-drawer-open"');
   });
 });
 

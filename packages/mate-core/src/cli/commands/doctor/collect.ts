@@ -91,7 +91,7 @@ export interface DoctorDeps {
   /** Returns a member checkout's HEAD commit, or null when unreadable. */
   gitHead?: (memberPath: string) => string | null;
   inspectPlugins?: (companionPath: string) => Promise<PluginInspection>;
-  /** Appliance startup: this machine's local plugins neither load nor count. */
+  /** This machine's local plugins neither load nor count. */
   committedPluginsOnly?: boolean;
   /** Loads the companion's declared plugins so their Capabilities contribute. */
   hydratePlugins?: (companionPath: string) => Promise<void>;

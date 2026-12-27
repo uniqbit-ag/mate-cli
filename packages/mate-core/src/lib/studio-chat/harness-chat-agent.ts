@@ -23,7 +23,7 @@ import {
   ClaudeExecutableError,
   resolveClaudeExecutable,
 } from "./claude-executable";
-import { type ChatAuth, createChatCredentials, NO_CHAT_CREDENTIAL } from "./credential";
+import { type ChatAuth, createChatCredentials } from "./credential";
 import { createHostSandbox, type HostSandbox, legacyBootstrapFolder } from "./host-sandbox";
 import { CHAT_TOOLS } from "./session";
 
@@ -64,7 +64,7 @@ export function chatFailure(
   credential?: AgentCredential,
 ): string {
   const text = failureText(error);
-  if (text === NO_CHAT_CREDENTIAL || error instanceof ClaudeExecutableError) return text;
+  if (error instanceof ClaudeExecutableError) return text;
   if (harness === "claude-code" && credential && REJECTED.test(text)) {
     return `${CHAT_CREDENTIAL_REJECTED} (${credentialLabel(credential.name)}). Set another under Credential in the session panel, then ask again.`;
   }
@@ -146,14 +146,10 @@ const ADAPTERS: Record<ChatHarness, () => Promise<AdapterFactory>> = {
   },
 };
 
-export function loadAdapter(harness: ChatHarness): Promise<AdapterFactory> {
-  return ADAPTERS[harness]();
-}
-
 export async function loadHarness(harness: ChatHarness): Promise<HarnessModules> {
   const [{ HarnessAgent }, adapter] = await Promise.all([
     import("@ai-sdk/harness/agent"),
-    loadAdapter(harness),
+    ADAPTERS[harness](),
   ]);
   const defaultModel = CHAT_MODELS[harness][0]!.id;
   return {
@@ -177,11 +173,10 @@ export async function loadHarness(harness: ChatHarness): Promise<HarnessModules>
 
 export interface HarnessChatAgentOptions {
   bootstrapCache?: string;
-  prebuiltBridges?: string;
   credential?: () => ChatAuth;
   loadHarness?: (harness: ChatHarness) => Promise<HarnessModules>;
   createSandbox?: typeof createHostSandbox;
-  /** Finds the system `claude` for turns without prebuilt bridges. */
+  /** Finds the system `claude` the turn runs. */
   resolveClaude?: () => Promise<ClaudeExecutable>;
   /** Removed once per process after a turn starts on the default per-version install. */
   legacyBootstrap?: string;
@@ -238,14 +233,12 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
   const sandboxFor = options.createSandbox ?? createHostSandbox;
   const contextFor = options.companionContext ?? readCompanionContext;
   const readCredential = options.credential ?? defaultCredential();
-  const prebuiltBridges =
-    options.prebuiltBridges ?? (process.env.MATE_STUDIO_CHAT_BRIDGES || undefined);
   const loaded = new Map<ChatHarness, Promise<HarnessModules>>();
   const claims = new Map<ChatHarness, InstallClaim>();
   const resolveClaude = options.resolveClaude ?? (() => resolveClaudeExecutable());
   let legacyRemoved = false;
   const removeLegacyOncePerMachine = () => {
-    if (legacyRemoved || prebuiltBridges || options.bootstrapCache) return;
+    if (legacyRemoved || options.bootstrapCache) return;
     legacyRemoved = true;
     const legacy = options.legacyBootstrap ?? legacyBootstrapFolder();
     const marker = path.join(path.dirname(legacy), LEGACY_REMOVED_ON_THIS_MACHINE);
@@ -308,13 +301,12 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
           if (prompt === null) throw new Error("the conversation must end with a question");
           if (harness === "claude-code") {
             const auth = readCredential();
-            if (auth === null) throw new Error(NO_CHAT_CREDENTIAL);
             if (auth !== "login") credential = auth;
           }
           const [modules, context, claude] = await Promise.all([
             modulesFor(harness),
             contextFor(companionPath),
-            harness === "claude-code" && !prebuiltBridges ? resolveClaude() : undefined,
+            harness === "claude-code" ? resolveClaude() : undefined,
           ]);
           const release = await claimFor(harness)(signal);
           let started = false;
@@ -325,7 +317,6 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
             sandbox = await sandboxFor({
               workDir: companionPath,
               ...(options.bootstrapCache ? { bootstrapCache: options.bootstrapCache } : {}),
-              ...(prebuiltBridges ? { prebuiltBridges } : {}),
               ...(claude ? { claudeExecutable: claude.path } : {}),
             });
             signal.throwIfAborted();

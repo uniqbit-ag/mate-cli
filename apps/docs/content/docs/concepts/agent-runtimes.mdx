@@ -13,17 +13,18 @@ mate knows each agent runtime at one of two tiers:
 A managed runtime runs only when the companion's allowed agents include it; choose them
 with `mate companion setup`.
 
-| Runtime                 | Tier     | Launch          | Studio terminal | Triage | Session list |
-| ----------------------- | -------- | --------------- | --------------- | ------ | ------------ |
-| Claude (`claude`)       | managed  | `mate claude`   | yes             | yes    | yes          |
-| OpenCode (`opencode`)   | managed  | `mate opencode` | yes             | yes    | yes          |
-| Codex (`codex`)         | detected | —               | no              | no     | no           |
-| pi (`pi`)               | managed  | `mate pi`       | no              | no     | no           |
-| Antigravity CLI (`agy`) | managed  | `mate agy`      | no              | no     | no           |
+| Runtime                 | Tier     | Launch          | Studio prompts | Triage | Session list |
+| ----------------------- | -------- | --------------- | -------------- | ------ | ------------ |
+| Claude (`claude`)       | managed  | `mate claude`   | yes            | yes    | yes          |
+| OpenCode (`opencode`)   | managed  | `mate opencode` | yes            | yes    | yes          |
+| Codex (`codex`)         | detected | —               | no             | no     | no           |
+| pi (`pi`)               | managed  | `mate pi`       | no             | no     | no           |
+| Antigravity CLI (`agy`) | managed  | `mate agy`      | no             | no     | no           |
 
 The feature columns:
 
-- **Studio terminal**: Studio's terminal can start the runtime.
+- **Studio prompts**: Studio offers skill prompts to copy that name the runtime. pi and
+  Antigravity CLI share one prompt in plain words that names no runtime.
 - **Triage**: [`mate triage`](/docs/scenarios/triage-a-mate-problem) can start it with
   `--agent <runtime>`.
 - **Session list**: the editor extension lists the sessions it started in the runtime.

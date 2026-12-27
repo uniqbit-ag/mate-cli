@@ -25,13 +25,11 @@ export type { ClaudeHookCommand, ClaudeHookGroup } from "./runtime/claude-hook-g
 export type {
   CompanionSourceResult,
   PluginService,
-  PluginTerminalResolution,
   ServiceApiVersion,
   ServiceCommand,
   ServiceConnection,
   StudioCompanionSnapshot,
   StudioCompanionSource,
-  StudioPluginTerminals,
   StudioRoute,
   StudioRouteAccess,
   StudioRouteContext,
@@ -45,7 +43,5 @@ export type {
   StudioViewLayout,
   StudioViewMount,
   StudioViewMountContext,
-  StudioWorksetSessions,
   WorksetSessionCloseReason,
-  WorksetSessionResolution,
 } from "./tools/setup/service";

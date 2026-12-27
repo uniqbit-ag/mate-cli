@@ -26,8 +26,6 @@ const shell = (studioMode: StudioMode, chat = false): ShellData => ({
   companions: [acme],
   selected: acme,
   studioMode,
-  enabledModes: ["engineering", "analysis"],
-  profile: "standard",
   collectedAt: null,
   metrics: null,
   chat,
@@ -40,7 +38,6 @@ const shell = (studioMode: StudioMode, chat = false): ShellData => ({
       moduleUrl: "/studio/plugins/acme/board/main.js",
     },
   ],
-  terminal: null,
 });
 
 afterEach(() => usePalette.setState({ open: false }));

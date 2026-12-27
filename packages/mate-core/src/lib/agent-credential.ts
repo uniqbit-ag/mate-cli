@@ -34,7 +34,7 @@ export function credentialLabel(name: AgentCredentialName): string {
 export interface CredentialStatus {
   kind: CredentialKind | null;
   /** `login`: no credential set or supplied; the local Claude login answers. */
-  source: "studio" | "startup" | "login" | null;
+  source: "studio" | "startup" | "login";
   /** When it was set in Studio, as an ISO date; null otherwise. */
   setAt: string | null;
 }
@@ -92,10 +92,6 @@ export class CredentialStore implements AgentCredentials {
     return this.stored ?? this.startup;
   }
 
-  studio(): AgentCredential | null {
-    return this.stored;
-  }
-
   status(): CredentialStatus {
     if (this.stored) {
       return {
@@ -107,7 +103,7 @@ export class CredentialStore implements AgentCredentials {
     if (this.startup) {
       return { kind: credentialKind(this.startup.name), source: "startup", setAt: null };
     }
-    return { kind: null, source: null, setAt: null };
+    return { kind: null, source: "login", setAt: null };
   }
 
   async set(credential: AgentCredential): Promise<void> {

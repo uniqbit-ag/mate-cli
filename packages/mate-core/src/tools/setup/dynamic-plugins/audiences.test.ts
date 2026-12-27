@@ -10,7 +10,6 @@ import {
   declaredAudiences,
   effectivePluginDeclarations,
   effectivePluginEntries,
-  effectiveStudioAgent,
   normalizeBaseAudience,
   pluginInstallCommand,
   pluginInstallTargets,
@@ -188,33 +187,6 @@ describe("pluginInstallCommand", () => {
     expect(pluginInstallCommand({ kind: "audience", name: "ba" })).toBe(
       "MATE_AUDIENCE=ba mate install",
     );
-  });
-});
-
-describe("effectiveStudioAgent", () => {
-  test("without an audience uses base", () => {
-    expect(effectiveStudioAgent(raw, null)).toBe("developer");
-  });
-
-  test("the active audience overrides base", () => {
-    expect(effectiveStudioAgent(raw, "ba")).toBe("business-analyst");
-  });
-
-  test("an audience without an agent inherits base", () => {
-    expect(effectiveStudioAgent(raw, "qa")).toBe("developer");
-  });
-
-  test("an unknown audience uses base", () => {
-    expect(effectiveStudioAgent(raw, "dev")).toBe("developer");
-  });
-
-  test("is undefined when neither names one", () => {
-    expect(effectiveStudioAgent({ audiences: { ba: {} } }, "ba")).toBeUndefined();
-    expect(effectiveStudioAgent(undefined, null)).toBeUndefined();
-  });
-
-  test("returns a non-string value as found for the caller to reject", () => {
-    expect(effectiveStudioAgent({ studio: { terminal: { agent: 7 } } }, null)).toBe(7);
   });
 });
 

@@ -7,7 +7,11 @@ import {
   isGitBacked,
   workGit,
 } from "../../../lib/workset/git-transaction";
-import { activeMembers, readWorkInventory } from "../../../lib/workset/inventory";
+import {
+  activeMembers,
+  type InventoryWorkset,
+  readWorkInventory,
+} from "../../../lib/workset/inventory";
 import {
   LOCAL_ONLY,
   NO_OPERATOR,
@@ -17,10 +21,9 @@ import {
   type WorkContext,
   type WorkFacts,
   type WorkMemberStatus,
-  unsynced,
+  promptRefusalOf,
   workActionRefusalOf,
   openspecStageOf,
-  startRefusalOf,
 } from "../../../lib/workset/projection";
 import { createOutcome, WorksetError } from "../../../lib/workset/record";
 import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/repositories";
@@ -28,13 +31,13 @@ import {
   deriveWorksetStage,
   editedLeftoverProblem,
   memberProblem,
-  type WorksetTurn,
+  missingProblem,
 } from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   claimGroupOf,
   confirmShare,
-  planProblems,
+  planGaps,
   previewShare,
   readTeamBacklog,
   refreshTeam,
@@ -46,18 +49,16 @@ import {
 import { sameMembers, updateClaim } from "../../../lib/workset/transactions";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { pendingSubmittedChanges } from "../../../runtime/pending-records";
-import { WORK_ACTIONS, skillInstalledFor } from "./actions";
+import { companionHasOpenSpec } from "../../../runtime/policy";
+import { promptsFor, type PromptTarget, promptTargetsFor, WORK_ACTIONS } from "./actions";
 import type { StudioSkillInventory } from "./mate-inventory";
 import type { StudioChange, StudioShippedChange } from "./payload";
-import { runtimesWith } from "../../../runtime/agent-runtimes";
-import type { TerminalAgent } from "./terminal";
 
 export interface WorkLaunchOffer {
   action: string;
   subject: string;
   label: string;
-  prompts: Partial<Record<TerminalAgent, string>>;
-  runAgents: TerminalAgent[];
+  prompts: Partial<Record<PromptTarget, string>>;
 }
 
 export interface StudioWorkCard extends WorkCard {
@@ -83,20 +84,25 @@ export interface StudioWorkPayload {
   linkedRepositories: string[];
   ticketFormat: string;
   diagnostics: string[];
+  /** Why no runtime can get a prompt, with the remedy. */
+  promptProblem?: string;
 }
 
 export interface WorkInput {
   changes: readonly StudioChange[];
   shipped: readonly StudioShippedChange[];
+  /** Why `changes` or `shipped` could not be read; stages derived without them are wrong. */
+  changesProblem?: string;
   skills?: StudioSkillInventory;
-  terminalAgents?: TerminalAgent[];
+  allowedAgents: readonly string[];
+  promptProblem?: string;
   linkedRepositories?: string[];
   ticketFormat?: string;
 }
 
-function needsPerson(card: WorkCard, turn: WorksetTurn): boolean {
-  if (card.bucket !== "local") return false;
-  if (card.done) return turn === "human";
+function needsPerson(card: WorkCard, { stage, stageProblem }: WorkFacts): boolean {
+  if (card.bucket !== "local" || stageProblem) return false;
+  if (card.done) return stage.turn === "human";
   return ["human-review", "merge-wait", "publish"].includes(card.stage);
 }
 
@@ -108,7 +114,12 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
   };
 }
 
-function wantedOffers(facts: WorkFacts): { id: string; subject: string }[] {
+interface WantedOffer {
+  id: string;
+  subject: string;
+}
+
+function wantedOffers(facts: WorkFacts): WantedOffer[] {
   const { inventory: entry, members } = facts;
   const active = activeMembers(entry);
   if (entry.record.changes.length === 0) {
@@ -137,24 +148,81 @@ function wantedOffers(facts: WorkFacts): { id: string; subject: string }[] {
   return [];
 }
 
-function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
-  if (!input.skills) return [];
-  return wantedOffers(facts).flatMap(({ id, subject }) => {
+function offersFor(
+  companionPath: string,
+  wanted: readonly WantedOffer[],
+  { skills, allowedAgents }: WorkInput,
+): { offers: WorkLaunchOffer[]; problems: string[] } {
+  if (!skills) return { offers: [], problems: [] };
+  const targetsOf = (skill: string) => promptTargetsFor(skill, skills, allowedAgents);
+  const offers: WorkLaunchOffer[] = [];
+  const lacking = new Set<string>();
+  for (const { id, subject } of wanted) {
     const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-    const copy = runtimesWith("studioTerminal").filter((agent) =>
-      skillInstalledFor(input.skills!, action.skill, agent),
-    );
-    if (copy.length === 0) return [];
-    return [
-      {
+    const copy = targetsOf(action.skill);
+    if (copy.length === 0) lacking.add(action.skill);
+    else {
+      offers.push({
         action: action.id,
         subject,
         label: action.label,
-        prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
-        runAgents: copy.filter((agent) => input.terminalAgents?.includes(agent)),
-      },
-    ];
+        prompts: promptsFor(action, copy, subject),
+      });
+    }
+  }
+  const namesLacking =
+    lacking.size > 0 &&
+    WORK_ACTIONS.some(({ skill }) => targetsOf(skill).length > 0) &&
+    companionHasOpenSpec(companionPath);
+  return {
+    offers,
+    problems: namesLacking
+      ? [...lacking].map(
+          (skill) =>
+            `the agents this companion allows lack the ${skill} skill; run \`mate companion setup\` in the companion with the openspec capability selected to install it, then reload`,
+        )
+      : [],
+  };
+}
+
+async function startableOffers(
+  companionPath: string,
+  facts: WorkFacts,
+  input: WorkInput,
+): Promise<{ offers: WorkLaunchOffer[]; problems: string[]; blocked: boolean }> {
+  const wanted = await Promise.all(
+    wantedOffers(facts).map(async (offer) => ({
+      ...offer,
+      problems:
+        offer.id === "apply-change" ? ((await planGaps(companionPath, offer.subject)) ?? []) : [],
+    })),
+  );
+  const startable = wanted.filter(({ problems }) => problems.length === 0);
+  const { offers, problems } = offersFor(companionPath, startable, input);
+  return {
+    offers,
+    blocked: wanted.length > 0 && startable.length === 0,
+    problems: [...wanted.flatMap((offer) => offer.problems), ...problems],
+  };
+}
+
+function namingTake(entry: InventoryWorkset, onInbox: ReadonlySet<string>): InventoryWorkset {
+  const taken = new Map<string, string>();
+  const members = entry.members.map((member) => {
+    if (member.kind !== "missing" || member.problem || !onInbox.has(member.name)) return member;
+    const problem = `${member.name} is on the inbox; take it with \`mate artifact take ${member.name}\``;
+    taken.set(missingProblem(member), problem);
+    return { ...member, problem };
   });
+  if (taken.size === 0) return entry;
+  return {
+    ...entry,
+    members,
+    diagnostics: [
+      ...entry.diagnostics.flatMap((diagnostic) => taken.get(diagnostic) ?? []),
+      ...entry.diagnostics.filter((diagnostic) => !taken.has(diagnostic)),
+    ],
+  };
 }
 
 interface WorkModel {
@@ -183,21 +251,17 @@ async function readWorkModel(
   const localIds = new Set(inventory.worksets.map((entry) => entry.id));
   const remote = remoteOnlyEntries(backlog, local, inventory.idOf);
   const shadowed = new Set(remote.filter((entry) => localIds.has(entry.id)).map((e) => e.id));
+  const onInbox = new Set(backlog.changes.keys());
   const entries = [
-    ...inventory.worksets.map((entry) =>
-      shadowed.has(entry.id)
-        ? {
-            ...entry,
-            diagnostics: [
-              ...entry.diagnostics,
-              `shared work on the inbox is also named ${entry.id}; rename one of them`,
-            ],
-            actionable: false,
-          }
-        : entry,
-    ),
+    ...inventory.worksets.map((entry) => {
+      const named = namingTake(entry, onInbox);
+      if (!shadowed.has(entry.id)) return named;
+      const problem = `shared work on the inbox is also named ${entry.id}; rename one of them`;
+      return { ...named, diagnostics: [...named.diagnostics, problem], actionable: false };
+    }),
     ...remote.filter((entry) => !shadowed.has(entry.id)),
   ];
+  const awaiting = new Set(pending.map((change) => change.name));
   const published = new Set(input.shipped.map((change) => change.anchor));
   const reads = {
     branchHere: branchProbe(companionPath),
@@ -210,7 +274,7 @@ async function readWorkModel(
       .filter((member) => !inventory.declared.has(member.name)),
     input.changes,
     published,
-    { submitted: new Set(pending.map((change) => change.name)), recorded: reads.recorded },
+    { submitted: awaiting, recorded: reads.recorded },
   );
   for (const [name, declared] of inventory.declared) {
     if (declared.facts) changeFacts.set(name, declared.facts);
@@ -222,8 +286,16 @@ async function readWorkModel(
   const facts = new Map<string, WorkFacts>();
   await Promise.all(
     entries.map(async (entry) => {
-      const stage = deriveWorksetStage(entry.record, entry.members, (name) =>
-        changeFacts.get(name),
+      const unproposed = entry.members.filter(
+        (member) =>
+          member.kind === "missing" && (member.problem === undefined || onInbox.has(member.name)),
+      );
+      const decidesStage =
+        unproposed.length > 0 && !entry.members.some((member) => member.kind === "active");
+      const stage = deriveWorksetStage(
+        entry.record,
+        decidesStage ? unproposed : entry.members,
+        (name) => changeFacts.get(name),
       );
       const ownership = gitBacked
         ? await ownershipFacts(companionPath, entry, backlog, operator ?? undefined, reads)
@@ -234,9 +306,10 @@ async function readWorkModel(
           };
       const members: WorkMemberStatus[] = entry.members.map((member) => {
         const fact = changeFacts.get(member.name);
-        const memberStage = fact
-          ? deriveWorksetStage({ ...entry.record, changes: [member.name] }, [member], () => fact)
-          : stage;
+        const memberStage =
+          fact || unproposed.includes(member)
+            ? deriveWorksetStage({ ...entry.record, changes: [member.name] }, [member], () => fact)
+            : stage;
         return {
           name: member.name,
           stage: memberStage.stage,
@@ -249,7 +322,26 @@ async function readWorkModel(
             : {}),
         };
       });
-      facts.set(entry.id, { inventory: entry, stage, members, ...ownership });
+      const unread =
+        !ownership.sharing.remoteOnly &&
+        (activeMembers(entry).some((name) => {
+          const fact = changeFacts.get(name);
+          return !fact || (fact.submitted && !awaiting.has(name));
+        }) ||
+          entry.members.some(
+            (member) => member.kind === "archived" && !inventory.declared.has(member.name),
+          ));
+      facts.set(entry.id, {
+        inventory: entry,
+        stage,
+        members,
+        ...ownership,
+        ...(input.changesProblem && unread
+          ? {
+              stageProblem: `its stage is unknown because the companion's changes could not be read: ${input.changesProblem}`,
+            }
+          : {}),
+      });
     }),
   );
   return {
@@ -266,29 +358,33 @@ async function assembleWork(
   lastFailure?: GitFailure,
 ): Promise<StudioWorkPayload> {
   const model = await readWorkModel(companionPath, input, lastFailure);
-  const cards = [...model.facts.values()]
-    .map((facts): StudioWorkCard => {
+  const cards = await Promise.all(
+    [...model.facts.values()].map(async (facts): Promise<StudioWorkCard> => {
       const card = projectWorkCard(facts, model.context);
       const entry = facts.inventory;
-      const holdsSharedCopy = card.bucket !== "remote" && !unsynced(facts.sharing);
+      const { offers, problems } = promptRefusalOf(facts, model.context)
+        ? { offers: [], problems: [] }
+        : await startableOffers(companionPath, facts, input);
       return {
         ...card,
+        diagnostics: [...card.diagnostics, ...problems],
         title: entry.record.title,
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
-        offers: holdsSharedCopy ? offersFor(facts, input) : [],
-        needsYou: needsPerson(card, facts.stage.turn),
+        offers,
+        needsYou: needsPerson(card, facts),
       };
-    })
-    .toSorted((a, b) => a.id.localeCompare(b.id));
+    }),
+  );
   return {
     operator: model.context.operator ?? null,
     gitBacked: model.context.gitBacked,
     team: teamOf(model.backlog.status),
-    cards,
+    cards: cards.toSorted((a, b) => a.id.localeCompare(b.id)),
     linkedRepositories: input.linkedRepositories ?? [],
     ticketFormat: input.ticketFormat ?? "none",
     diagnostics: model.diagnostics,
+    ...(input.promptProblem ? { promptProblem: input.promptProblem } : {}),
   };
 }
 
@@ -306,7 +402,9 @@ export type WorkResult =
   | {
       ok: true;
       preview?: SharePreview;
-      prompts?: Partial<Record<TerminalAgent, string>>[];
+      offers?: WorkLaunchOffer[];
+      /** Why some of its changes got no prompt. */
+      problems?: string[];
       needsTake?: string[];
     }
   | { ok: false; kind: WorkRefusalKind; reason: string };
@@ -423,59 +521,11 @@ export function createWorkServices(deps: WorkServiceDeps) {
         return refusal(outcome.kind, outcome.reason);
       }
       case "start-manual": {
-        const offers = offersFor(facts, input);
-        const needsPlan = offers.some((offer) => offer.action === "apply-change");
-        const problems = needsPlan ? await planProblems(companionPath, members) : [];
-        if (problems.length > 0) return refusal("conflict", problems.join("; "));
-        return { ok: true, prompts: offers.map((offer) => offer.prompts) };
+        const { offers, problems, blocked } = await startableOffers(companionPath, facts, input);
+        if (blocked) return refusal("conflict", problems.join("; "));
+        return { ok: true, offers, ...(problems.length > 0 ? { problems } : {}) };
       }
     }
-  }
-
-  async function reserveStart(
-    companionPath: string,
-    subject: { kind: "workset" | "change"; name: string },
-  ): Promise<string | null> {
-    const model = await readWorkModel(
-      companionPath,
-      await deps.inputFor(companionPath),
-      failures.get(companionPath),
-    );
-    const facts = [...model.facts.values()].find(({ inventory }) =>
-      subject.kind === "workset"
-        ? inventory.id === subject.name
-        : inventory.members.some(
-            (member) => member.kind === "active" && member.name === subject.name,
-          ),
-    );
-    if (!facts) return `this companion has no ${subject.kind} named ${subject.name}`;
-    const { inventory } = facts;
-    const declared =
-      subject.kind === "change" &&
-      inventory.members.some(
-        (member) =>
-          member.kind === "active" &&
-          member.name === subject.name &&
-          member.artifactType !== undefined,
-      );
-    const own =
-      subject.kind === "change"
-        ? facts.members.find((member) => member.name === subject.name)?.stage
-        : undefined;
-    if (declared) return startRefusalOf(facts, own)?.reason ?? null;
-    const members = activeMembers(inventory);
-    if (members.length === 0) {
-      if (!inventory.actionable) return inventory.diagnostics[0] ?? "it cannot be started";
-      if (!inventory.members.some((member) => member.kind === "active")) return null;
-      return startRefusalOf(facts)?.reason ?? null;
-    }
-    const refused =
-      own === undefined
-        ? workActionRefusalOf("start-manual", facts, model.context)
-        : startRefusalOf(facts, own);
-    if (refused) return refused.reason;
-    const problems = subject.kind === "change" ? await planProblems(companionPath, members) : [];
-    return problems.length > 0 ? problems.join("; ") : null;
   }
 
   return {
@@ -487,6 +537,5 @@ export function createWorkServices(deps: WorkServiceDeps) {
       );
     },
     act,
-    reserveStart,
   };
 }

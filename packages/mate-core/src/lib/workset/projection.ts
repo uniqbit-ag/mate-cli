@@ -60,6 +60,8 @@ export interface WorkFacts {
   sharing: SharingFacts;
   claim: Claim;
   progress: Progress;
+  /** Why `stage` cannot be trusted. */
+  stageProblem?: string;
 }
 
 export interface WorkContext {
@@ -163,17 +165,10 @@ function baseRefusal(facts: WorkFacts): WorkRefusal | null {
 }
 
 function startConflict(facts: WorkFacts, stage: WorksetStageId): WorkRefusal | null {
-  if (stage === "done") return conflict("already delivered");
-  if (COMPLETED.has(stage)) return conflict(SUBMITTED);
-  return first(notOwn(facts), conflict(unsynced(facts.sharing)));
-}
-
-/** Refuses a session on one change, or on declared work, judged at `stage`: the Workset's by default. */
-export function startRefusalOf(
-  facts: WorkFacts,
-  stage: WorksetStageId = facts.stage.stage,
-): WorkRefusal | null {
-  return baseRefusal(facts) ?? startConflict(facts, stage);
+  const { stageProblem } = facts;
+  if (!stageProblem && stage === "done") return conflict("already delivered");
+  if (!stageProblem && COMPLETED.has(stage)) return conflict(SUBMITTED);
+  return first(notOwn(facts), conflict(unsynced(facts.sharing)), conflict(stageProblem ?? null));
 }
 
 export function workActionRefusalOf(
@@ -195,6 +190,7 @@ export function workActionRefusalOf(
       if (!context.gitBacked) return conflict("the companion is not a Git repository");
       if (declaredOnly) return conflict(DECLARED_ONLY);
       if (!hasChanges) return conflict("Scratchpad ideas are not shared; propose the change first");
+      if (facts.stageProblem) return conflict(facts.stageProblem);
       if (COMPLETED.has(stage)) return conflict(SUBMITTED);
       if (sharing.presence === "shared" && sharing.sync === "in-sync") {
         return conflict("already shared with no local changes");
@@ -202,7 +198,7 @@ export function workActionRefusalOf(
       return first(conflict(unsynced(sharing)), notOwn(facts));
     case "claim":
       if (!isShared(sharing.presence)) return conflict("only shared work is claimed");
-      if (COMPLETED.has(stage)) return conflict(SUBMITTED);
+      if (COMPLETED.has(stage)) return conflict(facts.stageProblem ?? SUBMITTED);
       if (sharing.presence === "partial") {
         return conflict(`not all of its changes are shared (${sharing.missingMembers.join(", ")})`);
       }
@@ -219,6 +215,26 @@ export function workActionRefusalOf(
       if (!hasChanges) return conflict("propose the change first");
       return startConflict(facts, stage);
   }
+}
+
+function proposingSettles({ diagnostics, members, scopeProblems = [] }: InventoryWorkset): boolean {
+  const settled = new Set([
+    ...scopeProblems,
+    ...members.flatMap((member) =>
+      member.kind === "missing" && member.problem === undefined ? [missingProblem(member)] : [],
+    ),
+  ]);
+  return diagnostics.every((diagnostic) => settled.has(diagnostic));
+}
+
+/** Why Studio offers no prompt for this work; work without open changes needs none proposed first. */
+export function promptRefusalOf(facts: WorkFacts, context: WorkContext): WorkRefusal | null {
+  const proposable = openspecStageOf(facts) === "propose" && proposingSettles(facts.inventory);
+  const judged = proposable
+    ? { ...facts, inventory: { ...facts.inventory, actionable: true } }
+    : facts;
+  if (activeCount(facts) > 0) return workActionRefusalOf("start-manual", judged, context);
+  return first(baseRefusal(judged), startConflict(judged, facts.stage.stage));
 }
 
 export function workActionRefusal(
@@ -254,6 +270,7 @@ export function projectWorkCard(facts: WorkFacts, context: WorkContext): WorkCar
   const diagnostics = [
     ...facts.inventory.diagnostics,
     ...(facts.claim.kind === "conflict" ? [facts.claim.diagnostic] : []),
+    ...(facts.stageProblem ? [facts.stageProblem] : []),
     ...facts.members.flatMap((member) =>
       member.problem && !reported.has(member.name) ? [`${member.name}: ${member.problem}`] : [],
     ),

@@ -6,7 +6,7 @@ import { print } from "../../print";
 import { errorMessage } from "../../../runtime/error-message";
 import { inboxText } from "../../../runtime/pending-records";
 import { parseReportDocument, ReportValidationError } from "./contract";
-import { publishReportToStudio, writeTemporaryReport } from "./delivery";
+import { writeTemporaryReport } from "./delivery";
 import { renderHTML, renderJSON } from "./renderer";
 import type { ReportDocument } from "./types";
 
@@ -29,7 +29,6 @@ interface ReportOptions {
 
 interface ReportCommandDeps {
   writeTemporaryReport?: typeof writeTemporaryReport;
-  publishReportToStudio?: typeof publishReportToStudio;
   readInput?: (input: string) => Promise<string>;
   writeOutput?: (output: string, html: string) => Promise<void>;
   env?: NodeJS.ProcessEnv;
@@ -39,10 +38,7 @@ interface ReportDeliveryReceipt {
   kind: "report-delivery";
   version: 1;
   title: string;
-  delivery:
-    | { kind: "studio"; id: string; url?: string; surface?: "reports" }
-    | { kind: "runner-output" }
-    | { kind: "temporary-file"; path: string };
+  delivery: { kind: "runner-output" } | { kind: "temporary-file"; path: string };
   warnings: string[];
 }
 
@@ -97,31 +93,11 @@ function fail(
   print.info(JSON.stringify(envelope));
 }
 
-const isLocalHost = (host: string) =>
-  ["localhost", "0.0.0.0", "[::]", "[::1]"].includes(host) ||
-  host.endsWith(".localhost") ||
-  /^127\.\d+\.\d+\.\d+$/.test(host);
-
-function publicStudioUrl(raw: string): string | undefined {
-  try {
-    const url = new URL(raw);
-    if (
-      ["http:", "https:"].includes(url.protocol) &&
-      !url.username &&
-      !url.password &&
-      !isLocalHost(url.hostname)
-    )
-      return url.href;
-  } catch {}
-  return undefined;
-}
-
 function receipt(
   title: string,
   delivery: ReportDeliveryReceipt["delivery"],
-  warnings: string[],
 ): ReportDeliveryReceipt {
-  return { kind: "report-delivery", version: 1, title, delivery, warnings };
+  return { kind: "report-delivery", version: 1, title, delivery, warnings: [] };
 }
 
 async function deliverReport(
@@ -129,27 +105,6 @@ async function deliverReport(
   deps: ReportCommandDeps,
 ): Promise<ReportDeliveryReceipt> {
   const html = renderHTML(document);
-  const warnings: string[] = [];
-  try {
-    const hosted = await (deps.publishReportToStudio ?? publishReportToStudio)(
-      document.title,
-      html,
-    );
-    if (hosted) {
-      const publicUrl = hosted.url ? publicStudioUrl(hosted.url) : undefined;
-      return receipt(
-        document.title,
-        {
-          kind: "studio",
-          id: hosted.id,
-          ...(publicUrl ? { url: publicUrl } : { surface: "reports" }),
-        },
-        warnings,
-      );
-    }
-  } catch {
-    warnings.push("Studio hosting was unavailable; report delivered locally");
-  }
   const output = (deps.env ?? process.env).MATE_REPORT_OUTPUT;
   if (output) {
     const write =
@@ -159,10 +114,10 @@ async function deliverReport(
         await writeFile(file, content, "utf8");
       });
     await write(output, html);
-    return receipt(document.title, { kind: "runner-output" }, warnings);
+    return receipt(document.title, { kind: "runner-output" });
   }
   const file = await (deps.writeTemporaryReport ?? writeTemporaryReport)(html);
-  return receipt(document.title, { kind: "temporary-file", path: file }, warnings);
+  return receipt(document.title, { kind: "temporary-file", path: file });
 }
 
 /**

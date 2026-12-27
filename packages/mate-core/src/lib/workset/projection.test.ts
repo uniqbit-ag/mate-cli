@@ -128,6 +128,13 @@ describe("actions", () => {
     expect(workActionRefusal("claim", remote, context())).toContain("submitted for publication");
   });
 
+  test("work of an unknown stage is neither shared nor started", () => {
+    const unknown = { ...facts({ stage: "propose" }), stageProblem: "its stage is unknown" };
+    for (const action of ["share", "start-manual"] as const) {
+      expect(workActionRefusal(action, unknown, context())).toBe("its stage is unknown");
+    }
+  });
+
   test("starting another's or unclaimed shared work is refused on the server too", () => {
     const other = facts({
       sharing: SHARED,

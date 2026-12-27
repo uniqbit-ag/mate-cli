@@ -55,7 +55,6 @@ function handlerWith(chatAgent: ChatAgent, deps: Partial<StudioServerDeps> = {})
       collectStudioInventory: async () => ({
         companions: [{ path: root, health: "ready", pairings: [] }],
       }),
-      launchableAgents: async () => [],
       chatAgent,
       ...deps,
     },
@@ -63,7 +62,6 @@ function handlerWith(chatAgent: ChatAgent, deps: Partial<StudioServerDeps> = {})
       localOnly: true,
       access: createStudioAccess({
         invocation: "interactive",
-        terminal: false,
         hostname: "127.0.0.1",
         port: () => PORT,
         token: TOKEN,
@@ -286,13 +284,11 @@ describe("GET /api/chat/session", () => {
         collectStudioInventory: async () => ({
           companions: [{ path: root, health: "ready", pairings: [] }],
         }),
-        launchableAgents: async () => [],
       },
       {
         localOnly: false,
         access: createStudioAccess({
           invocation: "interactive",
-          terminal: false,
           hostname: "127.0.0.1",
           port: () => PORT,
           token: TOKEN,
@@ -307,8 +303,7 @@ describe("GET /api/chat/session", () => {
 const KEY = "sk-ant-api03-acme";
 
 describe("/api/chat/credential", () => {
-  const credentials = () =>
-    createChatCredentials({ file: chatCredentialFile(root), env: {}, appliance: false });
+  const credentials = () => createChatCredentials({ file: chatCredentialFile(root), env: {} });
   function credential(method: string, body?: unknown, headers: Record<string, string> = {}) {
     return new Request(`${ORIGIN}/api/chat/credential`, {
       method,
@@ -389,13 +384,11 @@ describe("/api/chat/credential", () => {
     const handler = createStudioFetch(
       {
         collectStudioInventory: async () => ({ companions: [] }),
-        launchableAgents: async () => [],
       },
       {
         localOnly: false,
         access: createStudioAccess({
           invocation: "interactive",
-          terminal: false,
           hostname: "127.0.0.1",
           port: () => PORT,
           token: TOKEN,
@@ -403,113 +396,6 @@ describe("/api/chat/credential", () => {
       },
     );
     expect((await handler(credential("GET")))!.status).toBe(404);
-    await handler.close();
-  });
-});
-
-describe("chat in the appliance", () => {
-  const PUBLIC = "https://studio.acme.test";
-
-  function appliance(deps: Partial<StudioServerDeps> = {}) {
-    const access = createStudioAccess({
-      invocation: "serve",
-      terminal: false,
-      hostname: "0.0.0.0",
-      port: () => 4180,
-      publicOrigin: PUBLIC,
-      token: TOKEN,
-    });
-    const handler = createStudioFetch(
-      {
-        collectStudioInventory: async () => ({
-          companions: [{ path: root, health: "ready", pairings: [] }],
-        }),
-        launchableAgents: async () => [],
-        chatAgent: fakeAgent([{ type: "finish" }]),
-        ...deps,
-      },
-      { localOnly: false, access, publicOrigin: PUBLIC, profile: "appliance" },
-    );
-    const post = (headers: Record<string, string>) =>
-      handler(
-        new Request(`${PUBLIC}/api/chat`, {
-          method: "POST",
-          headers: {
-            host: "studio.acme.test",
-            origin: PUBLIC,
-            cookie: `${access.cookieName()}=${TOKEN}`,
-            "content-type": "application/json",
-            ...headers,
-          },
-          body: JSON.stringify({ companion: digest, messages: [question] }),
-        }),
-      );
-    const credential = (method: string, body?: unknown) =>
-      handler(
-        new Request(`${PUBLIC}/api/chat/credential`, {
-          method,
-          headers: {
-            host: "studio.acme.test",
-            origin: PUBLIC,
-            cookie: `${access.cookieName()}=${TOKEN}`,
-            "content-type": "application/json",
-          },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        }),
-      );
-    return { handler, post, credential };
-  }
-
-  test("offers chat while Engineering stays disabled, and streams a turn", async () => {
-    const { handler, post } = appliance();
-    expect(handler.services.modePolicy).toMatchObject({ chat: true, enabled: ["analysis"] });
-    const response = (await post({}))!;
-    expect(response.status).toBe(200);
-    await response.text();
-    expect(turns).toHaveLength(1);
-    await handler.close();
-  });
-
-  test("sets the chat credential; with none, no source answers", async () => {
-    const chatCredentials = createChatCredentials({
-      file: chatCredentialFile(root),
-      env: {},
-      appliance: true,
-    });
-    const { handler, credential } = appliance({ chatCredentials });
-    expect(await (await credential("GET"))!.json()).toEqual({
-      kind: null,
-      source: null,
-      setAt: null,
-    });
-    const set = (await credential("PUT", { kind: "api-key", value: KEY }))!;
-    expect(set.status).toBe(200);
-    expect(await set.json()).toMatchObject({ kind: "api-key", source: "studio" });
-    await handler.close();
-  });
-
-  test("refuses a subscription token without quoting it", async () => {
-    const chatCredentials = createChatCredentials({
-      file: chatCredentialFile(root),
-      env: {},
-      appliance: true,
-    });
-    const { handler, credential } = appliance({ chatCredentials });
-    const value = "sk-ant-oat01-acme-chat";
-    const refused = (await credential("PUT", { kind: "subscription", value }))!;
-    expect(refused.status).toBe(400);
-    const body = await refused.text();
-    expect(body).toContain("API key only");
-    expect(body).not.toContain(value);
-    expect(chatCredentials.status()).toEqual({ kind: null, source: null, setAt: null });
-    await handler.close();
-  });
-
-  test("still needs the token and Studio's own page", async () => {
-    const { handler, post } = appliance();
-    expect((await post({ cookie: "" }))!.status).toBe(401);
-    expect((await post({ origin: "https://acme.test" }))!.status).toBe(403);
-    expect(turns).toEqual([]);
     await handler.close();
   });
 });

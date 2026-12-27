@@ -115,7 +115,8 @@ type PublishOptions = {
   outsideGitHubActions?: boolean;
   refName?: string;
   releaseTagArg?: string;
-  packContent?: string;
+  failPackFor?: string;
+  missingPackFor?: string;
   failPublishFor?: string;
 };
 
@@ -135,10 +136,9 @@ async function createPublishFixture(
   await fs.mkdir(registryDir);
   await fs.copyFile(publishScriptPath, scriptPath);
   for (const file of [
-    "apps/mate-container/scripts/image-pins.ts",
-    "apps/mate-container/src/image-pins.ts",
     "apps/mate-vscode/scripts/release-vsix.ts",
     "apps/mate-vscode/scripts/package-vsix.ts",
+    "scripts/release-packs.ts",
   ]) {
     await fs.mkdir(path.dirname(path.join(tempDir, file)), { recursive: true });
     await fs.copyFile(path.join(repoRoot, file), path.join(tempDir, file));
@@ -186,27 +186,7 @@ async function createPublishFixture(
   await fs.mkdir(path.dirname(path.join(tempDir, RELEASE_VSIX_RECORD)), { recursive: true });
   const fixture = { binDir, callsPath, registryDir, rootDir: tempDir, scriptPath, version };
   await writeReleaseVsixRecord(fixture, { version, sha512: packIntegrity(FIXTURE_VSIX) });
-
-  const lockEntries = (names: string[]) =>
-    Object.fromEntries(
-      names.map((name) => [`node_modules/${name}`, { version, integrity: FIXTURE_INTEGRITY }]),
-    );
-  for (const image of ["apps/mate-container"]) {
-    const lockDir = path.join(tempDir, image, "locks");
-    await fs.mkdir(lockDir, { recursive: true });
-    await fs.writeFile(
-      path.join(lockDir, "global-tools.package-lock.json"),
-      JSON.stringify({ packages: lockEntries(workspacePackages.map(([, , name]) => name)) }),
-      "utf8",
-    );
-    await fs.writeFile(
-      path.join(lockDir, "local-workspace.package-lock.json"),
-      JSON.stringify({
-        packages: lockEntries(["@uniqbit/mate-core"]),
-      }),
-      "utf8",
-    );
-  }
+  await writeReleasePacksRecord(fixture, version);
 
   const fakeNpmPath = path.join(binDir, "npm");
   await fs.writeFile(
@@ -236,6 +216,8 @@ async function createPublishFixture(
       "done",
       'if [ -n "$dest" ]; then',
       '  name=$(sed -n \'s/.*"name":"\\([^"]*\\)".*/\\1/p\' package.json)',
+      '  if [ "$name" = "$FAKE_PACK_FAIL_FOR" ]; then echo "npm error prepack" >&2; exit 1; fi',
+      '  if [ "$name" = "$FAKE_PACK_MISSING_FOR" ]; then exit 0; fi',
       '  file=$(printf "%s" "$name" | sed "s/^@//; s#/#-#")',
       '  if [ "$name" = @uniqbit/mate-vscode ]; then',
       '    cp "$FAKE_EXTENSION_TARBALL" "$dest/$file-$FAKE_PACK_VERSION.tgz"',
@@ -263,6 +245,24 @@ async function writeReleaseVsixRecord(
   );
 }
 
+async function writeReleasePacksRecord(
+  fixture: PublishFixture,
+  version: string,
+  overrides: Record<string, string> = {},
+) {
+  const packages = {
+    "@uniqbit/mate-core": FIXTURE_INTEGRITY,
+    "@uniqbit/mate": FIXTURE_INTEGRITY,
+    "@uniqbit/mate-mcp": FIXTURE_INTEGRITY,
+    ...overrides,
+  };
+  await fs.writeFile(
+    path.join(fixture.rootDir, "release-packs.json"),
+    `${JSON.stringify({ version, packages }, null, 2)}\n`,
+    "utf8",
+  );
+}
+
 async function seedRegistry(fixture: PublishFixture, name: string, integrity: string) {
   const file = `${name.replace(/^@/, "").replace("/", "-")}@${fixture.version}`;
   await fs.writeFile(path.join(fixture.registryDir, file), `${integrity}\n`, "utf8");
@@ -274,7 +274,9 @@ function runPublish(fixture: PublishFixture, tag: string, options: PublishOption
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ""}`,
     NPM_CALLS_PATH: fixture.callsPath,
     FAKE_REGISTRY_DIR: fixture.registryDir,
-    FAKE_PACK_CONTENT: options.packContent ?? FIXTURE_PACK_CONTENT,
+    FAKE_PACK_CONTENT: FIXTURE_PACK_CONTENT,
+    FAKE_PACK_FAIL_FOR: options.failPackFor ?? "",
+    FAKE_PACK_MISSING_FOR: options.missingPackFor ?? "",
     FAKE_PACK_VERSION: fixture.version,
     FAKE_EXTENSION_TARBALL: path.join(fixture.rootDir, "extension.tgz"),
     FAKE_PUBLISH_FAIL_FOR: options.failPublishFor ?? "",
@@ -417,6 +419,15 @@ describe("stable release-it config", () => {
     });
   });
 
+  test("records the npm packs before a release is tagged", async () => {
+    for (const configPath of [stableReleaseConfigPath, canaryReleaseConfigPath]) {
+      const config = JSON.parse(await fs.readFile(configPath, "utf8")) as ReleaseConfig;
+      expect(config.hooks?.["after:bump"]?.at(-1)).toBe(
+        "bun ../../scripts/release-packs.ts record ${version}",
+      );
+    }
+  });
+
   test("keeps changelog generation stable-only", async () => {
     const stableConfig = JSON.parse(
       await fs.readFile(stableReleaseConfigPath, "utf8"),
@@ -520,18 +531,14 @@ describe("sync-release-versions", () => {
     expect(canaryConfig.hooks?.["after:bump"]).toContain("bun scripts/sync-release-versions.ts");
   });
 
-  test("embeds the VSIX digest after the version sync and before core is packed for the image pins", async () => {
+  test("embeds the VSIX digest after the version sync", async () => {
     for (const configPath of [stableReleaseConfigPath, canaryReleaseConfigPath]) {
       const config = JSON.parse(await fs.readFile(configPath, "utf8")) as ReleaseConfig;
-      const steps = config.hooks?.["after:bump"] ?? [];
-      const versionSync = steps.indexOf("bun scripts/sync-release-versions.ts");
-      const embed = steps.indexOf("bun ../mate-vscode/scripts/release-vsix.ts embed ${version}");
-      const imageInputs = steps.findIndex((step) => step.includes("sync-image-inputs.ts"));
 
-      expect(versionSync).toBeGreaterThanOrEqual(0);
-      expect(embed).toBeGreaterThan(versionSync);
-      expect(imageInputs).toBeGreaterThanOrEqual(0);
-      expect(embed).toBeLessThan(imageInputs);
+      expect(config.hooks?.["after:bump"]?.slice(0, 2)).toEqual([
+        "bun scripts/sync-release-versions.ts",
+        "bun ../mate-vscode/scripts/release-vsix.ts embed ${version}",
+      ]);
     }
   });
 
@@ -755,15 +762,79 @@ describe("publish.sh", () => {
     }
   });
 
-  test("publishes nothing when a packed tarball differs from the image lock pins", async () => {
-    const fixture = await createPublishFixture("1.2.3");
-    const result = runPublish(fixture, "latest", { packContent: "acme-changed" });
+  test("publishes nothing when a package fails to pack or leaves no tarball", async () => {
+    for (const [options, message] of [
+      [
+        { failPackFor: "@uniqbit/mate-mcp" },
+        "packing @uniqbit/mate-mcp failed; nothing was published",
+      ],
+      [
+        { missingPackFor: "@uniqbit/mate" },
+        "npm pack did not create uniqbit-mate-1.2.3.tgz for @uniqbit/mate; nothing was published",
+      ],
+    ] as const) {
+      const fixture = await createPublishFixture("1.2.3");
+      const result = runPublish(fixture, "latest", options);
 
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain(
-      `@uniqbit/mate-core@1.2.3 would publish as ${packIntegrity("acme-changed")}, but global-tools.package-lock.json, local-workspace.package-lock.json pin another tarball`,
-    );
-    expect(await publishCalls(fixture)).toEqual([]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(await publishCalls(fixture)).toEqual([]);
+    }
+  });
+
+  test("publishes nothing when a pack differs from the recorded one or the record is stale", async () => {
+    for (const [recordedVersion, overrides, message] of [
+      [
+        "1.2.3",
+        { "@uniqbit/mate": packIntegrity("acme-other") },
+        `@uniqbit/mate@1.2.3 would publish as ${FIXTURE_INTEGRITY}`,
+      ],
+      ["1.2.2", {}, "release-packs.json names version 1.2.2, but this release is 1.2.3"],
+    ] as const) {
+      const fixture = await createPublishFixture("1.2.3");
+      await writeReleasePacksRecord(fixture, recordedVersion, overrides);
+      const result = runPublish(fixture, "latest");
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).toContain("nothing was published");
+      expect(await publishCalls(fixture)).toEqual([]);
+    }
+  });
+
+  test("the record release preparation stages lets the same packs through", async () => {
+    const fixture = await createPublishFixture("1.2.3");
+    await fs.rm(path.join(fixture.rootDir, "release-packs.json"));
+    execFileSync("git", ["init"], { cwd: fixture.rootDir, stdio: "ignore" });
+    const recordPacks = (failPackFor = "") =>
+      spawnSync(
+        "bun",
+        [path.join(fixture.rootDir, "scripts/release-packs.ts"), "record", "1.2.3"],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+            NPM_CALLS_PATH: fixture.callsPath,
+            FAKE_PACK_CONTENT: FIXTURE_PACK_CONTENT,
+            FAKE_PACK_FAIL_FOR: failPackFor,
+            FAKE_PACK_MISSING_FOR: "",
+            FAKE_PACK_VERSION: "1.2.3",
+          },
+        },
+      );
+
+    const failed = recordPacks("@uniqbit/mate-core");
+    expect(failed.status).not.toBe(0);
+    expect(failed.stderr).toContain("packing @uniqbit/mate-core failed");
+
+    expect(recordPacks().status).toBe(0);
+    const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {
+      cwd: fixture.rootDir,
+      encoding: "utf8",
+    });
+    expect(staged.trim()).toBe("release-packs.json");
+    expect(runPublish(fixture, "latest").status).toBe(0);
   });
 
   test("publishes nothing when the packed VSIX differs from the release VSIX record", async () => {
@@ -908,12 +979,11 @@ describe("publish.sh", () => {
     ]);
   });
 
-  test("does not repeat release preparation checks or request the image", async () => {
+  test("does not repeat release preparation checks", async () => {
     const publishScript = await fs.readFile(publishScriptPath, "utf8");
 
     expect(publishScript).not.toContain("bun install");
     expect(publishScript).not.toContain("bun run --filter @uniqbit/mate typecheck");
-    expect(publishScript).not.toContain("gh workflow run");
   });
 });
 
@@ -922,7 +992,6 @@ type WorkflowJob = {
   needs?: string | string[];
   environment?: string | { name?: string };
   permissions?: Record<string, string>;
-  "continue-on-error"?: boolean;
   steps?: WorkflowStep[];
 };
 type Workflow = {
@@ -998,15 +1067,6 @@ describe("release workflow", () => {
     expect(publish).toContain("./publish.sh");
     expect(publish).toMatch(/npm@11\.\d+\.\d+/);
   });
-
-  test("requests the image only after publication, without failing the release", async () => {
-    const { workflow } = await readWorkflow();
-    const image = workflow.jobs?.image;
-
-    expect(image?.needs).toContain("publish");
-    expect(image?.["continue-on-error"]).toBe(true);
-    expect(image?.permissions).toEqual({ actions: "write" });
-  });
 });
 
 describe("release trust anchors", () => {
@@ -1028,6 +1088,8 @@ describe("release trust anchors", () => {
       "/.github/workflows/release.yml",
       "/.github/allowed_signers",
       "/publish.sh",
+      "/release-packs.json",
+      "/scripts/release-packs.ts",
     ]) {
       expect(codeowners).toMatch(new RegExp(`^${file.replaceAll(".", "\\.")}\\s+@\\S+`, "m"));
     }

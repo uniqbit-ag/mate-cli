@@ -10,8 +10,24 @@ export const REPORT_LIMITS = {
   reports: 20,
   bytes: 50 * 1024 * 1024,
   ageMs: 7 * 24 * 60 * 60 * 1000,
-  uploadBytes: 10 * 1024 * 1024,
 };
+
+const PUBLISH_LIMITS = { htmlBytes: 10 * 1024 * 1024, titleLength: 200 };
+
+/** Throws for a report Studio does not store; cuts a long title. */
+export function publishableReport(report: { title: unknown; html: unknown }): {
+  title: string;
+  html: string;
+} {
+  const { title, html } = report;
+  if (typeof title !== "string" || typeof html !== "string" || !html) {
+    throw new Error("a report needs a string title and html");
+  }
+  if (Buffer.byteLength(html) > PUBLISH_LIMITS.htmlBytes) {
+    throw new Error("the report exceeds the size limit of 10 MiB");
+  }
+  return { title: [...title].slice(0, PUBLISH_LIMITS.titleLength).join(""), html };
+}
 
 /** What listings expose: no paths, no content. */
 export interface StoredReport {

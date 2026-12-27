@@ -429,15 +429,14 @@ Large features work best as several small changes:
 ## Share And Carry Work In Studio
 
 Studio's **Work** view, under Engineering, shows your ideas, your changes and
-the team's shared changes. It needs no Docker, and the normal
+the team's shared changes. The normal
 explore, propose, apply and submit flow writes nothing for it: Work reads the
 changes, their `dependsOn` and their `delivery.yaml`, and Git.
 
 - **Scratchpad** holds ideas you saved with its one input, "What should we build
   or improve?". An idea is a file in `.mate/scratchpad/` of your companion
   checkout, which Git ignores: it is never committed or shared. Each idea offers
-  the explore and propose prompts of your installed skills to copy, or to run in
-  Studio's terminal.
+  the explore and propose prompts of your installed skills to copy.
 - **Local work** is a change that is not shared yet, one you claimed, or one
   whose Delivery Branch exists in one of your Working Repository checkouts.
 - **Remote work** is every other change on the companion's inbox `mate/inbox`,

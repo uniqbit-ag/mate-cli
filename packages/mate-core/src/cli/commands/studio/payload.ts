@@ -165,6 +165,8 @@ export interface StudioCompanionPayload {
   specs: StudioSpec[];
   /** Newest first. */
   shipped: StudioShippedChange[];
+  /** Why {@link shipped} could not be read and is empty. */
+  shippedProblem?: string;
   /** Submitted changes awaiting publication, the user's own first. */
   submitted?: StudioSubmittedChange[];
   /** Flattened names retained for the workflow's skill-availability check. */
@@ -639,6 +641,7 @@ export async function assembleCompanionPayload(
     changes,
     specs,
     shipped: shippedChanges,
+    ...("error" in shipped ? { shippedProblem: errorMessage(shipped.error) } : {}),
     submitted,
     skills:
       "skills" in skillInventory

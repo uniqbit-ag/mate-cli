@@ -1,6 +1,22 @@
 import type { StudioSkillInventory } from "./mate-inventory";
-import { runtimesWith } from "../../../runtime/agent-runtimes";
-import type { TerminalAgent } from "./terminal";
+import { runtimesOfTrait, runtimesWith, type RuntimeWith } from "../../../runtime/agent-runtimes";
+
+/** Runtimes Studio writes a prompt to copy for. */
+export type PromptAgent = RuntimeWith<"studioPrompts">;
+
+export const PROMPT_AGENT_LABELS: Readonly<Record<PromptAgent, string>> = {
+  claude: "Claude Code",
+  opencode: "OpenCode",
+};
+
+/** Whom a prompt is written for; `shared` suits any runtime that reads the shared skill tree. */
+export type PromptTarget = PromptAgent | "shared";
+
+export const PROMPT_TARGETS: readonly PromptTarget[] = [...runtimesWith("studioPrompts"), "shared"];
+
+export function promptName(target: PromptTarget): string {
+  return target === "shared" ? "prompt" : `prompt for ${PROMPT_AGENT_LABELS[target]}`;
+}
 
 export const SUBJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -9,7 +25,7 @@ export interface StudioAction {
   skill: string;
   label: string;
   subject: "spec" | "workset" | "change";
-  prompts: Record<TerminalAgent, (subject: string) => string>;
+  prompts: Record<PromptAgent, (subject: string) => string>;
 }
 
 export const WORK_ACTIONS: readonly StudioAction[] = [
@@ -63,7 +79,7 @@ export function findAction(id: unknown): StudioAction | null {
 }
 
 /** Skill trees each agent loads; Claude does not read the shared Agents tree. */
-const SKILL_TREES: Record<TerminalAgent, (keyof StudioSkillInventory)[]> = {
+const SKILL_TREES: Record<PromptAgent, (keyof StudioSkillInventory)[]> = {
   claude: ["claude"],
   opencode: ["opencode", "agents"],
 };
@@ -72,47 +88,59 @@ const SKILL_TREES: Record<TerminalAgent, (keyof StudioSkillInventory)[]> = {
 export function skillInstalledFor(
   inventory: StudioSkillInventory,
   skill: string,
-  agent: TerminalAgent,
+  agent: PromptAgent,
 ): boolean {
   return SKILL_TREES[agent].some((tree) => inventory[tree].includes(skill));
 }
 
-/** The first-turn prompt arguments for one agent: a trailing positional for Claude, `--prompt` for OpenCode. */
-export function promptArgs(action: StudioAction, agent: TerminalAgent, subject: string): string[] {
-  return PROMPT_ARGS[agent](action.prompts[agent](subject));
+/** Runtimes that load the shared skill tree and get no prompt by name. */
+const UNNAMED_READERS = runtimesOfTrait("sharedSkillRoot").filter((id) =>
+  runtimesWith("studioPrompts").every((named) => named !== id),
+);
+
+/**
+ * The allowed runtimes with `skill`, each by name; then `shared` when the companion allows another
+ * runtime that reads the shared skill tree and that tree has `skill`.
+ */
+export function promptTargetsFor(
+  skill: string,
+  inventory: StudioSkillInventory,
+  allowedAgents: readonly string[],
+): PromptTarget[] {
+  const named = runtimesWith("studioPrompts").filter(
+    (agent) => allowedAgents.includes(agent) && skillInstalledFor(inventory, skill, agent),
+  );
+  const shared =
+    inventory.agents.includes(skill) && UNNAMED_READERS.some((id) => allowedAgents.includes(id));
+  return shared ? [...named, "shared"] : [...named];
 }
 
-const PROMPT_ARGS: Record<TerminalAgent, (prompt: string) => string[]> = {
-  claude: (prompt) => [prompt],
-  opencode: (prompt) => ["--prompt", prompt],
-};
+export function promptsFor(
+  action: StudioAction,
+  targets: readonly PromptTarget[],
+  subject: string,
+): Partial<Record<PromptTarget, string>> {
+  return Object.fromEntries(
+    targets.map((target) => [
+      target,
+      action.prompts[target === "shared" ? "opencode" : target](subject),
+    ]),
+  );
+}
 
 export interface SpecActionOffer {
   action: StudioAction;
-  /** Agents a run button may start; empty without a matching terminal. */
-  runAgents: TerminalAgent[];
-  copyAgents: TerminalAgent[];
+  copyAgents: PromptTarget[];
 }
 
-/**
- * Run needs a terminal targeting the displayed companion and a launchable
- * agent with the skill; Copy needs only the installed skill.
- */
+/** The actions with a prompt to copy, and whom it can be copied for. */
 export function specActionOffers(
-  companionPath: string,
   inventory: StudioSkillInventory | undefined,
-  terminal: { target: { path: string } | null; agents: TerminalAgent[] } | null,
+  allowedAgents: readonly string[],
 ): SpecActionOffer[] {
   if (!inventory) return [];
-  const targeted = terminal?.target?.path === companionPath;
   return STUDIO_ACTIONS.flatMap((action) => {
-    const copyAgents = runtimesWith("studioTerminal").filter((agent) =>
-      skillInstalledFor(inventory, action.skill, agent),
-    );
-    if (copyAgents.length === 0) return [];
-    const runAgents = targeted
-      ? copyAgents.filter((agent) => terminal?.agents.includes(agent))
-      : [];
-    return [{ action, runAgents, copyAgents }];
+    const copyAgents = promptTargetsFor(action.skill, inventory, allowedAgents);
+    return copyAgents.length === 0 ? [] : [{ action, copyAgents }];
   });
 }

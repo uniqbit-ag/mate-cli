@@ -1,15 +1,17 @@
-import type {
-  SharePreview,
-  StudioWorkCard,
-  StudioWorkPayload,
-  WorkRequest,
-  WorkResult,
+import {
+  PROMPT_TARGETS,
+  type SharePreview,
+  type StudioWorkCard,
+  type StudioWorkPayload,
+  type WorkRequest,
+  type WorkResult,
 } from "@uniqbit/mate-core/studio";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import { CommandLine } from "../../components/view-parts";
+import { promptLabel, sharesAction } from "../../lib/prompt-label";
 import { useWorkUi, type WorkDialog } from "../../stores/work-ui";
 import { newWorkKey, REFUSAL_HINTS, useWorkAction, workResultOf } from "./use-work-action";
 
@@ -280,16 +282,25 @@ function ClaimDialog({
   );
 }
 
-function StartManualDialog({ companion, card }: { companion: string; card: StudioWorkCard }) {
+function StartManualDialog({
+  companion,
+  card,
+  promptProblem,
+}: {
+  companion: string;
+  card: StudioWorkCard;
+  promptProblem?: string;
+}) {
   const { mutation, run, result } = useConfirm(companion);
-  const prompts = result?.ok ? (result.prompts ?? []) : null;
+  const offers = result?.ok ? (result.offers ?? []) : null;
+  const problems = result?.ok ? (result.problems ?? []) : [];
   const close = useWorkUi((state) => state.close);
   return (
     <Frame
       title={`Continue ${card.title} manually`}
       description="Checks that it is yours to continue, then shows the prompts for your own agent session. Nothing is written."
       footer={
-        prompts ? (
+        offers ? (
           <Button variant="primary" onClick={close}>
             Done
           </Button>
@@ -309,16 +320,34 @@ function StartManualDialog({ companion, card }: { companion: string; card: Studi
         )
       }
     >
-      {prompts ? (
+      {offers?.length === 0 ? (
+        <p className="m-0 text-sm" role="status">
+          It is yours to continue. {promptProblem ?? "Studio has no prompt to copy for it."}
+        </p>
+      ) : null}
+      {problems.length > 0 ? (
+        <ul className="m-0 grid list-none gap-0.5 p-0 text-sm text-bad" aria-label="Problems">
+          {problems.map((problem) => (
+            <li key={problem} className="wrap-anywhere">
+              {problem}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {offers && offers.length > 0 ? (
         <div className="grid gap-2">
-          {prompts.flatMap((entry) =>
-            Object.entries(entry).map(([agent, prompt]) => (
-              <CommandLine
-                key={`${agent}:${prompt}`}
-                text={prompt ?? ""}
-                label={`${agent} prompt`}
-              />
-            )),
+          {offers.flatMap((offer) =>
+            PROMPT_TARGETS.flatMap((target) => {
+              const text = offer.prompts[target];
+              if (!text) return [];
+              const label = promptLabel(offer, target, sharesAction(offers, offer));
+              return (
+                <div key={`${target}:${text}`} className="grid min-w-0 gap-1">
+                  <span className="text-xs wrap-anywhere text-muted">{label}</span>
+                  <CommandLine text={text} label={label} name={`Copy ${label}`} />
+                </div>
+              );
+            }),
           )}
           <p className="m-0 text-xs text-muted">
             A copied prompt runs wherever you paste it; Studio cannot see or fence that session.
@@ -358,6 +387,13 @@ export function WorkDialogs({
         />
       );
     case "start-manual":
-      return <StartManualDialog key={card.id} companion={companion} card={card} />;
+      return (
+        <StartManualDialog
+          key={card.id}
+          companion={companion}
+          card={card}
+          promptProblem={payload.promptProblem}
+        />
+      );
   }
 }

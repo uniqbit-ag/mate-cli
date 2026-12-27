@@ -5,10 +5,8 @@ import {
   healthNote,
   STUDIO_MODE_PARAM,
   type StudioMode,
-  type StudioProfile,
   type StudioServiceSummary,
   type StudioViewLayout,
-  type TerminalAgent,
 } from "@uniqbit/mate-core/studio";
 
 import { validateStudioSearch, type StudioSearch } from "../lib/search";
@@ -32,17 +30,14 @@ function withRealPath(companion: ShellCompanion, realPath: string): ShellCompani
 export interface ShellData {
   companions: ShellCompanion[];
   selected: ShellCompanion | null;
-  /** The effective mode, resolved by the server's startup profile. */
+  /** The effective mode, resolved by the server. */
   studioMode: StudioMode;
-  enabledModes: StudioMode[];
-  profile: StudioProfile;
   collectedAt: number | null;
   metrics: { changes: number; done: number; specs: number } | null;
   chat: boolean;
   addsCompanions: boolean;
   /** Views plugin services ship as their own modules, in navigation order. */
   pluginViews: ShellPluginView[];
-  terminal: ShellTerminal | null;
 }
 
 export interface ShellPluginView {
@@ -53,15 +48,8 @@ export interface ShellPluginView {
   moduleUrl: string;
   /** The service route answering how many things in the view wait on the person. */
   attentionUrl?: string;
-  /** `"workspace"`: no page header or inset, agent terminal held collapsed. */
+  /** `"workspace"`: no page header or inset. */
   layout?: StudioViewLayout;
-}
-
-export interface ShellTerminal {
-  /** Fixed to one companion when Studio started. */
-  pinned: boolean;
-  target: { path: string; digest: string } | null;
-  agents: TerminalAgent[];
 }
 
 /**
@@ -123,7 +111,7 @@ export const getShell = createServerFn({ method: "GET" })
     const selected = page.companion
       ? (companions.find((entry) => entry.path === page.companion!.path) ?? null)
       : null;
-    const chat = context.studio.modePolicy.chat;
+    const chat = context.studio.offers.chat === true;
     return {
       companions,
       selected:
@@ -131,8 +119,6 @@ export const getShell = createServerFn({ method: "GET" })
           ? withRealPath(selected, context.studio.physicalPath(selected.path))
           : selected,
       studioMode: page.selection.studioMode,
-      enabledModes: [...context.studio.modePolicy.enabled],
-      profile: context.studio.modePolicy.profile,
       collectedAt: page.collectedAt,
       metrics: payload
         ? {
@@ -144,12 +130,5 @@ export const getShell = createServerFn({ method: "GET" })
       chat,
       addsCompanions: context.studio.addsCompanions(),
       pluginViews: pluginViewsFor(context.studio.services(), selected?.digest ?? null),
-      terminal: page.terminal
-        ? {
-            pinned: page.terminal.pinned,
-            target: page.terminal.target,
-            agents: page.terminal.agents,
-          }
-        : null,
     };
   });

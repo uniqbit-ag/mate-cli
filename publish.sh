@@ -3,28 +3,23 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Publish order matters: core must exist on the registry before the CLI that
-# pins it, so a partially failed publish never leaves a released @uniqbit/mate
-# referencing an unpublished package version.
+# Publish order matters. The extension goes first: a released CLI must never name
+# an extension version `mate vscode setup` cannot download. Core must exist on the
+# registry before the CLI and the MCP server that pin it, so a partially failed
+# publish never leaves a released package referencing an unpublished version.
+EXTENSION_NAME="@uniqbit/mate-vscode"
 PACKAGE_NAMES=(
+  "$EXTENSION_NAME"
   "@uniqbit/mate-core"
   "@uniqbit/mate"
+  "@uniqbit/mate-mcp"
 )
 PACKAGE_DIRS=(
+  "$ROOT_DIR/apps/mate-vscode"
   "$ROOT_DIR/packages/mate-core"
   "$ROOT_DIR/apps/mate-cli"
+  "$ROOT_DIR/apps/mate-mcp"
 )
-
-# The editor extension is released in lockstep but no image installs it, so it
-# is packed here rather than by image-pins verify. It publishes first: a
-# released CLI must never name an extension version `mate vscode setup` cannot download.
-EXTENSION_NAME="@uniqbit/mate-vscode"
-EXTENSION_DIR="$ROOT_DIR/apps/mate-vscode"
-
-# The MCP server pins core exactly and no image installs it, so it is packed
-# here like the extension and published last, after the core it pins.
-MCP_NAME="@uniqbit/mate-mcp"
-MCP_DIR="$ROOT_DIR/apps/mate-mcp"
 
 REGISTRY="https://registry.npmjs.org/"
 
@@ -72,7 +67,7 @@ read_version() {
 
 VERSION="$(read_version "$ROOT_DIR/apps/mate-cli")"
 
-for DIR in "${PACKAGE_DIRS[@]}" "$EXTENSION_DIR" "$MCP_DIR"; do
+for DIR in "${PACKAGE_DIRS[@]}"; do
   PACKAGE_VERSION="$(read_version "$DIR")"
   if [[ "$PACKAGE_VERSION" != "$VERSION" ]]; then
     echo "Error: $DIR/package.json is at version '$PACKAGE_VERSION' but @uniqbit/mate is at '$VERSION'." >&2
@@ -109,62 +104,51 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for NAME in "$EXTENSION_NAME" "${PACKAGE_NAMES[@]}" "$MCP_NAME"; do
+for NAME in "${PACKAGE_NAMES[@]}"; do
   echo "Previewing $NAME@$VERSION publish contents..."
   npm pack --dry-run --workspace "$NAME"
 done
 
-# The image locks pin the integrity release preparation packed at the version
-# bump. A tree changed since then would publish a tarball the image can never
-# install, and a published version cannot be replaced — so nothing is published
-# unless every pin still matches. Each package is packed exactly once, by the
-# same image-pin rule release preparation used, and that verified tarball is
-# the file published below.
-VERIFIED="$(bun "$ROOT_DIR/apps/mate-container/scripts/image-pins.ts" verify "$VERSION" "$PACK_DIR" "$ROOT_DIR")"
+# Packs the package in $2 once and prints the tarball's path. That file is the
+# one published below, and nothing is published before every package is packed.
+pack() {
+  local name="$1" dir="$2"
+  local tarball="$PACK_DIR/uniqbit-${name#@uniqbit/}-$VERSION.tgz"
+  (cd "$dir" && CI=1 npm pack --pack-destination "$PACK_DIR" --loglevel error >&2) || {
+    echo "Error: packing $name failed; nothing was published." >&2
+    return 1
+  }
+  if [[ ! -f "$tarball" ]]; then
+    echo "Error: npm pack did not create $(basename "$tarball") for $name; nothing was published." >&2
+    return 1
+  fi
+  printf "%s" "$tarball"
+}
+
+integrity() {
+  node -e 'process.stdout.write("sha512-" + require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$1"
+}
+
 PACKED_INTEGRITIES=()
 PACKED_TARBALLS=()
-while IFS=$'\t' read -r NAME INTEGRITY TARBALL; do
-  EXPECTED="${PACKAGE_NAMES[${#PACKED_TARBALLS[@]}]:-}"
-  if [[ "$NAME" != "$EXPECTED" ]]; then
-    echo "Error: image-pins verify reported '$NAME' where '$EXPECTED' was expected; nothing was published." >&2
-    exit 1
-  fi
-  PACKED_INTEGRITIES+=("$INTEGRITY")
+for i in "${!PACKAGE_NAMES[@]}"; do
+  TARBALL="$(pack "${PACKAGE_NAMES[$i]}" "${PACKAGE_DIRS[$i]}")"
+  INTEGRITY="$(integrity "$TARBALL")"
   PACKED_TARBALLS+=("$TARBALL")
-done <<< "$VERIFIED"
-if [[ ${#PACKED_TARBALLS[@]} -ne ${#PACKAGE_NAMES[@]} ]]; then
-  echo "Error: image-pins verify reported ${#PACKED_TARBALLS[@]} of ${#PACKAGE_NAMES[@]} packages; nothing was published." >&2
-  exit 1
-fi
+  PACKED_INTEGRITIES+=("$INTEGRITY")
+done
 
-# Packed once, like the image packages; that tarball is the file published.
-(cd "$EXTENSION_DIR" && CI=1 npm pack --pack-destination "$PACK_DIR" --loglevel error >&2)
-EXTENSION_TARBALL="$PACK_DIR/uniqbit-mate-vscode-$VERSION.tgz"
-if [[ ! -f "$EXTENSION_TARBALL" ]]; then
-  echo "Error: npm pack did not create $(basename "$EXTENSION_TARBALL") for $EXTENSION_NAME; nothing was published." >&2
-  exit 1
-fi
 # Core carries the VSIX digest release preparation recorded; `mate vscode setup`
 # refuses any other VSIX, so a differing rebuild must never be published.
-if ! bun "$ROOT_DIR/apps/mate-vscode/scripts/release-vsix.ts" verify "$VERSION" "$EXTENSION_TARBALL" "$ROOT_DIR"; then
+if ! bun "$ROOT_DIR/apps/mate-vscode/scripts/release-vsix.ts" verify "$VERSION" "${PACKED_TARBALLS[0]}" "$ROOT_DIR"; then
   echo "Error: the packed $EXTENSION_NAME VSIX does not match the release VSIX record; nothing was published." >&2
   exit 1
 fi
-EXTENSION_INTEGRITY="sha512-$(node -e 'process.stdout.write(require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$EXTENSION_TARBALL")"
-PACKAGE_NAMES=("$EXTENSION_NAME" "${PACKAGE_NAMES[@]}")
-PACKED_INTEGRITIES=("$EXTENSION_INTEGRITY" "${PACKED_INTEGRITIES[@]}")
-PACKED_TARBALLS=("$EXTENSION_TARBALL" "${PACKED_TARBALLS[@]}")
 
-(cd "$MCP_DIR" && CI=1 npm pack --pack-destination "$PACK_DIR" --loglevel error >&2)
-MCP_TARBALL="$PACK_DIR/uniqbit-mate-mcp-$VERSION.tgz"
-if [[ ! -f "$MCP_TARBALL" ]]; then
-  echo "Error: npm pack did not create $(basename "$MCP_TARBALL") for $MCP_NAME; nothing was published." >&2
+if ! bun "$ROOT_DIR/scripts/release-packs.ts" verify "$VERSION" "$PACK_DIR"; then
+  echo "Error: a packed package differs from what release preparation packed; nothing was published." >&2
   exit 1
 fi
-MCP_INTEGRITY="sha512-$(node -e 'process.stdout.write(require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$MCP_TARBALL")"
-PACKAGE_NAMES+=("$MCP_NAME")
-PACKED_INTEGRITIES+=("$MCP_INTEGRITY")
-PACKED_TARBALLS+=("$MCP_TARBALL")
 
 # Prints the registry integrity of an exact version, or nothing when that
 # version does not exist. Any other registry failure stops the release.

@@ -11,7 +11,7 @@ import { freeLoopbackPort, signalProcessGroup, within } from "../../runtime/host
 import { isWithin, physicalPath } from "../../runtime/physical-path";
 import { mateHome } from "../../runtime/runtime-directory";
 import { writeAtomic } from "../../runtime/write-atomic";
-import { CHAT_HARNESS_NAMES, type ChatHarness } from "./agent";
+import type { ChatHarness } from "./agent";
 import { harnessVersion } from "./claude-executable";
 
 type SandboxSession = ReturnType<HarnessV1NetworkSandboxSession["restricted"]>;
@@ -25,8 +25,7 @@ type ProcessOptions = {
 export interface HostSandboxOptions {
   workDir: string;
   bootstrapCache?: string;
-  prebuiltBridges?: string;
-  /** The system `claude` the bridge runs; unset for prebuilt bridges, which carry their own. */
+  /** The system `claude` the bridge runs. */
   claudeExecutable?: string;
   /** Names the default install folder; defaults to the installed harness's version. */
   harnessVersion?: string;
@@ -346,12 +345,11 @@ function inheritedEnv(env: NodeJS.ProcessEnv, home: string): Record<string, stri
 
 export async function createHostSandbox(options: HostSandboxOptions): Promise<HostSandbox> {
   const workDir = path.resolve(options.workDir);
-  const prebuilt = options.prebuiltBridges;
-  const cache =
-    prebuilt ?? options.bootstrapCache ?? (await defaultBootstrapCache(options.harnessVersion));
-  const context: GuardContext =
-    !prebuilt && options.claudeExecutable ? { claudeExecutable: options.claudeExecutable } : {};
-  if (!prebuilt) await mkdir(cache, { recursive: true });
+  const cache = options.bootstrapCache ?? (await defaultBootstrapCache(options.harnessVersion));
+  const context: GuardContext = options.claudeExecutable
+    ? { claudeExecutable: options.claudeExecutable }
+    : {};
+  await mkdir(cache, { recursive: true });
   const home = await mkdtemp(path.join(os.tmpdir(), "mate-studio-chat-"));
   const { port, realWorkDir, realHome, realCache } = await prepareHome(home, cache, workDir).catch(
     async (error: unknown) => {
@@ -370,17 +368,9 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     if (state(real) || isWithin(real, realWorkDir)) return resolved;
     throw new HostSandboxError(`${target} is outside the chat's companion and state`);
   };
-  const incompleteBridge = (real: string) => {
-    const harness = path.relative(realCache, real).split(path.sep)[0] ?? "";
-    const name = CHAT_HARNESS_NAMES[harness as ChatHarness] ?? harness;
-    return new HostSandboxError(
-      `the prebuilt ${name} bridge in ${prebuilt} is missing or incomplete`,
-    );
-  };
   const writable = (target: string): string => {
     const resolved = path.resolve(workDir, target);
     const real = physicalPath(resolved);
-    if (prebuilt && isWithin(real, realCache)) throw incompleteBridge(real);
     if (isWithin(resolved, home) && state(real) && !isWithin(real, realWorkDir)) return resolved;
     throw new HostSandboxError(`the chat writes nothing outside its own state: ${target}`);
   };
@@ -436,13 +426,6 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     }
     if (SCRIPT_START.test(bunCommand(request.command))) {
       throw new HostSandboxError("the chat starts no script but its bridge");
-    }
-    // A harness that finds no installed bridge creates its bootstrap directory, then installs.
-    if (prebuilt && request.env?.BOOTSTRAP_DIR !== undefined) {
-      throw incompleteBridge(physicalPath(path.resolve(request.env.BOOTSTRAP_DIR)));
-    }
-    if (prebuilt && LOCKFILE_INSTALL.test(request.command.trimStart())) {
-      throw incompleteBridge(physicalPath(readable(request.workingDirectory ?? workDir)));
     }
     // The install check runs the claude the bridge will run, not the omitted native binary.
     const checked =

@@ -557,7 +557,6 @@ describe("bundled Mate pre-explore skills", () => {
         "Never write or edit source code",
         "mate report --input",
         "Deliver only through `mate report --input`",
-        "open Studio → Reports",
         "Browser Report Required",
         "exactly one payload",
         "git diff` in the Working Repository",

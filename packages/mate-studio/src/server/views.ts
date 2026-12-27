@@ -32,7 +32,6 @@ export interface CompanionViewData {
   skillInventory?: StudioCompanionPayload["skillInventory"];
   actions?: {
     id: string;
-    runAgents: SpecActionOffer["runAgents"];
     copyAgents: SpecActionOffer["copyAgents"];
   }[];
   warnings: string[];
@@ -89,12 +88,16 @@ export const getCompanionView = createServerFn({ method: "GET" })
       return { ...base, skillInventory: payload.skillInventory, workflow: payload.workflow };
     }
     if (view === "specs") {
+      const problem =
+        payload.specs.length > 0 ? page.promptSource?.promptProblems.specs : undefined;
       return {
         ...base,
+        ...(problem ? { warnings: [...payload.warnings, problem] } : {}),
         specs: payload.specs,
-        actions: specActionOffers(payload.companionPath, payload.skillInventory, page.terminal).map(
-          ({ action, runAgents, copyAgents }) => ({ id: action.id, runAgents, copyAgents }),
-        ),
+        actions: specActionOffers(
+          page.promptSource?.skills,
+          page.promptSource?.allowedAgents ?? [],
+        ).map(({ action, copyAgents }) => ({ id: action.id, copyAgents })),
       };
     }
     return studioMode === "analysis"

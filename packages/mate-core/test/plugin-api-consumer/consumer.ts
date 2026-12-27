@@ -2,7 +2,6 @@ import type {
   CapabilityPlugin,
   CreatePlugin,
   PluginService,
-  PluginTerminalResolution,
   StudioServiceHost,
 } from "@uniqbit/mate-core/plugin-api";
 
@@ -63,15 +62,6 @@ export const createServicePlugin: CreatePlugin = () => {
         },
       ],
       views: [{ id: "board", label: "Board", module: { dir: "/opt/acme/dist", entry: "view.js" } }],
-      worksetSessions: { resolve: async () => ({ reason: "not here" }) },
-      pluginTerminals: {
-        kinds: host.terminal.pluginTerminals ? ["acme-login"] : [],
-        resolve: async (kind): Promise<PluginTerminalResolution> =>
-          kind === "acme-login"
-            ? { companionPath: "/companions/acme", title: "Acme login", argv: ["acme", "login"] }
-            : { reason: "unknown kind" },
-        onExit: async (_kind, status) => void status,
-      },
     }),
   };
   return {

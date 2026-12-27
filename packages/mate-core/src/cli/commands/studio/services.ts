@@ -10,7 +10,7 @@ import type {
 import type { StoredReport } from "./reports";
 import type { StudioServiceSummary } from "./service-host";
 import type { SkillAgent, SkillPreview } from "./skill-files";
-import type { StudioModePolicy } from "./selection";
+import type { StudioOffers } from "./selection";
 import type { VaultConflict, VaultSaved } from "./vault";
 import type { StudioPage } from "./views/model";
 import type { MdNode } from "./views/vault/markdown-tree";
@@ -33,8 +33,8 @@ export interface StudioServices {
   physicalPath(companionPath: string): string;
   /** Whether a mounted service adds companions by Git URL (its `companions` source). */
   addsCompanions(): boolean;
-  /** The startup profile's Studio modes; every page selection is resolved through it. */
-  readonly modePolicy: StudioModePolicy;
+  /** What this start offers; every page selection is resolved through it. */
+  readonly offers: StudioOffers;
   /** Everything one view is derived from, for the address that asked for it. */
   page(url: URL): Promise<StudioPage>;
   /**

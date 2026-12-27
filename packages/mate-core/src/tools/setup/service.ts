@@ -48,11 +48,11 @@ export interface StudioServiceHost {
   heldBy?: readonly string[];
   /** Always `true`; an older Mate reports `false` for a Studio started read-only. */
   writable: boolean;
-  /** Studio terminal launches skip companion Git synchronization (`--no-git`). */
+  /** Launches a service starts skip companion Git synchronization (`--no-git`). */
   noGit: boolean;
   /** The companion Studio was started for, when pinned. */
   launchCompanion: string | null;
-  /** The Mate invocation prefix (e.g. `[bun, cli.mjs]`), for argv a service hands the terminal. */
+  /** The Mate invocation prefix (e.g. `[bun, cli.mjs]`), for commands a service starts. */
   mateCommand: string[];
   env: NodeJS.ProcessEnv;
   /** Path of the registered companion with this digest; throws when none is registered. */
@@ -67,19 +67,20 @@ export interface StudioServiceHost {
   ): Promise<StudioCompanionSnapshot>;
   /** The digest Studio addresses a companion path by. */
   companionDigest(companionPath: string): string;
-  /** The companion a terminal launch for `digest` targets (the pinned one first); `null` when none. */
+  /** The companion a launch for `digest` targets (the pinned one first); `null` when none. */
   launchTarget(digest: string | null): Promise<string | null>;
   /** Tells open Studio pages that the companion's Workset board changed. */
   boardChanged(companionPath: string): void;
   /** The companion's hosted reports. */
   reports: {
+    /** Rejects without a string title and HTML, or above 10 MiB of HTML; cuts the title to 200 characters. */
     publish(
       companionPath: string,
       report: { title: string; html: string },
     ): Promise<{ id: string }>;
     ids(companionPath: string): Promise<string[]>;
   };
-  /** Studio's terminal sessions; without `--terminal` there are none and `close` ends nothing. */
+  /** Studio has no terminal any more; an older Mate reports its sessions here. */
   terminal: StudioTerminalHost;
 }
 
@@ -95,21 +96,21 @@ export interface StudioCompanionSnapshot {
   collectedAt: number | null;
 }
 
-/** Why a service ends a person's Workset session; the terminal tells the person. */
 export type WorksetSessionCloseReason = "returned" | "deleted";
 
+/** Inert: kept so that a service written for an older Mate keeps working. */
 export interface StudioTerminalHost {
-  /** Studio runs with `--terminal`. */
+  /** Always `false`; an older Mate reports `true` for a Studio with a terminal. */
   enabled: boolean;
-  /** Studio starts `pluginTerminals`; absent in a Studio older than plugin terminals. */
+  /** Absent; an older Mate reports whether it starts terminals for plugins. */
   pluginTerminals?: boolean;
-  /** Live sessions; `workset` is set for one a service's terminal session provider started. */
+  /** Always empty. */
   sessions(): { id: string; companionPath: string; workset?: { id: string; title: string } }[];
-  /** Worksets with at least one open session. */
+  /** Always empty. */
   busy(): ReadonlySet<string>;
-  /** Called once a Workset's session left the terminal and its process was reaped. */
+  /** Never calls `listener`. */
   onEnded(listener: (worksetId: string) => void): () => void;
-  /** Ends the companion's sessions for the Workset; resolves once they are reaped. */
+  /** Ends nothing. */
   close(companionPath: string, worksetId: string, reason: WorksetSessionCloseReason): Promise<void>;
 }
 
@@ -118,10 +119,6 @@ export interface StudioServiceContribution {
   routes?: StudioRoute[];
   /** Listed in Studio's navigation. */
   views?: StudioView[];
-  /** Starts terminal sessions for Worksets; the first service that offers it owns them. */
-  worksetSessions?: StudioWorksetSessions;
-  /** Terminal kinds the service resolves to a command; the first service naming a kind owns it. */
-  pluginTerminals?: StudioPluginTerminals;
   /** Adds companions Studio could not reach itself; the first service that offers it owns it. */
   companions?: StudioCompanionSource;
   /** Companions Studio refuses to delete while the service runs for them. */
@@ -192,8 +189,7 @@ export interface StudioView {
   attention?: string;
   /**
    * `"workspace"`: the view fills Studio's main area edge to edge, without Studio's page header
-   * (the view shows its own), and the agent terminal stays collapsed while the view is shown, until
-   * the person expands it. Default `"page"`.
+   * (the view shows its own). Default `"page"`.
    */
   layout?: StudioViewLayout;
 }
@@ -214,51 +210,6 @@ export interface StudioViewMountContext {
 
 /** A view module's `mount` export; returns its unmount. */
 export type StudioViewMount = (element: HTMLElement, context: StudioViewMountContext) => () => void;
-
-/** A Workset terminal session start, resolved on the server; the browser named only the Workset. */
-export type WorksetSessionResolution =
-  | {
-      companionPath: string;
-      workset: { id: string; title: string };
-      argv: string[];
-      /** Shown before the session's output. */
-      notice?: string;
-    }
-  | { reason: string };
-
-export interface StudioWorksetSessions {
-  resolve(
-    worksetId: string,
-    companionDigest: string | null,
-    sessionId: string,
-  ): Promise<WorksetSessionResolution>;
-  /** The session's agent exited by itself; not called when the session was ended. */
-  onExit?(worksetId: string, companionPath: string): Promise<void>;
-}
-
-/** A plugin terminal start, resolved on the server; the browser named only the kind. */
-export type PluginTerminalResolution =
-  | {
-      companionPath: string;
-      /** Shown in the session list and to the viewer. */
-      title: string;
-      argv: string[];
-      /** Shown before the session's output. */
-      notice?: string;
-    }
-  | { reason: string };
-
-export interface StudioPluginTerminals {
-  /** Kinds this service starts, e.g. `acme-login`: lowercase letters, digits and dashes. */
-  kinds: string[];
-  resolve(
-    kind: string,
-    companionDigest: string | null,
-    sessionId: string,
-  ): Promise<PluginTerminalResolution>;
-  /** The session's process exited by itself; not called when the session was ended. */
-  onExit?(kind: string, status: number, companionPath: string): Promise<void>;
-}
 
 /** A refusal is an answer; `tokenKey` names the Git token (`host/org`) that would unlock it. */
 export type CompanionSourceResult =

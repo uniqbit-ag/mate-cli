@@ -59,7 +59,7 @@ const temporary = [testHome];
 const cleanUp = () => {
   for (const dir of temporary) fs.rmSync(dir, { recursive: true, force: true });
 };
-const env = isolatedTestEnv(process.env, testHome, realHome, { containers: suite !== "unit" });
+const env = isolatedTestEnv(process.env, testHome, realHome);
 const git = launchedGit();
 if (git) {
   // A link, not Git's own folder: that one would put every other developer tool first too.

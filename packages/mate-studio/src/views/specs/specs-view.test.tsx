@@ -388,53 +388,48 @@ describe("Specs actions", () => {
       return { page, html: panel.innerHTML, wide: panel.hasAttribute("data-wide") };
     }
 
-    it("opens a spec wide in the panel with Show me and Copy prompt when a terminal and an agent qualify", async () => {
+    it("opens a spec wide in the panel with a named prompt per agent with the skill", async () => {
       const { page, html, wide } = await openSpec([
-        { action: show, runAgents: ["claude", "opencode"], copyAgents: ["claude", "opencode"] },
+        { action: show, copyAgents: ["claude", "opencode"] },
       ]);
       expect(wide).toBe(true);
-      expect(html).toContain('data-studio-action="show-me"');
-      expect(html).toContain('data-studio-subject="acme-login"');
-      expect(html).toContain('data-studio-agents="claude opencode"');
-      expect(html).toContain("Show me");
-      expect(html).toContain('aria-label="Copy prompt"');
-      expect(html).toContain('data-prompt-claude="/mate-show-me acme-login"');
+      expect(html).toContain("Show me prompt for Claude Code</button>");
+      expect(html).toContain("Show me prompt for OpenCode</button>");
+      expect(html).toContain('data-copy="/mate-show-me acme-login"');
       expect(html).toContain("Use the mate-show-me skill on spec acme-login.");
       expect(html).toContain("openspec%2Fspecs%2Facme-login%2Fspec.md");
       page.unmount();
     });
 
-    it("offers copy only without a run agent", async () => {
-      const { page, html } = await openSpec([
-        { action: show, runAgents: [], copyAgents: ["opencode"] },
-      ]);
-      expect(html).not.toContain("data-studio-action=");
-      expect(html).toContain("data-studio-copy-prompt");
-      expect(html).toContain("data-prompt-opencode=");
-      expect(html).not.toContain("data-prompt-claude=");
+    it("carries only the prompts of agents with the skill", async () => {
+      const { page, html } = await openSpec([{ action: show, copyAgents: ["opencode"] }]);
+      expect(html).toContain("Show me prompt for OpenCode</button>");
+      expect(html).not.toContain("Claude Code");
+      page.unmount();
+    });
+
+    it("names no runtime on the prompt for the shared skill tree", async () => {
+      const { page, html } = await openSpec([{ action: show, copyAgents: ["shared"] }]);
+      expect(html).toContain("Show me prompt</button>");
+      expect(html).toContain("Use the mate-show-me skill on spec acme-login.");
+      expect(html).not.toContain("prompt for");
       page.unmount();
     });
 
     it("offers nothing without offers or for an unsafe capability name", async () => {
       const none = await openSpec([]);
-      expect(none.html).not.toContain("data-studio-");
+      expect(none.html).not.toContain("data-copy-prompt");
       none.page.unmount();
-      const unsafe = await openSpec(
-        [{ action: show, runAgents: ["claude"], copyAgents: ["claude"] }],
-        '"><b>x',
-      );
-      expect(unsafe.html).not.toContain("data-studio-");
+      const unsafe = await openSpec([{ action: show, copyAgents: ["claude"] }], '"><b>x');
+      expect(unsafe.html).not.toContain("data-copy-prompt");
       unsafe.page.unmount();
     });
 
     it("keeps the rows free of actions", () => {
       const markup = staticMarkup(
-        <Specs
-          payload={payload({ specs })}
-          actions={[{ action: show, runAgents: ["claude"], copyAgents: ["claude"] }]}
-        />,
+        <Specs payload={payload({ specs })} actions={[{ action: show, copyAgents: ["claude"] }]} />,
       );
-      expect(markup).not.toContain("data-studio-");
+      expect(markup).not.toContain("data-copy-prompt");
     });
   });
 });

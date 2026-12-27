@@ -9,9 +9,8 @@ import type { ShellData } from "../server/shell";
 import { useAppearance } from "../stores/appearance";
 import { useConnectionState } from "../stores/connection";
 import { usePalette } from "../stores/palette";
-import { useTerminalUi } from "../stores/terminal-ui";
 import { CompanionSwitcher } from "./companion-picker";
-import { toggleTerminal, useNarrowFrame, useRefresh } from "./frame";
+import { useRefresh } from "./frame";
 import { LocalTime } from "./local-time";
 
 const THEME_LABELS = {
@@ -45,9 +44,6 @@ export function TopBar({ shell, search }: { shell: ShellData; search: StudioSear
   const theme = useAppearance((state) => state.theme);
   const cycle = useAppearance((state) => state.cycle);
   const hydrate = useAppearance((state) => state.hydrate);
-  const drawerOpen = useTerminalUi((state) => state.drawerOpen);
-  const collapsed = useTerminalUi((state) => state.collapsed);
-  const narrow = useNarrowFrame();
   useEffect(hydrate, [hydrate]);
   return (
     <header className="studio-top flex min-w-0 items-center gap-3.5 border-b border-rule px-3 max-[900px]:gap-2">
@@ -83,21 +79,6 @@ export function TopBar({ shell, search }: { shell: ShellData; search: StudioSear
               onClick={() => refresh.mutate()}
             >
               <Icon name="refresh" className={refresh.isPending ? "animate-spin" : undefined} />
-            </Button>
-          </Tooltip>
-        ) : null}
-        {shell.terminal ? (
-          <Tooltip label="Agent terminal" side="bottom">
-            <Button
-              size="icon"
-              variant="ghost"
-              id="terminal-drawer-open"
-              aria-label="Agent terminal"
-              aria-controls="studio-terminal-panel"
-              aria-expanded={narrow ? drawerOpen : !collapsed}
-              onClick={toggleTerminal}
-            >
-              <Icon name="terminal" />
             </Button>
           </Tooltip>
         ) : null}

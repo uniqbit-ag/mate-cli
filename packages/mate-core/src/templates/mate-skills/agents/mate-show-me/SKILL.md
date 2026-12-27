@@ -145,13 +145,13 @@ A proposed change has no code yet; the report shows its plan so a person can rev
 
 ## Browser Delivery
 
-The report is mandatory. Prefer `mate report --input <temporary-json-file>` without `--json` so the CLI reads the complete document reliably and renders self-contained HTML. The CLI chooses the surface and never launches a browser: inside a Studio terminal it hosts the report in Studio, elsewhere it writes the HTML to a unique OS temporary directory. Either way it prints a version 1 `report-delivery` JSON receipt on stdout. The CLI also supports `mate report --input -` when JSON is piped to stdin; if stdin delivery reports empty or truncated JSON, switch to a temporary JSON file rather than retrying the same transport. If validation fails, fix the report document and retry; do not fall back to an inline explanation or JSON-only delivery.
+The report is mandatory. Prefer `mate report --input <temporary-json-file>` without `--json` so the CLI reads the complete document reliably and renders self-contained HTML. The CLI never launches a browser: it writes the HTML to a unique OS temporary directory and prints a version 1 `report-delivery` JSON receipt on stdout. The CLI also supports `mate report --input -` when JSON is piped to stdin; if stdin delivery reports empty or truncated JSON, switch to a temporary JSON file rather than retrying the same transport. If validation fails, fix the report document and retry; do not fall back to an inline explanation or JSON-only delivery.
 
 Deliver only through `mate report --input`. Never hand-write an HTML file, start a server, or open a browser yourself. Relay the receipt's `delivery`, never the raw JSON:
 
-- `studio`: give its `url` when present; otherwise tell the user to open Studio → Reports and name `delivery.id`.
 - `temporary-file`: give `delivery.path` as the report locator to open in a browser. This is the only way to reach the report.
 - `runner-output`: say the report was saved for the runner.
+- `studio`, from an older mate only: give its `url` when present; otherwise tell the user to open Studio → Reports and name `delivery.id`.
 
 When the CLI exits nonzero with an error envelope, say delivery failed; never claim the report was delivered. Do not invent a link, and do not repeat any loopback address or credential.
 

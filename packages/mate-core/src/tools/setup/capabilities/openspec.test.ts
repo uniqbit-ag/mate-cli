@@ -270,7 +270,7 @@ describe("createOpenspecPlugin", () => {
     for (const runtimeDir of [".claude", ".agents"]) {
       const markers: Record<(typeof ALL_MATE_SKILLS)[number], string> = {
         "mate-publish-artifact": "artifact pending --json",
-        "mate-create-report": "open Studio → Reports",
+        "mate-create-report": "present `delivery.path`",
         "mate-backfill-spec": "Drifted specs",
         "mate-clarify-intent": "../mate-interview-me/SKILL.md",
         "mate-explore-change": "CONTEXT-MAP.md",

@@ -6,9 +6,7 @@ import path from "node:path";
 
 import {
   companionDigest,
-  modePolicy,
   parseSelection,
-  type StudioProfile,
   type StudioRequestContext,
   type StudioServices,
 } from "@uniqbit/mate-core/studio";
@@ -31,19 +29,18 @@ function newestSource() {
 
 const stale = existsSync(SERVER) && statSync(SERVER).mtimeMs < newestSource();
 
-const servicesFor = (profile: StudioProfile) =>
-  ({
-    services: () => [{ id: "acme", label: "Acme", views: [] }],
-    callService: async () => Response.json({}),
-    keepsFolder: () => false,
-    physicalPath: (companionPath: string) => companionPath,
-    addsCompanions: () => false,
-    modePolicy: modePolicy(profile),
-    page: async (url: URL) => ({
-      ...page,
-      selection: parseSelection(url, modePolicy(profile)),
-    }),
-  }) as unknown as StudioServices;
+const services = {
+  services: () => [{ id: "acme", label: "Acme", views: [] }],
+  callService: async () => Response.json({}),
+  keepsFolder: () => false,
+  physicalPath: (companionPath: string) => companionPath,
+  addsCompanions: () => false,
+  offers: {},
+  page: async (url: URL) => ({
+    ...page,
+    selection: parseSelection(url),
+  }),
+} as unknown as StudioServices;
 
 const page = {
   inventory: {
@@ -57,10 +54,8 @@ const page = {
   error: null,
   collectedAt: null,
   vault: null,
-  terminal: null,
 };
 
-const services = servicesFor("standard");
 const acme = page.inventory.companions[0]!;
 const acmeDigest = companionDigest(acme.path);
 
@@ -356,6 +351,33 @@ describe("built server", () => {
     }
   });
 
+  test("names missing spec prompts only when there are specs", async () => {
+    const htmlWith = async (specs: unknown[]) => {
+      const base = selecting(services);
+      const studio = {
+        ...base,
+        page: async (url: URL) => {
+          const selected = await base.page(url);
+          return {
+            ...selected,
+            payload: { ...selected.payload, specs },
+            promptSource: {
+              skills: { claude: [], opencode: [], agents: [] },
+              allowedAgents: ["claude"],
+              promptProblems: { specs: "acme-no-spec-prompts" },
+            },
+          };
+        },
+      } as unknown as StudioServices;
+      const address = `/specs?companion=${acmeDigest}&studioMode=engineering`;
+      return (await follow(address, studio)).response.text();
+    };
+    expect(await htmlWith([])).not.toContain("acme-no-spec-prompts");
+    expect(await htmlWith([{ capability: "acme-login", scopes: [] }])).toContain(
+      "acme-no-spec-prompts",
+    );
+  });
+
   test("draws a read-only view with the document, without its placeholder", async () => {
     const companion = page.inventory.companions[0]!;
     const withChange = {
@@ -429,31 +451,6 @@ describe("built server", () => {
       expect(location.searchParams.get("studioMode")).toBe(expected);
       expect(location.searchParams.has("role")).toBe(false);
     }
-  });
-
-  test("serves Analysis in the appliance whatever the address asks for", async () => {
-    const appliance = servicesFor("appliance");
-    for (const address of [
-      "/?studioMode=engineering",
-      "/workflow?studioMode=engineering",
-      "/getting-started?role=product-engineer",
-      "/skills",
-    ]) {
-      const { response, location } = await follow(address, appliance);
-      expect(response.status).toBe(200);
-      expect(location.pathname).toBe("/");
-      expect(location.searchParams.get("studioMode")).toBe("analysis");
-      expect(location.searchParams.has("role")).toBe(false);
-    }
-    const handler = await built();
-    const served = await handler.fetch(
-      new Request(`http://127.0.0.1/?companion=${acmeDigest}&studioMode=analysis`),
-      { context: { studio: selecting(appliance) } },
-    );
-    expect(served.status).toBe(200);
-    const html = await served.text();
-    expect(html).toContain("Engineering is unavailable in the appliance.");
-    expect(html).not.toMatch(/href="\/(workflow|skills|factory)/);
   });
 
   test("keeps the graph renderer in its own chunk", async () => {

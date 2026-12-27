@@ -180,6 +180,9 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
       className={cn(PAGE_PAD, "view-section work @container grid content-start gap-4 pb-10")}
       aria-label="Work"
     >
+      {payload.promptProblem ? (
+        <p className="m-0 text-sm text-warn">{payload.promptProblem}</p>
+      ) : null}
       <DndContext
         id="work-dnd"
         sensors={sensors}

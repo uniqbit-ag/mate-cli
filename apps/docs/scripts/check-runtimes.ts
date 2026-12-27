@@ -12,7 +12,7 @@ const root = join(import.meta.dir, "..");
 const page = join(root, "content", "docs", "concepts", "agent-runtimes.mdx");
 
 const FEATURE_COLUMNS: Record<RuntimeFeature, string> = {
-  studioTerminal: "Studio terminal",
+  studioPrompts: "Studio prompts",
   triage: "Triage",
   sessionList: "Session list",
 };

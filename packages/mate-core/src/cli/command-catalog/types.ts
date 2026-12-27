@@ -23,6 +23,8 @@ export interface CommandHelp {
   /** Refuses too many arguments itself, as JSON. */
   refusesExtraArgs?: boolean;
   options?: readonly OptionRow[];
+  /** Options still accepted without effect; the help does not list them. */
+  retiredOptions?: readonly OptionRow[];
   /** The path of the command whose options and arguments this one takes. */
   optionsOf?: string;
   /** For an option this command does not have: what to run instead. */

@@ -141,9 +141,14 @@ function SpecFiles({
   );
 }
 
-function artifactNote(artifact: { declared: boolean; done: boolean; folder: boolean }): string {
+function artifactNote(artifact: {
+  declared: boolean;
+  done: boolean;
+  folder: boolean;
+  skipped: boolean;
+}): string {
   if (artifact.declared) return artifact.folder ? "folder" : "read";
-  if (!artifact.done) return "not yet";
+  if (!artifact.done) return artifact.skipped ? "skipped" : "not yet";
   return artifact.folder ? "per capability" : "read";
 }
 
@@ -194,7 +199,12 @@ export function Artifacts({
                 CHANGED
               ) : (
                 <span className="ml-auto text-xs text-muted">
-                  {artifactNote({ declared, done, folder })}
+                  {artifactNote({
+                    declared,
+                    done,
+                    folder,
+                    skipped: artifact.status === "skipped",
+                  })}
                 </span>
               )}
               {readable && !folder ? <Icon name="right" className="text-muted" /> : null}

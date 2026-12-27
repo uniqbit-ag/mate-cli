@@ -3,8 +3,6 @@ import {
   createStudioAccess,
   exchangeStudioToken,
   isLoopbackHostname,
-  normalizeOrigin,
-  readBearer,
   studioAddress,
   type StudioAccess,
   type StudioInvocation,
@@ -19,13 +17,13 @@ import {
   deleteRegisteredCompanion,
 } from "./companion-removal";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
+import { readPromptSource } from "./mate-inventory";
 import { assembleCompanionPayload, type StudioCompanionResponse } from "./payload";
-import { createReportStore, isReportId, REPORT_LIMITS, type ReportStore } from "./reports";
+import { createReportStore, isReportId, publishableReport, type ReportStore } from "./reports";
 import { WorksetError } from "../../../lib/workset/record";
 import type { PluginService, StudioSocketHandler } from "../../../tools/setup/service";
 import { collectStudioServices } from "./companion-services";
 import { addCompanionByPath, addCompanionByUrl } from "./companion-add";
-import { LiveSessions } from "./live-sessions";
 import { STUDIO_RESTART_BUILD_CHANGED, STUDIO_RESTART_HEADER } from "./connection";
 import {
   guardedSocket,
@@ -48,23 +46,18 @@ import {
   STUDIO_HOSTNAME,
   STUDIO_PING_ROUTE,
   type StudioEvent,
-  TERMINAL_ASSET_PREFIX,
-  TERMINAL_SESSIONS_END_ROUTE,
-  TERMINAL_SESSIONS_ROUTE,
-  TERMINAL_SOCKET_ROUTE,
   VAULT_EVENTS_ROUTE,
 } from "./routes";
 import {
   COMPANION_DIGEST_PATTERN,
   COMPANION_PARAM,
   companionDigest,
-  modePolicy,
+  launchCompanionOf,
   parse,
   parseVaultSelection,
   REFRESH_PARAM,
   resolveCompanion,
-  type StudioModePolicy,
-  type StudioProfile,
+  type StudioOffers,
 } from "./selection";
 import { errorMessage } from "../../../runtime/error-message";
 import { physicalPath } from "../../../runtime/physical-path";
@@ -83,21 +76,9 @@ import type { SpecGraphCache } from "./graph";
 import { createStudioSnapshotCache, type StudioSnapshotCache } from "./snapshot";
 import type { StudioPage } from "./views/model";
 import { createVaultManager, resolveVaultPath, type VaultManager } from "./vault";
-import {
-  DEFAULT_DETACH_MINUTES,
-  TerminalRegistry,
-  type TerminalConnection,
-  type TerminalRegistryOptions,
-} from "./terminal";
 import type { StudioServices } from "./services";
 import { createWorkServices } from "./work";
 import { studioAppAsset, type StudioApp } from "./studio-app";
-import { terminalAsset } from "./terminal-assets";
-import {
-  createLaunchResolver,
-  effectiveLaunchCompanion,
-  launchableAgents,
-} from "./terminal-launch";
 
 export { STUDIO_HOSTNAME } from "./routes";
 
@@ -106,10 +87,8 @@ const STUDIO_APP_CALL_PREFIX = "/_serverFn/";
 
 /** The socket Bun hands a WebSocket handler; `data` is what the upgrade attached. */
 export interface StudioSocket {
-  data: { connection?: TerminalConnection; service?: StudioSocketHandler };
+  data: { service: StudioSocketHandler };
   send(data: string | Uint8Array): number;
-  getBufferedAmount(): number;
-  ping(): void;
   close(code?: number, reason?: string): void;
 }
 
@@ -122,6 +101,9 @@ export interface StudioUpgrader {
 /** Bun's maximum; its 10 s default cut slow Vault listings into empty responses. */
 export const STUDIO_IDLE_TIMEOUT_SECONDS = 255;
 
+/** Bun pings before it runs out, so a proxy with a 60 s idle timeout keeps a quiet socket. */
+export const SOCKET_IDLE_TIMEOUT_SECONDS = 30;
+
 export interface StudioServeOptions {
   port: number;
   hostname: string;
@@ -131,7 +113,6 @@ export interface StudioServeOptions {
     open(ws: StudioSocket): void;
     message(ws: StudioSocket, message: string | Uint8Array): void;
     close(ws: StudioSocket): void;
-    pong(ws: StudioSocket): void;
     idleTimeout: number;
     sendPings: boolean;
     backpressureLimit: number;
@@ -162,8 +143,6 @@ export interface StudioServerDeps {
   reports?: ReportStore;
   /** Where the Friction Log and Switch live; the user's home when absent. */
   homeDir?: string;
-  terminal?: Partial<TerminalRegistryOptions>;
-  launchableAgents?: typeof launchableAgents;
   chatAgent?: ChatAgent;
   chatCredentials?: ChatCredentials;
   chatTurns?: ChatTurns;
@@ -177,22 +156,18 @@ export interface StudioServerOptions {
   port?: number;
   hostname?: string;
   invocation?: StudioInvocation;
-  terminal?: boolean;
   allowedHosts?: string[];
   publicOrigin?: string | null;
   /** Operator-pinned token; generated per start when absent. */
   token?: string | null;
   /** Serve only: no request needs the token; the address carries none. */
   tokenless?: boolean;
-  detachMinutes?: number;
-  /** Pins every terminal launch to this registered companion. */
+  /** The registered companion Studio was started for: services launch for it, and it is not deleted. */
   launchCompanion?: string | null;
   /** Seconds; defaults to `STUDIO_IDLE_TIMEOUT_SECONDS`. */
   idleTimeout?: number;
-  /** Terminal launches skip companion Git synchronization. */
+  /** Told to services: their launches skip companion Git synchronization. */
   noGit?: boolean;
-  /** Which Studio modes are enabled; `standard` when absent. Never read from a request. */
-  profile?: StudioProfile;
   app?: StudioApp | null;
 }
 
@@ -237,13 +212,10 @@ type RouteKind =
   | { kind: "read"; methods: readonly string[]; private?: boolean }
   | { kind: "chat"; methods: readonly string[] }
   | { kind: "write"; methods: readonly string[] }
-  | { kind: "terminal"; methods: readonly string[]; privileged: boolean }
-  | { kind: "session"; methods: readonly string[] }
   | { kind: "unmounted-service"; methods: readonly string[] };
 
 const ORIGIN_REASON = {
   write: "a change must come from Studio's own page",
-  terminal: "the terminal is reachable only from Studio's own page",
   chat: "the chat is reachable only from Studio's own page",
   read: "this page is reachable only from Studio's own page",
 } as const;
@@ -278,8 +250,6 @@ function routeOf(
   service: MatchedServiceRoute | null,
 ): RouteKind {
   const { pathname } = url;
-  if (pathname === REPORTS_ROUTE && method === "POST")
-    return { kind: "session", methods: ["POST"] };
   if (pathname === CHAT_ROUTE) return { kind: "chat", methods: ["POST"] };
   if (pathname === CHAT_SESSION_ROUTE) return { kind: "chat", methods: ["GET"] };
   if (pathname === CHAT_CREDENTIAL_ROUTE) {
@@ -288,15 +258,6 @@ function routeOf(
   if (service) return serviceRouteKind(service, method);
   if (pathname.startsWith(SERVICE_ROUTE_PREFIX)) {
     return { kind: "unmounted-service", methods: [method] };
-  }
-  if (pathname === TERMINAL_SOCKET_ROUTE) {
-    return { kind: "terminal", methods: READS, privileged: true };
-  }
-  if (pathname === TERMINAL_SESSIONS_END_ROUTE) {
-    return { kind: "terminal", methods: ["POST"], privileged: true };
-  }
-  if (pathname.startsWith(`${TERMINAL_SOCKET_ROUTE}/`)) {
-    return { kind: "terminal", methods: READS, privileged: false };
   }
   if (hasApp && pathname.startsWith(STUDIO_APP_CALL_PREFIX) && method === "POST") {
     return { kind: "write", methods: ["POST"] };
@@ -385,26 +346,16 @@ function json(value: unknown, status = 200): Response {
 
 interface StudioFetch {
   (request: Request, server?: StudioUpgrader): Promise<Response | undefined>;
-  terminal: TerminalRegistry | null;
   services: StudioServices;
   ready: Promise<MountedServices>;
   close(): Promise<void>;
 }
 
-export interface StudioFetchOptions extends Pick<
-  StudioServerOptions,
-  "launchCompanion" | "noGit" | "detachMinutes" | "profile"
-> {
+export interface StudioFetchOptions extends Pick<StudioServerOptions, "launchCompanion" | "noGit"> {
   access?: StudioAccess;
-  /** Loopback origin the terminal's processes publish to; read at spawn. */
-  reportOrigin?: () => string | null;
-  /** The only origin an absolute report URL is built from. */
-  publicOrigin?: string | null;
-  /** Enables the terminal; the invocation sets its default detach window. */
-  terminal?: boolean;
   /**
    * Studio binds loopback with no public origin and no allowed hosts. Told to services; the
-   * standard profile offers the chat only then.
+   * chat is offered only then.
    */
   localOnly?: boolean;
   /** Studio's built application; paths the handler does not serve itself go to it. */
@@ -421,95 +372,24 @@ export function createStudioFetch(
     deps.snapshots ?? createStudioSnapshotCache({ assembleCompanionPayload: companion });
   const vault = deps.vault ?? createVaultManager();
   let graphs: Promise<SpecGraphCache> | null = null;
-  const policy = modePolicy(options.profile ?? "standard", { chat: options.localOnly === true });
+  const offers: StudioOffers = { chat: options.localOnly === true };
   const reports = deps.reports ?? createReportStore();
   const env = deps.env ?? process.env;
-  const sessions = new LiveSessions();
   const launchCompanion = options.launchCompanion ?? null;
   let services: MountedServices = NO_SERVICES;
   const access =
     options.access ??
     createStudioAccess({
       invocation: "interactive",
-      terminal: options.terminal === true,
       hostname: STUDIO_HOSTNAME,
       port: () => 80,
     });
   void reports.cleanup().catch(() => {});
-  const publicOrigin = options.publicOrigin ? normalizeOrigin(options.publicOrigin) : null;
   const reportListeners = new Map<string, Set<(event: PublishedReport) => void>>();
-  const agentsFor = deps.launchableAgents ?? launchableAgents;
-  const terminal: TerminalRegistry | null = options.terminal
-    ? new TerminalRegistry({
-        detachMs: (options.detachMinutes ?? DEFAULT_DETACH_MINUTES[access.invocation]) * 60_000,
-        resolveLaunch: createLaunchResolver({
-          collectInventory: inventory,
-          launchCompanion,
-          launchableAgents: (companionPath) => agentsFor(companionPath),
-          reserveWork: (companionPath, action, subject) =>
-            work.reserveStart(companionPath, {
-              kind: action.subject === "change" ? "change" : "workset",
-              name: subject,
-            }),
-        }),
-        mateCommand: process.argv.slice(0, 2),
-        sessions,
-        resolveWorkset: async (id, digest, sessionId) =>
-          (await ready).worksetSessions?.resolve(id, digest, sessionId) ?? {
-            reason: "no service of this Studio starts Workset sessions",
-          },
-        onWorksetExit: async (id, companionPath) =>
-          (await ready).worksetSessions?.onExit?.(id, companionPath),
-        resolvePluginTerminal: async (kind, digest, sessionId) =>
-          (await ready).pluginTerminals.resolve(kind, digest, sessionId),
-        onPluginTerminalExit: async (kind, status, companionPath) =>
-          (await ready).pluginTerminals.onExit(kind, status, companionPath),
-        noGit: options.noGit === true,
-        reportUrl: options.reportOrigin,
-        ...deps.terminal,
-      })
-    : null;
-  const publishReport = async (request: Request): Promise<Response> => {
-    const token = readBearer(request);
-    const companionPath = token ? (terminal?.reportCompanion(token) ?? null) : null;
-    if (!companionPath) return refused("a live Studio session's credential is required", 401);
-    const raw = await readCapped(request, REPORT_LIMITS.uploadBytes);
-    if (raw === null) return json({ reason: "the report exceeds the size limit" }, 413);
-    let body: { title?: unknown; html?: unknown };
-    try {
-      body = JSON.parse(raw) as typeof body;
-    } catch {
-      return json({ reason: "publishing requires a JSON body" }, 400);
-    }
-    if (
-      !body ||
-      typeof body !== "object" ||
-      typeof body.title !== "string" ||
-      typeof body.html !== "string" ||
-      !body.html
-    ) {
-      return json({ reason: "a report needs a string title and html" }, 400);
-    }
-    const digest = companionDigest(companionPath);
-    const stored = await reports.publish(digest, {
-      title: body.title.slice(0, 200),
-      html: body.html,
-    });
-    for (const notify of reportListeners.get(digest) ?? []) {
-      notify({ id: stored.id, title: stored.title });
-    }
-    const viewPath = `${REPORT_VIEW_PREFIX}${stored.id}`;
-    return json({
-      id: stored.id,
-      path: viewPath,
-      ...(publicOrigin ? { url: `${publicOrigin}${viewPath}` } : {}),
-    });
-  };
 
   const chatTurns = deps.chatTurns ?? new ChatTurns();
   let chatCredentials: ChatCredentials | null = deps.chatCredentials ?? null;
-  const credentialsForChat = () =>
-    (chatCredentials ??= createChatCredentials({ appliance: options.profile === "appliance" }));
+  const credentialsForChat = () => (chatCredentials ??= createChatCredentials());
   let chatAgent: Promise<ChatAgent> | null = deps.chatAgent
     ? Promise.resolve(deps.chatAgent)
     : null;
@@ -633,20 +513,8 @@ export function createStudioFetch(
   };
 
   const collectPage = async (url: URL): Promise<StudioPage> => {
-    const page = await collectStudioPage(url, policy, inventory, snapshots);
+    const page = await collectStudioPage(url, offers, inventory, snapshots);
     page.renderedAt = Date.now();
-    if (terminal) {
-      const target = await effectiveLaunchCompanion(
-        page.inventory,
-        launchCompanion,
-        page.selection.companionDigest,
-      );
-      page.terminal = {
-        pinned: launchCompanion !== null,
-        target: target ? { path: target.path, digest: companionDigest(target.path) } : null,
-        agents: target ? await agentsFor(target.path) : [],
-      };
-    }
     return page;
   };
 
@@ -683,25 +551,26 @@ export function createStudioFetch(
     },
     companionDigest,
     launchTarget: async (digest) =>
-      (await effectiveLaunchCompanion(await inventory(), launchCompanion, digest))?.path ?? null,
+      launchCompanionOf(await inventory(), launchCompanion, digest)?.path ?? null,
     boardChanged: (companionPath) => boardChanged(companionDigest(companionPath)),
     reports: {
-      publish: (companionPath, report) => reports.publish(companionDigest(companionPath), report),
+      publish: async (companionPath, report) => {
+        const digest = companionDigest(companionPath);
+        const stored = await reports.publish(digest, publishableReport(report));
+        for (const notify of reportListeners.get(digest) ?? []) {
+          notify({ id: stored.id, title: stored.title });
+        }
+        return stored;
+      },
       ids: async (companionPath) =>
         (await reports.list(companionDigest(companionPath))).map((report) => report.id),
     },
     terminal: {
-      enabled: terminal !== null,
-      pluginTerminals: terminal !== null,
-      sessions: () =>
-        (terminal?.list() ?? []).map((session) => ({
-          id: session.id,
-          companionPath: session.companionPath,
-          ...(session.workset ? { workset: session.workset } : {}),
-        })),
-      busy: () => sessions.busy(),
-      onEnded: (listener) => sessions.onEnded(listener),
-      close: (companionPath, worksetId, reason) => sessions.close(companionPath, worksetId, reason),
+      enabled: false,
+      sessions: () => [],
+      busy: () => new Set(),
+      onEnded: () => () => {},
+      close: async () => {},
     },
   };
   const toMount: Promise<MountableService[]> = deps.services
@@ -733,12 +602,14 @@ export function createStudioFetch(
       if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
       const page = await collectPage(url);
       const payload = page.payload;
-      const targeted = page.terminal?.target?.path === companionPath;
+      const changesProblem = page.error?.reason ?? payload?.shippedProblem;
       return {
         changes: payload?.changes ?? [],
         shipped: payload?.shipped ?? [],
-        ...(payload?.skillInventory ? { skills: payload.skillInventory } : {}),
-        terminalAgents: targeted ? (page.terminal?.agents ?? []) : [],
+        ...(changesProblem ? { changesProblem } : {}),
+        skills: page.promptSource?.skills,
+        allowedAgents: page.promptSource?.allowedAgents ?? [],
+        promptProblem: page.promptSource?.promptProblems.work,
         linkedRepositories: payload?.linkedRepositories ?? [],
         ...(payload?.ticketFormat ? { ticketFormat: payload.ticketFormat } : {}),
       };
@@ -753,7 +624,7 @@ export function createStudioFetch(
     },
     addsCompanions: () => services.companions !== null,
     physicalPath: (companionPath) => physicalPath(path.resolve(companionPath)),
-    modePolicy: policy,
+    offers,
     page: collectPage,
     callService,
     work: async (digest) => work.work(await companionPathOf(digest)),
@@ -890,7 +761,7 @@ export function createStudioFetch(
   };
 
   const refusalFor = (
-    route: Exclude<RouteKind, { kind: "session" }>,
+    route: RouteKind,
     request: Request,
     url: URL,
     acceptedOrigin: string,
@@ -904,22 +775,11 @@ export function createStudioFetch(
     }
     if (route.kind === "unmounted-service") return null;
     if (route.kind === "chat") {
-      if (!policy.chat) return refused(CHAT_OFF_REASON, 404);
+      if (!offers.chat) return refused(CHAT_OFF_REASON, 404);
       return ownPageRefusal(ORIGIN_REASON.chat, request, acceptedOrigin);
     }
-    if (route.kind === "terminal" && !terminal) {
-      return refused("start Studio with --terminal to enable the terminal", 404);
-    }
-    const privileged = route.kind === "write" || route.privileged;
-    if (privileged && !access.originMatches(request, acceptedOrigin)) {
-      return refused(ORIGIN_REASON[route.kind], 403);
-    }
-    if (
-      access.requires(route.kind === "write" ? "save" : "terminal") &&
-      !access.hasToken(request)
-    ) {
-      return refused(TOKEN_REASON, 401);
-    }
+    if (!access.originMatches(request, acceptedOrigin)) return refused(ORIGIN_REASON.write, 403);
+    if (access.requires("save") && !access.hasToken(request)) return refused(TOKEN_REASON, 401);
     return null;
   };
 
@@ -949,7 +809,6 @@ export function createStudioFetch(
         ? new Response(null, { status: response.status, headers: response.headers })
         : response;
 
-    if (route.kind === "session") return publishReport(request);
     const refusal = refusalFor(route, request, url, acceptedOrigin);
     if (refusal) return respond(refusal);
     if (route.kind === "chat") {
@@ -1021,51 +880,6 @@ export function createStudioFetch(
       if (asset) return respond(asset);
     }
 
-    if (url.pathname.startsWith(TERMINAL_ASSET_PREFIX)) {
-      const asset = terminal ? await terminalAsset(url.pathname) : null;
-      return respond(asset ?? notFound());
-    }
-
-    if (route.kind === "terminal" && terminal) {
-      if (url.pathname === TERMINAL_SOCKET_ROUTE) {
-        if (request.headers.get("upgrade")?.toLowerCase() !== "websocket" || !server) {
-          return respond(refused("the terminal is a WebSocket endpoint", 426));
-        }
-        if (server.upgrade(request, { data: {} })) return undefined;
-        return respond(refused("the terminal connection could not be upgraded", 400));
-      }
-      if (url.pathname === TERMINAL_SESSIONS_ROUTE) {
-        const now = Date.now();
-        return respond(
-          json({
-            sessions: terminal.list().map((session) => ({
-              id: session.id,
-              agent: session.agent,
-              companion: companionDigest(session.companionPath),
-              companionPath: session.companionPath,
-              attached: session.attached,
-              ...(session.workset ? { workset: session.workset } : {}),
-              ...(session.plugin ? { plugin: session.plugin } : {}),
-              ageSeconds: Math.max(0, Math.round((now - session.startedAt) / 1000)),
-            })),
-          }),
-        );
-      }
-      if (url.pathname === TERMINAL_SESSIONS_END_ROUTE) {
-        let body: { id?: unknown };
-        try {
-          body = (await request.json()) as typeof body;
-        } catch {
-          return respond(json({ reason: "ending a session requires a JSON body" }, 400));
-        }
-        if (typeof body.id !== "string" || !(await terminal.end(body.id))) {
-          return respond(json({ reason: "no such session" }, 404));
-        }
-        return respond(json({ ended: body.id }));
-      }
-      return respond(notFound());
-    }
-
     if (url.pathname === STUDIO_EVENTS_ROUTE) {
       const digest = url.searchParams.get(COMPANION_PARAM) ?? "";
       const selected = await selectedCompanion(digest || null, inventory);
@@ -1075,7 +889,7 @@ export function createStudioFetch(
     }
 
     if (url.pathname === VAULT_EVENTS_ROUTE) {
-      const selection = parseVaultSelection(url, policy);
+      const selection = parseVaultSelection(url);
       const selected = await selectedCompanion(selection.companionDigest, inventory);
       if (!selected) return respond(json({ reason: NO_COMPANION }, 400));
       try {
@@ -1112,12 +926,11 @@ export function createStudioFetch(
     return forbidFraming(response);
   };
 
-  handler.terminal = terminal;
   handler.services = studioServices;
   handler.ready = ready;
   handler.close = async () => {
     vault.stop();
-    await Promise.all([terminal?.stopAll(), chatTurns.stopAll()]);
+    await chatTurns.stopAll();
     await (await ready).close();
   };
   return handler;
@@ -1220,11 +1033,11 @@ function vaultEvents(vault: VaultManager, companionPath: string, requestedPath: 
 
 async function collectStudioPage(
   url: URL,
-  policy: StudioModePolicy,
+  offers: StudioOffers,
   collectInventory: () => Promise<StudioInventory>,
   snapshots: StudioSnapshotCache,
 ): Promise<StudioPage> {
-  const selection = parse(url, policy);
+  const selection = parse(url, offers);
   const inventory = await collectInventory();
   const companion = resolveCompanion(inventory, selection.companionDigest);
   const page: StudioPage = {
@@ -1235,16 +1048,19 @@ async function collectStudioPage(
     error: null,
     collectedAt: null,
     vault: null,
-    terminal: null,
   };
 
   if (!companion) return page;
 
+  page.promptSource = await readPromptSource(companion.path);
   try {
     const snapshot = await snapshots.read(companion.path, selection.refresh);
     const collected = { ...page, collectedAt: snapshot.collectedAt };
     if ("error" in snapshot.response) return { ...collected, error: snapshot.response.error };
-    return { ...collected, payload: snapshot.response };
+    return {
+      ...collected,
+      payload: snapshot.response,
+    };
   } catch (error) {
     return {
       ...page,
@@ -1270,11 +1086,6 @@ function urlHost(hostname: string): string {
   return hostname.includes(":") && !hostname.startsWith("[") ? `[${hostname}]` : hostname;
 }
 
-function reportOrigin(hostname: string, port: number): string {
-  const wildcard = hostname === "0.0.0.0" || hostname === "::" || hostname === "[::]";
-  return `http://${wildcard ? "127.0.0.1" : urlHost(hostname)}:${port}`;
-}
-
 export function localOnly(hostname: string, options: StudioServerOptions): boolean {
   return (
     isLoopbackHostname(hostname) &&
@@ -1294,7 +1105,6 @@ export function startStudioServer(
   let boundPort = port;
   const access = createStudioAccess({
     invocation: options.invocation ?? "interactive",
-    terminal: options.terminal === true,
     hostname,
     port: () => boundPort,
     allowedHosts: options.allowedHosts,
@@ -1304,17 +1114,11 @@ export function startStudioServer(
   });
   const fetchHandler = createStudioFetch(deps, {
     access,
-    publicOrigin: options.publicOrigin,
-    reportOrigin: () => reportOrigin(hostname, boundPort),
-    terminal: options.terminal === true,
     localOnly: localOnly(hostname, options),
-    detachMinutes: options.detachMinutes,
     launchCompanion: options.launchCompanion,
     noGit: options.noGit,
-    profile: options.profile,
     app: options.app,
   });
-  const registry = fetchHandler.terminal;
   const server = serve({
     port,
     hostname,
@@ -1322,34 +1126,19 @@ export function startStudioServer(
     fetch: fetchHandler,
     websocket: {
       open(ws) {
-        if (ws.data.service) {
-          ws.data.service.open({
-            send: (data) => void ws.send(data),
-            close: (code, reason) => ws.close(code, reason),
-          });
-          return;
-        }
-        if (!registry) return ws.close(1008, "the terminal is not enabled");
-        ws.data.connection = registry.connect({
+        ws.data.service.open({
           send: (data) => void ws.send(data),
-          bufferedAmount: () => ws.getBufferedAmount(),
-          ping: () => ws.ping(),
           close: (code, reason) => ws.close(code, reason),
         });
       },
       message(ws, message) {
-        if (ws.data.service) return ws.data.service.message(message);
-        void ws.data.connection?.message(message);
+        ws.data.service.message(message);
       },
       close(ws) {
-        if (ws.data.service) return ws.data.service.close();
-        ws.data.connection?.closed();
+        ws.data.service.close();
       },
-      pong(ws) {
-        ws.data.connection?.pong();
-      },
-      idleTimeout: 0,
-      sendPings: false,
+      idleTimeout: SOCKET_IDLE_TIMEOUT_SECONDS,
+      sendPings: true,
       backpressureLimit: 2 * 1024 * 1024,
       maxPayloadLength: 256 * 1024,
     },

@@ -135,7 +135,6 @@ describe("Studio's application behind the server", () => {
       app(),
       createStudioAccess({
         invocation: "interactive",
-        terminal: false,
         hostname: "localhost",
         port: () => 80,
         token,
@@ -209,7 +208,6 @@ describe("the application under the serve subcommand", () => {
         app: app(),
         access: createStudioAccess({
           invocation: "serve",
-          terminal: false,
           hostname: "localhost",
           port: () => 80,
           token: "acme-token-0123456789abcdef",
@@ -358,7 +356,6 @@ describe("friction", () => {
       switching(),
       createStudioAccess({
         invocation: "interactive",
-        terminal: false,
         hostname: "localhost",
         port: () => 80,
         token,

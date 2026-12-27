@@ -1,11 +1,6 @@
-# Exact versions of the third-party tools that both a member's computer and the
-# Mate images use. One bump here reaches setup and both images. Every version
-# is exact: no range, channel, or "latest".
-#
-# Entries keep the image inputs' tool format. The images read them through
-# `readImageInputs()`; mate-core reads `version` through `toolVersion()`.
-# npm tools mate-core depends on also stay exact in its package.json, held
-# equal to this file by `lib/tool-manifest.test.ts`.
+# Exact versions of the third-party tools `mate install` and setup use: no range,
+# channel, or "latest". npm tools mate-core depends on also stay exact in its
+# package.json, held equal to this file by `lib/tool-manifest.test.ts`.
 
 schema: 1
 
@@ -15,10 +10,6 @@ tools:
     package: "@fission-ai/openspec"
     version: 1.15.0
     source: npm_global
-    # Resolved through locks/global-tools.package-lock.json, not `@latest`.
-    # Mate now ships its own OpenSpec CLI, so the image no longer requires this
-    # global copy. It leaves the global-tools manifest and lock when they are
-    # regenerated after the first release that bundles OpenSpec.
 
   rtk:
     detect: rtk
@@ -26,16 +17,8 @@ tools:
     source: github_release
     base_url: https://github.com/rtk-ai/rtk/releases/download
     artifacts:
-      # The project publishes a musl build for x86_64 and a gnu build for
-      # aarch64; the musl binary is static and runs on the glibc base image.
-      amd64:
-        file: rtk-x86_64-unknown-linux-musl.tar.gz
-        sha256: 9454ad1b9489daa57ab0a9f4ebe2faaf4dc82b8a0f26c9e5135151abd7c9378d
-      arm64:
-        file: rtk-aarch64-unknown-linux-gnu.tar.gz
-        sha256: a5c00c3ab0129884bcb757d348afc1a650efa0f4f0769da97c341f28f89719ed
-      # Not an image target: `mate install` on Windows, which has no install.sh
-      # to run. No Windows aarch64 build exists; Windows on Arm emulates x64.
+      # Only Windows downloads the file itself; elsewhere install.sh does. No
+      # Windows aarch64 build exists; Windows on Arm emulates x64.
       win32-x64:
         file: rtk-x86_64-pc-windows-msvc.zip
         sha256: c9a8f7a8bad471e64a343314168f38d2399a06fa327cdf5772fb0e645d99ea6f

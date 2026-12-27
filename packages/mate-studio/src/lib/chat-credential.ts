@@ -21,8 +21,5 @@ export const clearChatCredential = () => call<CredentialStatus>("DELETE", CHAT_C
 
 export function chatCredentialText(status: CredentialStatus | undefined): string {
   if (!status) return "Checking…";
-  if (status.source === "login") return "Answers use your local Claude login.";
-  return (
-    setCredentialText(status) ?? "No credential. Questions cannot be answered until one is set."
-  );
+  return setCredentialText(status) ?? "Answers use your local Claude login.";
 }

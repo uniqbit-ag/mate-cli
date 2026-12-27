@@ -36,6 +36,9 @@ export type StudioMode = "engineering" | "analysis";
 
 export const STUDIO_MODES: readonly StudioMode[] = ["engineering", "analysis"];
 
+/** The mode of a request that names none, or an unknown one. */
+const DEFAULT_MODE: StudioMode = "engineering";
+
 /** Views only the mode is offered, in navigation order. */
 export const MODE_VIEWS: Readonly<Record<StudioMode, readonly StudioView[]>> = {
   engineering: ["dashboard", "work", "workflow", "skills", "mcp", "getting-started"],
@@ -57,7 +60,7 @@ export const LANDING_VIEW: Readonly<Record<StudioMode, StudioView>> = {
   analysis: "dashboard",
 };
 
-/** Views the server offers only when started for them; never read from a request. */
+/** Views the server offers only when started for them; fixed for its life, never read from a request. */
 export interface StudioOffers {
   readonly chat?: boolean;
 }
@@ -68,46 +71,6 @@ export function viewsFor(mode: StudioMode, offers: StudioOffers = {}): readonly 
     ...SHARED_VIEWS,
   ];
 }
-
-/** How Studio was started; fixed for the server's life, never read from a request. */
-export type StudioProfile = "standard" | "appliance";
-
-export const STUDIO_PROFILES: readonly StudioProfile[] = ["standard", "appliance"];
-
-/** Which modes a profile enables and where it lands. Presentation only, not a security boundary. */
-export interface StudioModePolicy {
-  readonly profile: StudioProfile;
-  readonly enabled: readonly StudioMode[];
-  readonly defaultMode: StudioMode;
-  readonly chat: boolean;
-}
-
-const POLICIES: Readonly<Record<StudioProfile, StudioModePolicy>> = {
-  standard: Object.freeze({
-    profile: "standard",
-    enabled: Object.freeze(["engineering", "analysis"] as const),
-    defaultMode: "engineering",
-    chat: false,
-  }),
-  appliance: Object.freeze({
-    profile: "appliance",
-    enabled: Object.freeze(["analysis"] as const),
-    defaultMode: "analysis",
-    chat: true,
-  }),
-};
-
-export function modePolicy(
-  profile: StudioProfile = "standard",
-  offers: StudioOffers = {},
-): StudioModePolicy {
-  const policy = POLICIES[profile];
-  return offers.chat === true && profile === "standard"
-    ? Object.freeze({ ...policy, chat: true })
-    : policy;
-}
-
-const STANDARD_POLICY = modePolicy("standard");
 
 /** Old bookmarks' `role` values; read as input only, never written. */
 export const LEGACY_ROLE_MODES: Readonly<Record<string, StudioMode>> = {
@@ -197,8 +160,19 @@ export function resolveCompanion(
   );
 }
 
+/** The companion a service launches for: the pinned one, else the selected one. */
+export function launchCompanionOf(
+  inventory: StudioInventory,
+  pinned: string | null,
+  digest: string | null,
+): StudioInventoryCompanion | null {
+  return pinned
+    ? (inventory.companions.find((companion) => companion.path === pinned) ?? null)
+    : resolveCompanion(inventory, digest);
+}
+
 /**
- * The mode a request asks for, before the policy: a present `studioMode` wins, even an
+ * The mode a request asks for: a present `studioMode` wins, even an
  * unknown one (which asks for none); a known legacy `role` is read only without it.
  */
 export function requestedMode(params: URLSearchParams): StudioMode | null {
@@ -208,11 +182,6 @@ export function requestedMode(params: URLSearchParams): StudioMode | null {
   }
   const legacy = params.get(LEGACY_ROLE_PARAM) ?? "";
   return Object.hasOwn(LEGACY_ROLE_MODES, legacy) ? LEGACY_ROLE_MODES[legacy]! : null;
-}
-
-/** A mode asked for that the policy does not enable, or none, is the policy's default. */
-export function effectiveMode(requested: StudioMode | null, policy: StudioModePolicy): StudioMode {
-  return requested && policy.enabled.includes(requested) ? requested : policy.defaultMode;
 }
 
 function readView(value: string | null, mode: StudioMode, offers: StudioOffers): StudioView {
@@ -230,17 +199,17 @@ function readDigest(value: string | null): string | null {
   return digest && COMPANION_DIGEST_PATTERN.test(digest) ? digest : null;
 }
 
-function readBase(params: URLSearchParams, policy: StudioModePolicy): SelectionBase {
+function readBase(params: URLSearchParams): SelectionBase {
   return {
     companionDigest: readDigest(params.get(COMPANION_PARAM)),
-    studioMode: effectiveMode(requestedMode(params), policy),
+    studioMode: requestedMode(params) ?? DEFAULT_MODE,
     refresh: params.get(REFRESH_PARAM) === "1",
   };
 }
 
-function readVault(params: URLSearchParams, policy: StudioModePolicy): StudioVaultSelection {
+function readVault(params: URLSearchParams): StudioVaultSelection {
   return {
-    ...readBase(params, policy),
+    ...readBase(params),
     view: "vault",
     openPath: readText(params.get(FILE_PARAM)),
     mode: params.get(MODE_PARAM) === "edit" ? "edit" : "read",
@@ -249,22 +218,19 @@ function readVault(params: URLSearchParams, policy: StudioModePolicy): StudioVau
 }
 
 /**
- * Forgiving: parameters the named view does not have are ignored. The policy is the
- * server's startup profile; no parameter can enable a mode it disables.
+ * Forgiving: parameters the named view does not have are ignored, and no parameter
+ * can offer a view the server does not.
  */
-export function parse(url: URL, policy: StudioModePolicy = STANDARD_POLICY): StudioSelection {
-  const base = readBase(url.searchParams, policy);
-  const view = readView(url.searchParams.get(VIEW_PARAM), base.studioMode, policy);
-  if (view === "vault") return readVault(url.searchParams, policy);
+export function parse(url: URL, offers: StudioOffers = {}): StudioSelection {
+  const base = readBase(url.searchParams);
+  const view = readView(url.searchParams.get(VIEW_PARAM), base.studioMode, offers);
+  if (view === "vault") return readVault(url.searchParams);
   return { ...base, view };
 }
 
 /** For the `/api/vault/*` routes, which imply the vault view whatever `view` says. */
-export function parseVaultSelection(
-  url: URL,
-  policy: StudioModePolicy = STANDARD_POLICY,
-): StudioVaultSelection {
-  return readVault(url.searchParams, policy);
+export function parseVaultSelection(url: URL): StudioVaultSelection {
+  return readVault(url.searchParams);
 }
 
 /** Drops the vault's target. */

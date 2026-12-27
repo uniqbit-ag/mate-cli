@@ -192,8 +192,9 @@ export interface ChangeProgress {
  */
 export function changeProgress(change: StudioChange): ChangeProgress {
   const tasks = { done: change.completedTasks ?? 0, total: change.totalTasks ?? 0 };
-  if (tasks.done > 0 || change.artifacts.length === 0) return { ...tasks, unit: "tasks" };
-  const done = change.artifacts.filter((artifact) => artifact.status === "done").length;
-  if (done === change.artifacts.length && tasks.total > 0) return { ...tasks, unit: "tasks" };
-  return { done, total: change.artifacts.length, unit: "artifacts" };
+  const required = change.artifacts.filter((artifact) => artifact.status !== "skipped");
+  if (tasks.done > 0 || required.length === 0) return { ...tasks, unit: "tasks" };
+  const done = required.filter((artifact) => artifact.status === "done").length;
+  if (done === required.length && tasks.total > 0) return { ...tasks, unit: "tasks" };
+  return { done, total: required.length, unit: "artifacts" };
 }

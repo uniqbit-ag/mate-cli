@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   findAction,
+  promptsFor,
   specActionOffers,
-  promptArgs,
   skillInstalledFor,
   SUBJECT_PATTERN,
 } from "./actions";
@@ -18,13 +18,10 @@ describe("studio actions", () => {
   });
 
   test("builds the per-agent prompt", () => {
-    expect(promptArgs(show, "claude", "acme-capability")).toEqual([
-      "/mate-show-me acme-capability",
-    ]);
-    expect(promptArgs(show, "opencode", "acme-capability")).toEqual([
-      "--prompt",
+    expect(show.prompts.claude("acme-capability")).toBe("/mate-show-me acme-capability");
+    expect(show.prompts.opencode("acme-capability")).toBe(
       "Use the mate-show-me skill on spec acme-capability.",
-    ]);
+    );
   });
 
   test("subjects are safe names", () => {
@@ -55,37 +52,44 @@ describe("studio actions", () => {
   });
 
   describe("specActionOffers", () => {
-    const inventory = { claude: ["mate-show-me"], opencode: ["mate-show-me"], agents: [] };
-    const terminal = {
-      target: { path: "/c/acme" },
-      agents: ["claude" as const, "opencode" as const],
-    };
+    const ALL = ["claude", "opencode"];
 
-    test("runs on every launchable agent with the skill when the terminal targets the companion", () => {
-      const [offer] = specActionOffers("/c/acme", inventory, terminal);
-      expect(offer!.runAgents).toEqual(["claude", "opencode"]);
-      expect(offer!.copyAgents).toEqual(["claude", "opencode"]);
+    test("offers a prompt for each runtime with the skill, Claude first", () => {
+      const both = { claude: ["mate-show-me"], opencode: ["mate-show-me"], agents: [] };
+      expect(specActionOffers(both, ALL)[0]!.copyAgents).toEqual(["claude", "opencode"]);
+      expect(specActionOffers({ ...both, claude: [] }, ALL)[0]!.copyAgents).toEqual(["opencode"]);
     });
 
-    test("only agents that are launchable run", () => {
-      const [offer] = specActionOffers("/c/acme", inventory, { ...terminal, agents: ["opencode"] });
-      expect(offer!.runAgents).toEqual(["opencode"]);
+    test("a runtime the companion does not allow is not named", () => {
+      const shared = { claude: ["mate-show-me"], opencode: [], agents: ["mate-show-me"] };
+      expect(specActionOffers(shared, ["claude"])[0]!.copyAgents).toEqual(["claude"]);
+      expect(specActionOffers(shared, [])).toEqual([]);
     });
 
-    test("no terminal or a pinned mismatch leaves copy only", () => {
-      expect(specActionOffers("/c/acme", inventory, null)[0]!.runAgents).toEqual([]);
-      expect(specActionOffers("/c/other", inventory, terminal)[0]!.runAgents).toEqual([]);
-      expect(specActionOffers("/c/other", inventory, terminal)[0]!.copyAgents).toEqual([
+    test("other runtimes reading the shared tree get a prompt without a name, after the named ones", () => {
+      const shared = { claude: ["mate-show-me"], opencode: [], agents: ["mate-show-me"] };
+      expect(specActionOffers(shared, ["pi"])[0]!.copyAgents).toEqual(["shared"]);
+      expect(specActionOffers(shared, ["agy"])[0]!.copyAgents).toEqual(["shared"]);
+      expect(specActionOffers(shared, ["pi", "claude"])[0]!.copyAgents).toEqual([
         "claude",
-        "opencode",
+        "shared",
       ]);
+      expect(specActionOffers(shared, ["opencode", "agy"])[0]!.copyAgents).toEqual([
+        "opencode",
+        "shared",
+      ]);
+      expect(specActionOffers({ ...shared, agents: [] }, ["pi"])).toEqual([]);
+      expect(specActionOffers({ ...shared, agents: [] }, ["claude", "pi"])[0]!.copyAgents).toEqual([
+        "claude",
+      ]);
+      expect(promptsFor(show, ["shared"], "acme-capability")).toEqual({
+        shared: "Use the mate-show-me skill on spec acme-capability.",
+      });
     });
 
     test("no installed skill offers nothing", () => {
-      expect(
-        specActionOffers("/c/acme", { claude: [], opencode: [], agents: [] }, terminal),
-      ).toEqual([]);
-      expect(specActionOffers("/c/acme", undefined, terminal)).toEqual([]);
+      expect(specActionOffers({ claude: [], opencode: [], agents: [] }, ALL)).toEqual([]);
+      expect(specActionOffers(undefined, ALL)).toEqual([]);
     });
   });
 });

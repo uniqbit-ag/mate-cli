@@ -550,7 +550,7 @@ describe("ChatView", () => {
         {
           type: "error",
           errorText:
-            "Studio Chat has no Claude credential. Set one under Credential in the session panel, or supply ANTHROPIC_API_KEY through credentials:.",
+            "Claude Code has no local login on this machine. Run `claude` in a terminal and log in, or set a credential under Credential in the session panel, then ask again.",
         },
       ]),
     );

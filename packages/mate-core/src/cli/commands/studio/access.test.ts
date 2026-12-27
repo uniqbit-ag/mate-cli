@@ -25,7 +25,6 @@ const COOKIE = `mate_studio_${PORT}=${TOKEN}`;
 function access(overrides: Partial<StudioAccessOptions> = {}) {
   return createStudioAccess({
     invocation: "interactive",
-    terminal: false,
     hostname: "127.0.0.1",
     port: () => PORT,
     ...overrides,
@@ -51,7 +50,6 @@ async function fixture(): Promise<Fixture> {
     }),
     assembleCompanionPayload: async (companionPath) => emptyStudioPayload(companionPath),
     vault,
-    launchableAgents: async () => [],
   };
   return state;
 }
@@ -370,38 +368,18 @@ describe("per-invocation token requirements", () => {
       await handler.close();
     });
   });
-
-  test("the interactive terminal keeps reads open but guards saves and sessions", async () => {
-    await withFixture(async (state) => {
-      const handler = serve(state, {
-        terminal: true,
-        access: access({ terminal: true, token: TOKEN }),
-      });
-      const page = (await handler(get(`/vault?companion=${state.digest}`)))!;
-      expect(page.status).toBe(200);
-      const origin = `http://localhost:${PORT}`;
-      expect((await save(handler, state, { origin })).status).toBe(401);
-      expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");
-      expect((await handler(get("/api/terminal/sessions")))!.status).toBe(401);
-      expect((await handler(get("/api/terminal/sessions", { cookie: COOKIE })))!.status).toBe(200);
-      expect((await save(handler, state, { origin, cookie: COOKIE })).status).toBe(200);
-      await handler.close();
-    });
-  });
 });
 
 describe("tokenless serve", () => {
-  test("answers reads, saves and terminal sessions without a cookie; Host and Origin still guard", async () => {
+  test("answers reads and saves without a cookie; Host and Origin still guard", async () => {
     await withFixture(async (state) => {
       const handler = serve(state, {
-        terminal: true,
-        access: access({ invocation: "serve", terminal: true, tokenless: true }),
+        access: access({ invocation: "serve", tokenless: true }),
       });
       const origin = `http://localhost:${PORT}`;
       const page = (await handler(get(`/?companion=${state.digest}`)))!;
       expect(page.status).toBe(200);
       expect(await page.text()).toContain(state.root);
-      expect((await handler(get("/api/terminal/sessions")))!.status).toBe(200);
       expect((await save(handler, state, { origin })).status).toBe(200);
 
       expect((await save(handler, state, { origin: "https://evil.acme.test" })).status).toBe(403);
@@ -423,34 +401,31 @@ describe("tokenless serve", () => {
 });
 
 describe("Studio modes are not access control", () => {
-  test("no mode or profile changes the token, origin, or write checks", async () => {
+  test("no mode changes the token, origin, or write checks", async () => {
     await withFixture(async (state) => {
-      for (const profile of ["standard", "appliance"] as const) {
-        const handler = serve(state, {
-          profile,
-          access: access({ invocation: "serve", token: TOKEN }),
-        });
-        for (const query of [
-          "studioMode=engineering",
-          "studioMode=analysis",
-          "role=product-engineer",
+      const handler = serve(state, {
+        access: access({ invocation: "serve", token: TOKEN }),
+      });
+      for (const query of [
+        "studioMode=engineering",
+        "studioMode=analysis",
+        "role=product-engineer",
+      ]) {
+        for (const pathname of [
+          `/?companion=${state.digest}&${query}`,
+          `/_serverFn/getShell?companion=${state.digest}&${query}`,
+          `/api/events?companion=${state.digest}&${query}`,
         ]) {
-          for (const pathname of [
-            `/?companion=${state.digest}&${query}`,
-            `/_serverFn/getShell?companion=${state.digest}&${query}`,
-            `/api/events?companion=${state.digest}&${query}`,
-          ]) {
-            expect((await handler(get(pathname)))!.status).toBe(401);
-          }
+          expect((await handler(get(pathname)))!.status).toBe(401);
         }
-        const origin = `http://localhost:${PORT}`;
-        expect((await save(handler, state, { origin })).status).toBe(401);
-        expect(
-          (await save(handler, state, { origin: "https://evil.test", cookie: COOKIE })).status,
-        ).toBe(403);
-        expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");
-        await handler.close();
       }
+      const origin = `http://localhost:${PORT}`;
+      expect((await save(handler, state, { origin })).status).toBe(401);
+      expect(
+        (await save(handler, state, { origin: "https://evil.test", cookie: COOKIE })).status,
+      ).toBe(403);
+      expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");
+      await handler.close();
     });
   });
 });
@@ -527,38 +502,6 @@ describe("guards by request kind", () => {
     });
   });
 
-  test("a report publish ignores the operator token", async () => {
-    await withFixture(async (state) => {
-      const published: string[] = [];
-      const reports = {
-        cleanup: async () => {},
-        publish: async (_digest: string, report: { title: string }) => {
-          published.push(report.title);
-          return { id: "r", title: report.title, createdAt: 0 };
-        },
-      };
-      const handler = createStudioFetch(
-        { ...state.deps, reports: reports as unknown as StudioServerDeps["reports"] },
-        { terminal: true, access: access({ terminal: true, token: TOKEN }), app: appFor(state) },
-      );
-      const response = (await handler(
-        new Request(`http://localhost:${PORT}/api/reports`, {
-          method: "POST",
-          headers: {
-            host: `localhost:${PORT}`,
-            origin,
-            cookie: COOKIE,
-            authorization: `Bearer ${TOKEN}`,
-          },
-          body: JSON.stringify({ title: "t", html: "<p>x</p>" }),
-        }),
-      ))!;
-      expect(response.status).toBe(401);
-      expect(published).toEqual([]);
-      await handler.close();
-    });
-  });
-
   test("a chat call needs a local-only Studio, the same origin and the token, and starts nothing when refused", async () => {
     await withFixture(async (state) => {
       const origin = `http://localhost:${PORT}`;
@@ -590,27 +533,6 @@ describe("guards by request kind", () => {
         await handler.close();
       }
       expect(state.rendered).toBe(0);
-    });
-  });
-
-  test("a terminal call needs the terminal token; a privileged one also the origin", async () => {
-    await withFixture(async (state) => {
-      const handler = serve(state, {
-        terminal: true,
-        access: access({ terminal: true, token: TOKEN }),
-      });
-      const end = (headers: Record<string, string>) =>
-        handler(
-          new Request(`http://localhost:${PORT}/api/terminal/sessions/end`, {
-            method: "POST",
-            headers: { host: `localhost:${PORT}`, ...headers },
-            body: JSON.stringify({ id: "none" }),
-          }),
-        );
-      expect((await end({ cookie: COOKIE, origin: "https://evil.test" }))!.status).toBe(403);
-      expect((await end({ origin }))!.status).toBe(401);
-      expect((await end({ origin, cookie: COOKIE }))!.status).toBe(404);
-      await handler.close();
     });
   });
 });

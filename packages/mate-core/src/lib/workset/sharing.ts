@@ -28,7 +28,7 @@ import {
   sharedDigest,
   sharedDigestAt,
 } from "../../runtime/submitted-arrivals";
-import { isMateSchema, SCHEMA_ARTIFACTS, type MateSchema } from "../delivery/stages";
+import { isMateSchema, SCHEMA_ARTIFACTS } from "../delivery/stages";
 import { submissionStateOf } from "../delivery/record";
 import { recordDir, sourceDir, type ArtifactType } from "../delivery/staging/artifact-type";
 import {
@@ -430,13 +430,16 @@ export interface SharePreview {
 
 export type PreviewResult = { preview: SharePreview } | { refusal: string };
 
-async function readSchema(changeDir: string): Promise<MateSchema | null> {
+async function requiredArtifacts(changeDir: string): Promise<readonly string[] | null> {
   try {
     const document = parse(await fs.readFile(path.join(changeDir, ".openspec.yaml"), "utf8")) as {
       schema?: unknown;
+      skip_specs?: unknown;
     } | null;
     const schema = document?.schema;
-    return typeof schema === "string" && isMateSchema(schema) ? schema : null;
+    if (typeof schema !== "string" || !isMateSchema(schema)) return null;
+    const artifacts: readonly string[] = SCHEMA_ARTIFACTS[schema];
+    return document?.skip_specs === true ? artifacts.filter((id) => id !== "specs") : artifacts;
   } catch {
     return null;
   }
@@ -449,6 +452,39 @@ const ARTIFACT_FILE: Record<string, (files: string[], prefix: string) => boolean
   specs: (files, prefix) => files.some((file) => file.startsWith(`${prefix}/specs/`)),
 };
 
+async function planFiles(root: string, folder: string): Promise<string[]> {
+  const entries = await fs.readdir(root, { withFileTypes: true });
+  const stat = await fs.stat(path.join(root, "specs")).catch(() => null);
+  const specs = stat?.isDirectory() ? await walkFiles(root, "specs") : [];
+  return [
+    ...entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name),
+    ...specs,
+  ].map((file) => `${folder}/${file}`);
+}
+
+/**
+ * What the change's plan lacks on disk; null when its own metadata names no Mate schema, so only
+ * OpenSpec knows what the plan needs.
+ */
+export async function planGaps(
+  companionPath: string,
+  change: string,
+  known?: ChangeFiles,
+): Promise<string[] | null> {
+  const type = defaultArtifactType();
+  const prefix = folderOf(type, change);
+  const root = sourceDir(companionPath, type, change);
+  const files = known?.files ?? (await planFiles(root, prefix).catch(() => null));
+  if (!files) return [`${prefix} cannot be read`];
+  const required = await requiredArtifacts(root);
+  return (
+    required
+      ?.filter((artifact) => !ARTIFACT_FILE[artifact]?.(files, prefix))
+      .map((artifact) => `${change} lacks its ${artifact} artifact`) ?? null
+  );
+}
+
+/** What each change's plan lacks. `known` holds listings the caller already read. */
 export async function planProblems(
   companionPath: string,
   members: readonly string[],
@@ -458,26 +494,13 @@ export async function planProblems(
   const problems: string[] = [];
   const openspec = type.name === defaultArtifactType().name;
   for (const change of members) {
-    const prefix = folderOf(type, change);
-    const [schema, listed] = await Promise.all([
-      readSchema(sourceDir(companionPath, type, change)),
-      known.get(change) ?? changeFiles(companionPath, change, type),
-    ]);
-    problems.push(...listed.refusals);
     if (!openspec) {
       const refused = await type.check(companionPath, change);
       if (refused) problems.push(`${change}: ${refused}`);
       continue;
     }
-    if (!schema) {
-      problems.push(`${change} names no known schema in .openspec.yaml`);
-      continue;
-    }
-    for (const artifact of SCHEMA_ARTIFACTS[schema]) {
-      if (!ARTIFACT_FILE[artifact]?.(listed.files, prefix)) {
-        problems.push(`${change} lacks its ${artifact} artifact`);
-      }
-    }
+    const gaps = await planGaps(companionPath, change, known.get(change));
+    problems.push(...(gaps ?? [`${change} names no known schema in .openspec.yaml`]));
   }
   return problems;
 }
