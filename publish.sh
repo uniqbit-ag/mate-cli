@@ -145,6 +145,11 @@ if ! bun "$ROOT_DIR/apps/mate-vscode/scripts/release-vsix.ts" verify "$VERSION" 
   exit 1
 fi
 
+if ! bun "$ROOT_DIR/scripts/release-packs.ts" verify "$VERSION" "$PACK_DIR"; then
+  echo "Error: a packed package differs from what release preparation packed; nothing was published." >&2
+  exit 1
+fi
+
 # Prints the registry integrity of an exact version, or nothing when that
 # version does not exist. Any other registry failure stops the release.
 published_integrity() {

@@ -320,11 +320,12 @@ function StartManualDialog({ companion, card }: { companion: string; card: Studi
         <div className="grid gap-2">
           {prompts.flatMap((entry) =>
             Object.entries(entry).map(([target, prompt]) => (
-              <CommandLine
-                key={`${target}:${prompt}`}
-                text={prompt ?? ""}
-                label={promptName(target as PromptTarget)}
-              />
+              <div key={`${target}:${prompt}`} className="grid min-w-0 gap-1">
+                <span className="text-xs text-muted first-letter:uppercase">
+                  {promptName(target as PromptTarget)}
+                </span>
+                <CommandLine text={prompt ?? ""} label={promptName(target as PromptTarget)} />
+              </div>
             )),
           )}
           <p className="m-0 text-xs text-muted">

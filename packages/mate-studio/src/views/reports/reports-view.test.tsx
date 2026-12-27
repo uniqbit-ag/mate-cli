@@ -17,7 +17,7 @@ describe("Reports", () => {
   it("states that there are none, with no empty card", () => {
     const markup = staticMarkup(<Reports companion="0123456789" />);
     expect(markup).toContain('aria-label="Hosted reports"');
-    expect(markup).toContain("No hosted reports yet.");
+    expect(markup).toContain("No hosted reports yet. Only service plugins add reports here;");
     expect(markup).not.toContain("list-card");
     expect(markup).not.toContain('id="reports-frame"');
   });

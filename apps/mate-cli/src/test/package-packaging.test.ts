@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
+import { readLockedVersions } from "./locked-versions";
 import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
 
 const tempRoots: string[] = [];
@@ -68,6 +69,7 @@ describe("published package", () => {
     const coreTarball = await packInto(coreRoot, path.join(root, "core"));
     const cliTarball = await packInto(cliRoot, path.join(root, "cli"));
 
+    const locked = readLockedVersions(path.join(workspaceRoot, "bun.lock"));
     const project = path.join(root, "project");
     await fs.mkdir(project, { recursive: true });
     await fs.writeFile(
@@ -78,6 +80,7 @@ describe("published package", () => {
           "@uniqbit/mate": `file:${cliTarball}`,
           "@uniqbit/mate-core": `file:${coreTarball}`,
         },
+        overrides: locked.overrides,
       }),
       "utf8",
     );
@@ -95,7 +98,18 @@ describe("published package", () => {
     expect(install.status).toBe(0);
     const installed = JSON.parse(
       await fs.readFile(path.join(project, "node_modules/.package-lock.json"), "utf8"),
-    ) as { packages: Record<string, { resolved?: string }> };
+    ) as {
+      packages: Record<
+        string,
+        { name?: string; version: string; resolved?: string; integrity?: string }
+      >;
+    };
+    const drifted = Object.entries(installed.packages).flatMap(([key, entry]) => {
+      if (entry.resolved?.startsWith("file:")) return [];
+      const spec = `${entry.name ?? key.split("node_modules/").at(-1)}@${entry.version}`;
+      return locked.integrities.get(spec) === entry.integrity ? [] : [spec];
+    });
+    expect(drifted).toEqual([]);
     const cores = Object.entries(installed.packages).filter(([key]) =>
       key.endsWith("node_modules/@uniqbit/mate-core"),
     );

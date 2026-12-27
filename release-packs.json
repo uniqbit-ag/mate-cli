@@ -1,0 +1,8 @@
+{
+  "version": "1.1.0-canary.8",
+  "packages": {
+    "@uniqbit/mate-core": "sha512-UtxYlqhLePQ/QMGwQj2eO3aeBlPqZMvqIS54ZiBboWf+tmVXDZ7pEXPuYGwMLx1Izbh67pNrFMg1jmG7d22YOw==",
+    "@uniqbit/mate": "sha512-MUg2L3/xIraQp6BevtqmY6k/soaAHAop1BmzfzVqw00DSUTXzyslVMhLosYPSQa+rvIMaM1XLQgVDsYJF2I4FQ==",
+    "@uniqbit/mate-mcp": "sha512-ahqZbW96kQxVjeem8ZsmhpN9kPqA/QM+Mi6QpmitN67iMWHA1Pkuce7KDUMyx4jdsykLgNK62t7hcwxf3Y+2CA=="
+  }
+}

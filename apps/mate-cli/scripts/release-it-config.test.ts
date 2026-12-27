@@ -138,6 +138,7 @@ async function createPublishFixture(
   for (const file of [
     "apps/mate-vscode/scripts/release-vsix.ts",
     "apps/mate-vscode/scripts/package-vsix.ts",
+    "scripts/release-packs.ts",
   ]) {
     await fs.mkdir(path.dirname(path.join(tempDir, file)), { recursive: true });
     await fs.copyFile(path.join(repoRoot, file), path.join(tempDir, file));
@@ -185,6 +186,7 @@ async function createPublishFixture(
   await fs.mkdir(path.dirname(path.join(tempDir, RELEASE_VSIX_RECORD)), { recursive: true });
   const fixture = { binDir, callsPath, registryDir, rootDir: tempDir, scriptPath, version };
   await writeReleaseVsixRecord(fixture, { version, sha512: packIntegrity(FIXTURE_VSIX) });
+  await writeReleasePacksRecord(fixture, version);
 
   const fakeNpmPath = path.join(binDir, "npm");
   await fs.writeFile(
@@ -239,6 +241,24 @@ async function writeReleaseVsixRecord(
   await fs.writeFile(
     path.join(fixture.rootDir, RELEASE_VSIX_RECORD),
     `${JSON.stringify(record, null, 2)}\n`,
+    "utf8",
+  );
+}
+
+async function writeReleasePacksRecord(
+  fixture: PublishFixture,
+  version: string,
+  overrides: Record<string, string> = {},
+) {
+  const packages = {
+    "@uniqbit/mate-core": FIXTURE_INTEGRITY,
+    "@uniqbit/mate": FIXTURE_INTEGRITY,
+    "@uniqbit/mate-mcp": FIXTURE_INTEGRITY,
+    ...overrides,
+  };
+  await fs.writeFile(
+    path.join(fixture.rootDir, "release-packs.json"),
+    `${JSON.stringify({ version, packages }, null, 2)}\n`,
     "utf8",
   );
 }
@@ -399,14 +419,12 @@ describe("stable release-it config", () => {
     });
   });
 
-  test("packs the npm packages before a release is tagged", async () => {
+  test("records the npm packs before a release is tagged", async () => {
     for (const configPath of [stableReleaseConfigPath, canaryReleaseConfigPath]) {
       const config = JSON.parse(await fs.readFile(configPath, "utf8")) as ReleaseConfig;
-      const pack = config.hooks?.["after:bump"]?.at(-1);
-      expect(pack).toStartWith("npm --prefix ../.. pack --dry-run ");
-      for (const name of ["@uniqbit/mate-core", "@uniqbit/mate", "@uniqbit/mate-mcp"]) {
-        expect(pack?.split(" ")).toContain(name);
-      }
+      expect(config.hooks?.["after:bump"]?.at(-1)).toBe(
+        "bun ../../scripts/release-packs.ts record ${version}",
+      );
     }
   });
 
@@ -762,6 +780,61 @@ describe("publish.sh", () => {
       expect(result.stderr).toContain(message);
       expect(await publishCalls(fixture)).toEqual([]);
     }
+  });
+
+  test("publishes nothing when a pack differs from the recorded one or the record is stale", async () => {
+    for (const [recordedVersion, overrides, message] of [
+      [
+        "1.2.3",
+        { "@uniqbit/mate": packIntegrity("acme-other") },
+        `@uniqbit/mate@1.2.3 would publish as ${FIXTURE_INTEGRITY}`,
+      ],
+      ["1.2.2", {}, "release-packs.json names version 1.2.2, but this release is 1.2.3"],
+    ] as const) {
+      const fixture = await createPublishFixture("1.2.3");
+      await writeReleasePacksRecord(fixture, recordedVersion, overrides);
+      const result = runPublish(fixture, "latest");
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).toContain("nothing was published");
+      expect(await publishCalls(fixture)).toEqual([]);
+    }
+  });
+
+  test("the record release preparation stages lets the same packs through", async () => {
+    const fixture = await createPublishFixture("1.2.3");
+    await fs.rm(path.join(fixture.rootDir, "release-packs.json"));
+    execFileSync("git", ["init"], { cwd: fixture.rootDir, stdio: "ignore" });
+    const recordPacks = (failPackFor = "") =>
+      spawnSync(
+        "bun",
+        [path.join(fixture.rootDir, "scripts/release-packs.ts"), "record", "1.2.3"],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+            NPM_CALLS_PATH: fixture.callsPath,
+            FAKE_PACK_CONTENT: FIXTURE_PACK_CONTENT,
+            FAKE_PACK_FAIL_FOR: failPackFor,
+            FAKE_PACK_MISSING_FOR: "",
+            FAKE_PACK_VERSION: "1.2.3",
+          },
+        },
+      );
+
+    const failed = recordPacks("@uniqbit/mate-core");
+    expect(failed.status).not.toBe(0);
+    expect(failed.stderr).toContain("packing @uniqbit/mate-core failed");
+
+    expect(recordPacks().status).toBe(0);
+    const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {
+      cwd: fixture.rootDir,
+      encoding: "utf8",
+    });
+    expect(staged.trim()).toBe("release-packs.json");
+    expect(runPublish(fixture, "latest").status).toBe(0);
   });
 
   test("publishes nothing when the packed VSIX differs from the release VSIX record", async () => {

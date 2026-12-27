@@ -24,7 +24,7 @@
     "after:bump": [
       "bun scripts/sync-release-versions.ts",
       "bun ../mate-vscode/scripts/release-vsix.ts embed ${version}",
-      "npm --prefix ../.. pack --dry-run --workspace @uniqbit/mate-core --workspace @uniqbit/mate --workspace @uniqbit/mate-mcp"
+      "bun ../../scripts/release-packs.ts record ${version}"
     ]
   }
 }

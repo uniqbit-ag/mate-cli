@@ -1,6 +1,11 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
 
-import type { StudioWorkCard, StudioWorkPayload, WorkResult } from "@uniqbit/mate-core/studio";
+import type {
+  PromptTarget,
+  StudioWorkCard,
+  StudioWorkPayload,
+  WorkResult,
+} from "@uniqbit/mate-core/studio";
 
 import { staticMarkup } from "../../../test/render";
 import { acceptedActions, dropTargetsOf } from "./work-card-model";
@@ -348,9 +353,9 @@ describe("focus after an action", () => {
   });
 });
 
-describe("continuing manually without a prompt", () => {
-  it("says there is none to copy", async () => {
-    onAction = async () => ({ ok: true, prompts: [] });
+describe("the prompts for continuing manually", () => {
+  async function continued(prompts: Partial<Record<PromptTarget, string>>[]) {
+    onAction = async () => ({ ok: true, prompts });
     const instance = router.createRouter({
       routeTree: router.createRootRoute(),
       history: router.createMemoryHistory({ initialEntries: ["/?companion=0123456789"] }),
@@ -370,7 +375,20 @@ describe("continuing manually without a prompt", () => {
     fireEvent.click(shown.getByRole("button", { name: "Continue manually" }));
     fireEvent.click(within(page.getByRole("dialog")).getByRole("button", { name: "Continue" }));
     await act(async () => new Promise((done) => setTimeout(done, 50)));
-    const dialog = page.getByRole("dialog");
+    return page.getByRole("dialog");
+  }
+
+  it("names the runtime of each prompt, also when the text is the same", async () => {
+    const text = "Use the mate-apply-change skill on change acme-login.";
+    const dialog = await continued([{ opencode: text, shared: text }]);
+    const rows = [...dialog.querySelectorAll("[data-copy]")].map(
+      (button) => button.parentElement?.previousElementSibling?.textContent,
+    );
+    expect(rows).toEqual(["prompt for OpenCode", "prompt"]);
+  });
+
+  it("says when there is none to copy", async () => {
+    const dialog = await continued([]);
     expect(dialog.textContent).toContain("Studio has no prompt to copy for it.");
     expect(dialog.textContent).not.toContain("A copied prompt runs");
   });
