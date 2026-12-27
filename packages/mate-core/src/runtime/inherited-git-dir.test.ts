@@ -49,6 +49,17 @@ describe("with a GIT_DIR inherited from another repository", () => {
     expect(await pointerIgnoreProblem(checkout)).toBeNull();
   });
 
+  test("a rule that shows the OpenSpec pointer is named from the named checkout", async () => {
+    fs.appendFileSync(
+      path.join(checkout, ".git", "info", "exclude"),
+      "*.yaml\n!openspec/config.yaml\n",
+    );
+
+    expect(await pointerIgnoreProblem(checkout)).toContain(
+      're-included by "!openspec/config.yaml"',
+    );
+  });
+
   test("mate working link names the checkout after its own origin", async () => {
     const companion = path.join(root, "acme-companion");
     fs.mkdirSync(path.dirname(frameworkConfigPath(companion)), { recursive: true });

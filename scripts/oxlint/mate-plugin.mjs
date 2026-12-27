@@ -225,11 +225,15 @@ const SPAWNS_GIT = /^(?:spawn|execFile)/;
 const calleeName = ({ callee }) =>
   callee.type === "MemberExpression" && !callee.computed ? callee.property.name : callee.name;
 
+const namesGit = (node) =>
+  node?.type === "CallExpression" ? namesGit(node.arguments[0]) : node?.value === "git";
+
 const mayCarryEnv = (options) =>
   options !== undefined &&
   (options.type === "ObjectExpression"
     ? options.properties.some(
-        (property) => property.type === "SpreadElement" || property.key.name === "env",
+        (property) =>
+          property.type === "SpreadElement" || (property.key.name ?? property.key.value) === "env",
       )
     : !/^(?:Array|Function|ArrowFunction)Expression$/.test(options.type));
 
@@ -239,7 +243,7 @@ const gitEnvironmentRule = {
     return {
       CallExpression(node) {
         const [program, args, options] = node.arguments;
-        if (program?.type !== "Literal" || program.value !== "git") return;
+        if (!namesGit(program)) return;
         if (!SPAWNS_GIT.test(calleeName(node) ?? "")) return;
         if (mayCarryEnv(args?.type === "ObjectExpression" ? args : options)) return;
         context.report({
